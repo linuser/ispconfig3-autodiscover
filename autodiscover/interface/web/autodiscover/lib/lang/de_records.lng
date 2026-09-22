@@ -1,0 +1,9 @@
+<?php
+$wb['page_head_txt'] = 'Autodiscover: benötigte DNS-Einträge';
+$wb['page_desc_txt'] = 'Über diese Einträge finden Mailprogramme ihre Einstellungen. Sie müssen beim DNS-Anbieter der jeweiligen Maildomain angelegt werden.';
+$wb['domain_txt'] = 'Maildomain';
+$wb['records_txt'] = 'Einträge';
+$wb['status_txt'] = 'Status';
+$wb['ok_txt'] = 'OK';
+$wb['missing_txt'] = 'fehlt';
+$wb['no_config_txt'] = 'Die Erweiterung ist noch nicht konfiguriert: /etc/ispconfig-autodiscover/config.php fehlt.';

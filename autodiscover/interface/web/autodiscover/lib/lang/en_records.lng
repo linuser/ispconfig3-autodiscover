@@ -1,0 +1,9 @@
+<?php
+$wb['page_head_txt'] = 'Autodiscover: required DNS records';
+$wb['page_desc_txt'] = 'Mail clients find their settings through these records. Create them at the DNS provider of each mail domain.';
+$wb['domain_txt'] = 'Mail domain';
+$wb['records_txt'] = 'Records';
+$wb['status_txt'] = 'Status';
+$wb['ok_txt'] = 'OK';
+$wb['missing_txt'] = 'missing';
+$wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-autodiscover/config.php is missing.';

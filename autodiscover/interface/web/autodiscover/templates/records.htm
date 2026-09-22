@@ -1,0 +1,29 @@
+<div class='page-header'>
+	<h1><tmpl_var name="page_head_txt"></h1>
+</div>
+<p><tmpl_var name="page_desc_txt"></p>
+
+<tmpl_if name="configured">
+<div class="table-wrapper marginTop15">
+	<table class="table">
+		<thead class="dark form-group-sm">
+			<tr>
+				<th>{tmpl_var name='domain_txt'}</th>
+				<th>{tmpl_var name='records_txt'}</th>
+				<th>{tmpl_var name='status_txt'}</th>
+			</tr>
+		</thead>
+		<tbody>
+			<tmpl_loop name="records">
+			<tr>
+				<td>{tmpl_var name="domain"}</td>
+				<td><code>{tmpl_var name="records"}</code></td>
+				<td><tmpl_if name="ok"><span class="label label-success">{tmpl_var name='ok_txt'}</span><tmpl_else><span class="label label-danger">{tmpl_var name='missing_txt'}</span></tmpl_if></td>
+			</tr>
+			</tmpl_loop>
+		</tbody>
+	</table>
+</div>
+<tmpl_else>
+<div class="alert alert-warning"><tmpl_var name="no_config_txt"></div>
+</tmpl_if>

@@ -1,0 +1,40 @@
+# Managed by the ISPConfig autodiscover extension - changes are overwritten.
+
+server {
+	listen 80;
+	listen [::]:80;
+	# autoconfig.<customer domain> is reached via CNAME; Thunderbird accepts plain HTTP there.
+	server_name {PUBLIC_HOST} ~^autoconfig\. ~^autodiscover\.;
+
+	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig)$ {
+		include fastcgi_params;
+		fastcgi_param SCRIPT_FILENAME {ROOT}/index.php;
+		fastcgi_pass unix:{FPM_SOCKET};
+	}
+
+	location / {
+		return 404;
+	}
+}
+
+server {
+	listen 443 ssl;
+	listen [::]:443 ssl;
+	http2 on;
+	server_name {PUBLIC_HOST};
+
+	ssl_certificate {SSL_CERT};
+	ssl_certificate_key {SSL_KEY};
+	ssl_protocols TLSv1.2 TLSv1.3;
+
+	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig)$ {
+		include fastcgi_params;
+		fastcgi_param SCRIPT_FILENAME {ROOT}/index.php;
+		fastcgi_param HTTPS on;
+		fastcgi_pass unix:{FPM_SOCKET};
+	}
+
+	location / {
+		return 404;
+	}
+}

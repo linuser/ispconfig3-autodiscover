@@ -1,0 +1,3 @@
+# action:source:target (relative to the extension dir / to /usr/local/ispconfig)
+# s = symlink, c = copy, d = directory
+s:interface/web/autodiscover:interface/web/autodiscover
