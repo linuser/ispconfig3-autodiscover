@@ -11,3 +11,4 @@ $wb['security_txt'] = 'Encryption';
 $wb['login_txt'] = 'User name';
 $wb['invalid_email_txt'] = 'Not a valid email address.';
 $wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-autodiscover/public.json is missing.';
+$wb['foreign_txt'] = 'This answer does not come from the autodiscover responder but from another vhost that claims %s://%s (e.g. a website or a file in /etc/nginx/conf.d with the same server_name). Change that vhost or use a public_host of its own.';

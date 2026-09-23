@@ -11,3 +11,4 @@ $wb['security_txt'] = 'Verschlüsselung';
 $wb['login_txt'] = 'Benutzername';
 $wb['invalid_email_txt'] = 'Keine gültige E-Mail-Adresse.';
 $wb['no_config_txt'] = 'Die Erweiterung ist noch nicht konfiguriert: /etc/ispconfig-autodiscover/public.json fehlt.';
+$wb['foreign_txt'] = 'Diese Antwort kommt nicht vom Autodiscover-Responder, sondern von einem anderen vhost, der %s://%s beansprucht (z. B. eine Website oder eine Datei in /etc/nginx/conf.d mit demselben server_name). Den anderen vhost anpassen oder einen eigenen public_host verwenden.';

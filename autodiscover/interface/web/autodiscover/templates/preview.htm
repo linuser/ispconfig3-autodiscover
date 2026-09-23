@@ -16,6 +16,7 @@
 <pre style="white-space: pre-wrap; font-size: 12px;">{tmpl_var name="request"}</pre>
 
 <h3 style="margin-top: 24px;"><tmpl_var name="answer_head_txt"></h3>
+<tmpl_if name="foreign"><div class="alert alert-warning">{tmpl_var name="foreign"}</div></tmpl_if>
 <p>
 	<tmpl_if name="status_ok"><span class="label label-success">HTTP {tmpl_var name="status"}</span><tmpl_else><span class="label label-danger">HTTP {tmpl_var name="status"}</span></tmpl_if>
 	<small class="text-muted">{tmpl_var name="content_type"}</small>

@@ -58,6 +58,7 @@ if($email != '' && $public_host != '') {
 			'content_type' => $h($res['content_type']),
 			'body' => $h($res['body']),
 			'error' => $h($res['error']),
+			'foreign' => $res['status'] > 0 && !$res['from_responder'] ? $h(sprintf($wb['foreign_txt'], $res['scheme'], $res['host'])) : '',
 		));
 		$app->tpl->setLoop('values', autodiscover_preview_values($client, $res['body'], $h));
 	}
@@ -71,7 +72,12 @@ $app->tpl->pparse();
 /** Requests the responder like the client, but connects to 127.0.0.1. */
 function autodiscover_preview_request($client, $email, $domain, $public_host) {
 	$ch = curl_init();
-	$opts = array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false);
+	$from_responder = false;
+	$opts = array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
+		CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$from_responder) {
+			if(stripos($line, 'X-Autodiscover: responder') === 0) $from_responder = true;
+			return strlen($line);
+		});
 	if($client == 'thunderbird') {
 		// Thunderbird falls back to plain HTTP for autoconfig.<domain>
 		$url = 'http://autoconfig.'.$domain.'/mail/config-v1.1.xml?emailaddress='.rawurlencode($email);
@@ -99,6 +105,9 @@ function autodiscover_preview_request($client, $email, $domain, $public_host) {
 		'content_type' => (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE),
 		'body' => $body === false ? '' : (string)$body,
 		'error' => $body === false ? curl_error($ch) : '',
+		'from_responder' => $from_responder,
+		'host' => parse_url($url, PHP_URL_HOST),
+		'scheme' => parse_url($url, PHP_URL_SCHEME),
 	);
 	curl_close($ch);
 	return $result;

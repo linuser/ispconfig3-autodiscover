@@ -32,6 +32,8 @@ http_response_code($res->status);
 header('Content-Type: ' . $res->contentType);
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
+// Lets the panel's preview tell our answers from those of another vhost
+header('X-Autodiscover: responder');
 foreach ($res->headers as $k => $v) {
     header($k . ': ' . $v);
 }
