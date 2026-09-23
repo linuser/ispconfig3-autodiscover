@@ -204,6 +204,38 @@ $check('config: mail host mapping', $c['mail_hosts'] === ['server.hoster.tld' =>
 $c = $load(autodiscover_installer::render_config($sample, 'mx.example.com', 'x'));
 $check('config: no mapping when cert fits', $c['mail_hosts'] === [] && $c['expose_custom_login'] === false);
 
+echo "-- DNS check: points to this server?\n";
+require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';
+$srv = fn(string $t, int $port, int $pri = 0, int $w = 0) => ['host' => 'x', 'type' => 'SRV', 'pri' => $pri, 'weight' => $w, 'port' => $port, 'target' => $t];
+$check('srv: right target and port -> ok', autodiscover_eval_srv([$srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'ok');
+$check('srv: trailing dot and case ignored', autodiscover_eval_srv([$srv('server.hoster.tld.', 443)], 'server.hoster.tld', 443)['state'] === 'ok');
+$dr = autodiscover_eval_srv([$srv('autodiscover.outlook.com', 443, 10, 5)], 'server.hoster.tld', 443);
+$check('srv: other target -> wrong, shows it', $dr['state'] === 'wrong' && $dr['found'] === '10 5 443 autodiscover.outlook.com.');
+$check('srv: right target, wrong port -> wrong', autodiscover_eval_srv([$srv('server.hoster.tld', 80)], 'server.hoster.tld', 443)['state'] === 'wrong');
+$check('srv: other name for the same server -> wrong (certificate)', autodiscover_eval_srv([$srv('mail.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'wrong');
+$check('srv: one of several records right -> ok', autodiscover_eval_srv([$srv('old.example.com', 443), $srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'ok');
+$check('srv: none -> missing', autodiscover_eval_srv([], 'server.hoster.tld', 443)['state'] === 'missing');
+$check('host: same ips -> ok', autodiscover_eval_host(['203.0.113.10'], ['203.0.113.10'])['state'] === 'ok');
+$dr = autodiscover_eval_host(['1.2.3.4'], ['203.0.113.10'], 'webhost.example.com.');
+$check('host: other ip -> wrong, shows cname and ip', $dr['state'] === 'wrong' && $dr['found'] === 'webhost.example.com. → 1.2.3.4');
+$check('host: partly other ip -> wrong', autodiscover_eval_host(['203.0.113.10', '1.2.3.4'], ['203.0.113.10'])['state'] === 'wrong');
+$check('host: none -> missing', autodiscover_eval_host([], ['203.0.113.10'])['state'] === 'missing');
+$res = [
+    ['name' => '_autodiscover._tcp', 'data' => 'SRV   0 0 443 server.hoster.tld.', 'required' => true, 'state' => 'wrong', 'found' => '0 0 443 other.de.'],
+    ['name' => 'autoconfig', 'data' => 'CNAME server.hoster.tld.', 'required' => true, 'state' => 'ok', 'found' => ''],
+    ['name' => '_imaps._tcp', 'data' => 'SRV   0 1 993 mail.hoster.tld.', 'required' => false, 'state' => 'missing', 'found' => ''],
+];
+$check('domain: a wrong required record -> wrong', autodiscover_domain_state($res) === 'wrong');
+$res[0]['state'] = 'missing';
+$check('domain: missing required record -> missing', autodiscover_domain_state($res) === 'missing');
+$res[0]['state'] = 'ok';
+$check('domain: optional missing does not matter -> ok', autodiscover_domain_state($res) === 'ok');
+$res[0]['state'] = 'wrong';
+$lines = autodiscover_zone_lines($res, 'ändern, aktuell');
+$check('zone: wrong record gets a comment before the right line', $lines[0] === '; ändern, aktuell _autodiscover._tcp: 0 0 443 other.de.'
+    && $lines[1] === '_autodiscover._tcp  IN SRV   0 0 443 server.hoster.tld.');
+$check('zone: ok records left out, missing added', count($lines) === 3 && str_starts_with($lines[2], '_imaps._tcp'));
+
 echo "-- Misc\n";
 $check('unknown path 404', $r->handle('GET', '/index.php', [], '', 'x', true)->status === 404);
 $check('email(): idn', Responder::email('a@bücher.de') === 'a@xn--bcher-kva.de');

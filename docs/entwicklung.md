@@ -10,6 +10,7 @@ autodiscover/                      Extension-Paket
   install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
   interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), info.php (Info), Sprachdateien
     lib/about.conf.php             Autor, E-Mail, Website, Lizenz für die Info-Seite
+    lib/dns_check.inc.php          Auswertung der DNS-Einträge (ok / zeigt woandershin / fehlt), ohne DNS testbar
     lib/classes/remote.d/          Remote-API-Funktion autodiscover_lookup
     lib/remote.conf.php            Funktionsgruppe "Autodiscover functions" für die Remote-User-Maske
   responder/                       öffentlicher Endpunkt

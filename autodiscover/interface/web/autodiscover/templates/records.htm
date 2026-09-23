@@ -36,12 +36,13 @@
 				<td>{tmpl_var name="mailboxes"}<tmpl_if name="alias_target"><br><small class="text-muted">{tmpl_var name='alias_of_txt'} {tmpl_var name="alias_target"}</small></tmpl_if></td>
 				<td>
 					<div>{tmpl_var name="checks"}</div>
+					<tmpl_if name="wrong"><div class="text-warning" style="font-size: 12px; margin-bottom: 4px;">{tmpl_var name="wrong"}</div></tmpl_if>
 					<tmpl_if name="zone_rows">
 					<pre style="margin: 4px 0; padding: 6px 8px; font-size: 12px; line-height: 1.5; white-space: pre; overflow-x: auto; user-select: all;">{tmpl_var name="zone"}</pre>
 					<button type="button" class="btn btn-default btn-xs" onclick="var t = this.previousElementSibling, b = this; navigator.clipboard.writeText(t.textContent).then(function() { b.textContent = '{tmpl_var name='copied_txt'}'; setTimeout(function() { b.textContent = '{tmpl_var name='copy_txt'}'; }, 1500); });">{tmpl_var name='copy_txt'}</button>
 					</tmpl_if>
 				</td>
-				<td><tmpl_if name="ok"><span class="label label-success">{tmpl_var name='ok_txt'}</span><tmpl_else><span class="label label-danger">{tmpl_var name='missing_txt'}</span></tmpl_if></td>
+				<td><tmpl_if name="ok"><span class="label label-success">{tmpl_var name='ok_txt'}</span><tmpl_else><tmpl_if name="state_wrong"><span class="label label-warning">{tmpl_var name='wrong_txt'}</span><tmpl_else><span class="label label-danger">{tmpl_var name='missing_txt'}</span></tmpl_if></tmpl_if></td>
 				<td></td>
 			</tr>
 			</tmpl_loop>

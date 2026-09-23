@@ -14,6 +14,7 @@ $app->auth->check_module_permissions('autodiscover');
 if(!$app->auth->is_admin()) die('only allowed for administrators.');
 
 $app->uses('tpl,getconf');
+require_once 'lib/dns_check.inc.php';
 
 $app->tpl->newTemplate('listpage.tpl.htm');
 $app->tpl->setInclude('content_tpl', 'templates/records.htm');
@@ -32,7 +33,7 @@ $search = &$_SESSION['search']['autodiscover_records'];
 if(isset($_POST['search_domain']) && is_string($_POST['search_domain'])) {
 	$search['domain'] = substr(trim($_POST['search_domain']), 0, 255);
 }
-if(isset($_POST['search_status']) && in_array($_POST['search_status'], array('', 'ok', 'missing'), true)) {
+if(isset($_POST['search_status']) && in_array($_POST['search_status'], array('', 'ok', 'missing', 'wrong'), true)) {
 	$search['status'] = $_POST['search_status'];
 }
 if(isset($_POST['search_mailboxes']) && in_array($_POST['search_mailboxes'], array('with', 'all'), true)) {
@@ -80,10 +81,22 @@ if($public_host != '') {
 		$domain = $d['domain'];
 		$mailhost = $hosts[$sid];
 
-		$srv_ok = autodiscover_srv_ok('_autodiscover._tcp.'.$domain, $public_host);
-		$ac_ips = autodiscover_ips('autoconfig.'.$domain);
-		$ac_ok = !empty($ac_ips) && !array_diff($ac_ips, $public_ips);
-		$ok = $srv_ok && $ac_ok;
+		// Required: Outlook SRV and autoconfig; optional: RFC 6186/8314 SRV records
+		$ac_cname = @dns_get_record('autoconfig.'.$domain, DNS_CNAME) ?: array();
+		$results = array(
+			array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'required' => true)
+				+ autodiscover_eval_srv(@dns_get_record('_autodiscover._tcp.'.$domain, DNS_SRV) ?: array(), $public_host, 443),
+			array('name' => 'autoconfig', 'data' => "CNAME $public_host.", 'required' => true)
+				+ autodiscover_eval_host(autodiscover_ips('autoconfig.'.$domain), $public_ips, isset($ac_cname[0]['target']) ? $ac_cname[0]['target'] : ''),
+			array('name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mailhost.", 'required' => false)
+				+ autodiscover_eval_srv(@dns_get_record('_imaps._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 993),
+			array('name' => '_submissions._tcp', 'data' => "SRV   0 1 465 $mailhost.", 'required' => false)
+				+ autodiscover_eval_srv(@dns_get_record('_submissions._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 465),
+			array('name' => '_submission._tcp', 'data' => "SRV   0 1 587 $mailhost.", 'required' => false)
+				+ autodiscover_eval_srv(@dns_get_record('_submission._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 587),
+		);
+		$state = autodiscover_domain_state($results);
+		$ok = $state == 'ok';
 
 		// The summary always counts the domains that need autodiscover: those with mailboxes
 		if($mailboxes > 0) {
@@ -95,34 +108,37 @@ if($public_host != '') {
 		if($search['domain'] != '' && stripos($domain, $search['domain']) === false) continue;
 		if($search['status'] == 'ok' && !$ok) continue;
 		if($search['status'] == 'missing' && $ok) continue;
+		if($search['status'] == 'wrong' && $state != 'wrong') continue;
 
-		// Zone file lines with names relative to the zone, as the Hetzner DNS Robot
-		// (and most zone editors) expect them. Required: Outlook SRV and autoconfig;
-		// optional: RFC 6186/8314 SRV records for IMAP and submission.
-		$records = array(
-			array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'ok' => $srv_ok, 'required' => true),
-			array('name' => 'autoconfig', 'data' => "CNAME $public_host.", 'ok' => $ac_ok, 'required' => true),
-			array('name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mailhost.", 'ok' => autodiscover_srv_ok('_imaps._tcp.'.$domain, $mailhost), 'required' => false),
-			array('name' => '_submissions._tcp', 'data' => "SRV   0 1 465 $mailhost.", 'ok' => autodiscover_srv_ok('_submissions._tcp.'.$domain, $mailhost), 'required' => false),
-			array('name' => '_submission._tcp', 'data' => "SRV   0 1 587 $mailhost.", 'ok' => autodiscover_srv_ok('_submission._tcp.'.$domain, $mailhost), 'required' => false),
-		);
-		$missing = array();
 		$checks = array();
-		foreach($records as $r) {
-			if(!$r['ok']) $missing[] = str_pad($r['name'], 20).'IN '.$r['data'];
-			$class = $r['ok'] ? 'label-success' : ($r['required'] ? 'label-danger' : 'label-default');
-			$mark = $r['ok'] ? '✔' : ($r['required'] ? '✘' : '–');
-			$checks[] = '<span class="label '.$class.'" style="display: inline-block; margin: 0 4px 4px 0; white-space: nowrap;">'.$mark.' '.$app->functions->htmlentities($r['name']).'</span>';
+		foreach($results as $r) {
+			if($r['state'] == 'ok') {
+				$class = 'label-success'; $mark = '✔';
+			} elseif($r['state'] == 'wrong') {
+				$class = 'label-warning'; $mark = '⚠';
+			} else {
+				$class = $r['required'] ? 'label-danger' : 'label-default'; $mark = $r['required'] ? '✘' : '–';
+			}
+			$title = $r['state'] == 'wrong' ? ' title="'.$app->functions->htmlentities($wb['points_to_txt'].' '.$r['found']).'"' : '';
+			$checks[] = '<span class="label '.$class.'"'.$title.' style="display: inline-block; margin: 0 4px 4px 0; white-space: nowrap;">'.$mark.' '.$app->functions->htmlentities($r['name']).'</span>';
 		}
+		$wrong = array();
+		foreach($results as $r) {
+			if($r['state'] == 'wrong') $wrong[] = $app->functions->htmlentities($r['name'].' '.$wb['points_to_txt'].' '.$r['found']);
+		}
+		$lines = autodiscover_zone_lines($results, $wb['change_txt']);
 		$rows[] = array(
 			'domain' => $app->functions->htmlentities($domain),
 			'mailhost' => $app->functions->htmlentities($mailhost),
 			'mailboxes' => $mailboxes,
 			'alias_target' => $app->functions->htmlentities($alias_target),
 			'checks' => implode('', $checks),
-			'zone' => $app->functions->htmlentities(implode("\n", $missing)),
-			'zone_rows' => count($missing),
+			'wrong' => implode('<br>', $wrong),
+			'zone' => $app->functions->htmlentities(implode("\n", $lines)),
+			'zone_rows' => count($lines),
 			'ok' => $ok ? 1 : 0,
+			'state_wrong' => $state == 'wrong' ? 1 : 0,
+			'_rank' => $state == 'ok' ? 2 : ($state == 'wrong' ? 1 : 0),
 			'_domain' => $domain,
 			'_mailhost' => $mailhost,
 			'_mailboxes' => $mailboxes,
@@ -131,7 +147,7 @@ if($public_host != '') {
 
 	$key = $search['orderby'];
 	usort($rows, function($a, $b) use ($key) {
-		if($key == 'status' && $a['ok'] != $b['ok']) return $a['ok'] - $b['ok'];
+		if($key == 'status' && $a['_rank'] != $b['_rank']) return $a['_rank'] - $b['_rank'];
 		if($key == 'mailhost' && ($c = strcasecmp($a['_mailhost'], $b['_mailhost'])) != 0) return $c;
 		if($key == 'mailboxes' && $a['_mailboxes'] != $b['_mailboxes']) return $a['_mailboxes'] - $b['_mailboxes'];
 		return strcasecmp($a['_domain'], $b['_domain']);
@@ -143,7 +159,7 @@ $app->tpl->setLoop('records', $rows);
 // Filter row
 $app->tpl->setVar('search_domain', $app->functions->htmlentities($search['domain']));
 $options = '';
-foreach(array('' => $wb['all_txt'], 'ok' => $wb['ok_txt'], 'missing' => $wb['missing_txt']) as $value => $label) {
+foreach(array('' => $wb['all_txt'], 'ok' => $wb['ok_txt'], 'missing' => $wb['not_ok_txt'], 'wrong' => $wb['wrong_txt']) as $value => $label) {
 	$options .= '<option value="'.$value.'"'.($search['status'] === $value ? ' selected="selected"' : '').'>'.$app->functions->htmlentities($label).'</option>';
 }
 $app->tpl->setVar('search_status', $options);
@@ -158,13 +174,6 @@ $app->tpl->setVar('ordered_'.$search['orderby'], $search['dir']);
 
 $app->tpl_defaults();
 $app->tpl->pparse();
-
-function autodiscover_srv_ok($name, $target) {
-	foreach((@dns_get_record($name, DNS_SRV) ?: array()) as $r) {
-		if(strcasecmp(rtrim($r['target'], '.'), $target) == 0) return true;
-	}
-	return false;
-}
 
 function autodiscover_ips($host) {
 	$ips = array();

@@ -67,14 +67,19 @@ ISPConfig-Version) und die Endpunkte. Die Autorenangaben stehen in
 
 Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS records*
 
-- prüft für jede Maildomain live alle fünf Einträge (✔ vorhanden, ✘ nötig und fehlt, – optional und fehlt),
-- zeigt pro Domain einen Block mit **nur den fehlenden Einträgen** im Zonendatei-Format mit Namen relativ
-  zur Zone und einem Button *Kopieren* – passend für den Hetzner DNS Robot
+- prüft für jede Maildomain live alle fünf Einträge darauf, ob sie **auf diesen Server zeigen**:
+  SRV-Einträge mit exakt dem erwarteten Ziel (Name im Zertifikat) und Port, `autoconfig` auf die IPs von
+  `public_host`. ✔ grün = richtig, ⚠ orange = vorhanden, zeigt aber woandershin (aktueller Wert wird
+  angezeigt), ✘ rot = nötig und fehlt, – grau = optional und fehlt. Status der Domain: *OK*,
+  *zeigt woandershin* oder *fehlt*,
+- zeigt pro Domain einen Block mit **nur den fehlenden oder falschen Einträgen** im Zonendatei-Format mit
+  Namen relativ zur Zone und einem Button *Kopieren*; bei falschen steht der aktuelle Wert als Kommentar
+  (`; ändern, aktuell …`) davor – den alten Eintrag ändern oder löschen. Passend für den Hetzner DNS Robot
   (robot.hetzner.com → DNS → Zone bearbeiten: ans Ende einfügen, Seriennummer im SOA erhöhen) und andere
   Zonen-Editoren,
 - zeigt standardmäßig nur Maildomains mit Postfach (inkl. Alias-Domains, deren Ziel Postfächer hat) mit der
   Anzahl der Postfächer; Filter *Alle* zeigt alle aktiven Maildomains,
-- lässt sich nach Domain durchsuchen, nach Status (alle / OK / fehlt) filtern und nach Domain, Mailserver,
+- lässt sich nach Domain durchsuchen, nach Status (alle / OK / nicht OK / zeigt woandershin) filtern und nach Domain, Mailserver,
   Postfächern oder Status sortieren (Spaltenkopf anklicken, erneuter Klick kehrt die Reihenfolge um),
 - zeigt oben, wie viele Maildomains mit Postfach vollständig sind.
 
