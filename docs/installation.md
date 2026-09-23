@@ -8,8 +8,9 @@
   - nginx: FPM-Pool `apps` (`<php_fpm_socket_dir>/apps.sock`), legt ISPConfig immer an
   - Apache: FPM-Pool `apps`, falls vorhanden, sonst mod_fcgid mit dem Starter des Apps-vhosts
     (`/var/www/php-fcgi-scripts/apps/.php-fcgi-starter`, braucht mod_suexec)
-- Ports 80 und 443 für den Hostnamen des Servers dürfen nicht schon von einer Website belegt sein
-  (siehe [Konfiguration → public_host](konfiguration.md#eigener-hostname-und-zertifikat))
+- `public_host` (Standard: Hostname des Servers) darf auf Port 80/443 von keinem anderen vhost beansprucht
+  werden – weder von einer Website noch von einer Datei in `/etc/nginx/conf.d`; prüfen mit
+  `nginx -T | grep server_name` (siehe [Konfiguration](konfiguration.md#eigener-hostname-und-zertifikat))
 - Zugriff als `root` per SSH
 
 ## Warum nicht über den Extension Installer?

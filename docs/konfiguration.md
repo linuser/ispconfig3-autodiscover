@@ -32,15 +32,27 @@ Alle anderen Werte wirken sofort.
 Standard ist der Hostname des Servers mit dem Zertifikat des Panels
 (`/usr/local/ispconfig/interface/ssl/ispserver.crt`), das ISPConfig ohnehin aktuell hält.
 
-Für einen anderen Namen, z. B. `autodiscover.hoster.tld`:
+Ein **eigener Name** wie `autodiscover.hoster.tld` ist empfehlenswert, sobald der Server-Hostname auf
+Port 443 für etwas anderes gebraucht wird (z. B. eine Landingpage). So wurde es auf server.hoster.tld gemacht:
 
-1. DNS für den Namen auf den Server zeigen lassen.
-2. Zertifikat besorgen und ablegen als
-   `/etc/ispconfig-autodiscover/ssl/autodiscover.hoster.tld.crt` und `….key`
-   (Erneuerung muss selbst eingerichtet werden, z. B. acme.sh mit `--reloadcmd`).
-3. `public_host` in `config.php` ändern, Extension neu aktivieren.
+1. DNS: `autodiscover.hoster.tld` A (und AAAA) auf den Server.
+2. Zertifikat mit acme.sh über den ACME-Pfad, den der Port-80-vhost der Extension bereitstellt
+   (`/usr/local/ispconfig/interface/acme`), mit automatischer Erneuerung über den acme.sh-Cron:
+   ```sh
+   /root/.acme.sh/acme.sh --issue -d autodiscover.hoster.tld -w /usr/local/ispconfig/interface/acme --server letsencrypt
+   mkdir -m 700 -p /etc/ispconfig-autodiscover/ssl
+   /root/.acme.sh/acme.sh --install-cert -d autodiscover.hoster.tld --ecc \
+     --fullchain-file /etc/ispconfig-autodiscover/ssl/autodiscover.hoster.tld.crt \
+     --key-file /etc/ispconfig-autodiscover/ssl/autodiscover.hoster.tld.key \
+     --reloadcmd "systemctl reload nginx"
+   ```
+3. `public_host` in `config.php` ändern und neu aktivieren (`cli.php enable`).
+4. Die `_autodiscover._tcp`-Einträge der Maildomains auf den neuen Namen zeigen lassen – die Panel-Seite
+   markiert alte Ziele als „zeigt woandershin“.
 
 Fehlt das Zertifikat, wird kein vhost angelegt (Hinweis im ISPConfig-Log).
 
-Achtung: Der vhost beansprucht `public_host` auf Port 80 und 443. Gibt es dafür schon eine Website in
-ISPConfig, einen anderen Namen wählen.
+Achtung: Der vhost beansprucht `public_host` auf Port 80 und 443. Beansprucht ein anderer vhost denselben
+Namen – eine Website in ISPConfig **oder eine Datei in `/etc/nginx/conf.d`**, die vor `sites-enabled` geladen
+wird –, gewinnt der andere, und Outlook/Apple bekommen dessen Seiten. Die Info-Seite zeigt das unter
+*Erreichbarkeit*, die Vorschau mit einem Hinweis.

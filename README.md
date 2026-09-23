@@ -39,7 +39,8 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.1.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13).
+Version 0.1.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
+öffentlicher Host `autodiscover.hoster.tld` mit eigenem Let's-Encrypt-Zertifikat.
 
 | Bereich | getestet |
 |---|---|
@@ -48,7 +49,7 @@ Version 0.1.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 
 | nginx-Vorlage | E2E mit echtem nginx 1.26 (Debian 13), isoliert auf einem ISPConfig-Server |
 | Remote-API-Funktion | Unit-Tests gegen nachgebaute ISPConfig-Klassen |
 | Installer, `cli.php`, Remote-API-Funktion im echten ISPConfig | live auf server.hoster.tld (nginx) |
-| Panel-Seite *DNS records* inkl. Suche/Sortierung | Probe-Render mit echter Datenbank auf server.hoster.tld; im Browser noch nicht bestätigt |
+| Panel-Seiten DNS-Einträge, Vorschau, Info | im Panel auf server.hoster.tld benutzt |
 | Installer mit Apache | **nur Code-Review** |
 | Apache mit mod_fcgid | **nur Code-Review** |
 
