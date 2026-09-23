@@ -65,6 +65,15 @@ $app->tpl->setVar(array(
 ));
 $app->tpl->setLoop('mail_hosts', $mail_hosts);
 
+// Certificate for autoconfig.<domain> (cli.php certs)
+$tls = is_array($public) && isset($public['autoconfig_tls']) && is_array($public['autoconfig_tls']) ? $public['autoconfig_tls'] : array();
+$app->tpl->setVar(array(
+	'tls_enabled' => !empty($tls['enabled']) ? 1 : 0,
+	'tls_count' => isset($tls['names']) ? count($tls['names']) : 0,
+	'tls_names' => isset($tls['names']) ? $h(implode(', ', $tls['names'])) : '',
+	'tls_expires' => isset($tls['expires']) ? $h($tls['expires']) : '',
+));
+
 // Values for setting up Outlook by hand (current Outlook versions ignore autodiscover for IMAP)
 $server_cfg = $app->getconf->get_server_config($conf['server_id'], 'server');
 $manual_host = $server_cfg['hostname'];

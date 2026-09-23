@@ -46,4 +46,10 @@ return [
     // is off. Never point it at a shared directory such as /tmp.
     'cache_dir' => '/var/lib/ispconfig-autodiscover',
     'cache_ttl' => 300,
+
+    // HTTPS for autoconfig.<domain>: "cli.php certs" (daily cron) gets one Let's
+    // Encrypt certificate for autoconfig.<domain> of all mail domains whose record
+    // points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for
+    // Android marks settings as verified only when they come over HTTPS.
+    'autoconfig_tls' => false,
 ];

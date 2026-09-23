@@ -25,7 +25,13 @@
 
 <tmpl_if name="apple_url">
 <div class="alert alert-success" style="max-width: 900px;">
-	<a class="btn btn-default formbutton-success" href="{tmpl_var name='apple_url'}" download><span class="bi bi-download"></span> <tmpl_var name="apple_download_txt"></a>
+	<div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+		<div class="autodiscover-qr" data-url="{tmpl_var name='apple_url'}" style="width: 180px; height: 180px; background: #fff; padding: 6px; border-radius: 4px;"></div>
+		<div style="flex: 1; min-width: 240px;">
+			<p><tmpl_var name="apple_qr_txt"></p>
+			<a class="btn btn-default formbutton-success" href="{tmpl_var name='apple_url'}" download><span class="bi bi-download"></span> <tmpl_var name="apple_download_txt"></a>
+		</div>
+	</div>
 	<p style="margin: 10px 0 4px;"><tmpl_var name="apple_link_txt"></p>
 	<div style="display: flex; gap: 8px;">
 		<input class="form-control" type="text" readonly="readonly" value="{tmpl_var name='apple_url'}" onclick="this.select();" style="flex: 1; font-family: monospace; font-size: 12px;" />
@@ -38,7 +44,13 @@
 <tmpl_if name="setup_url">
 <div class="alert alert-success" style="max-width: 900px;">
 	<p style="margin: 0 0 6px;"><tmpl_var name="android_intro_txt"></p>
-	<a class="btn btn-default formbutton-success" href="{tmpl_var name='setup_url'}" target="_blank" rel="noopener noreferrer"><span class="bi bi-phone"></span> <tmpl_var name="setup_open_txt"></a>
+	<div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+		<div class="autodiscover-qr" data-url="{tmpl_var name='setup_url'}" style="width: 180px; height: 180px; background: #fff; padding: 6px; border-radius: 4px;"></div>
+		<div style="flex: 1; min-width: 240px;">
+			<p><tmpl_var name="setup_qr_txt"></p>
+			<a class="btn btn-default formbutton-success" href="{tmpl_var name='setup_url'}" target="_blank" rel="noopener noreferrer"><span class="bi bi-phone"></span> <tmpl_var name="setup_open_txt"></a>
+		</div>
+	</div>
 	<p style="margin: 10px 0 4px;"><tmpl_var name="setup_link_txt"></p>
 	<div style="display: flex; gap: 8px;">
 		<input class="form-control" type="text" readonly="readonly" value="{tmpl_var name='setup_url'}" onclick="this.select();" style="flex: 1; font-family: monospace; font-size: 12px;" />
@@ -61,4 +73,21 @@
 </tmpl_if>
 
 <pre style="max-height: 480px; overflow: auto; font-size: 12px;">{tmpl_var name="body"}</pre>
+</tmpl_if>
+
+<tmpl_if name="show_result">
+<script src="autodiscover/js/qrcode.js"></script>
+<script>
+	// QR codes for the links (library served from this module, no external requests)
+	(function() {
+		if(typeof qrcode !== 'function') return;
+		var boxes = document.querySelectorAll('.autodiscover-qr[data-url]');
+		for(var i = 0; i < boxes.length; i++) {
+			var qr = qrcode(0, 'M');
+			qr.addData(boxes[i].getAttribute('data-url'));
+			qr.make();
+			boxes[i].innerHTML = qr.createSvgTag({cellSize: 4, margin: 2, scalable: true});
+		}
+	})();
+</script>
 </tmpl_if>

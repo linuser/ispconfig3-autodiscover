@@ -1,0 +1,211 @@
+<?php
+
+/*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
+ * One Let's Encrypt certificate for autoconfig.<domain> of all mail domains with
+ * mailboxes, so clients can fetch the autoconfig over HTTPS (Thunderbird for
+ * Android only trusts settings from HTTPS or from DNSSEC-signed MX lookups).
+ *
+ * Only names whose DNS points to this server go into the certificate, otherwise
+ * Let's Encrypt refuses the whole order. The certificate is only issued again
+ * when the set of names changes; renewals are done by the acme.sh cron.
+ *
+ * Static helpers are pure and covered by tests/run.php; run() does the work
+ * (called by "cli.php certs" and a daily cron job).
+ */
+
+class autodiscover_autoconfig_tls {
+
+	const ACME = '/root/.acme.sh/acme.sh';
+	const WEBROOT = '/usr/local/ispconfig/interface/acme';
+	// Let's Encrypt allows 100 names per certificate
+	const MAX_NAMES = 100;
+
+	/**
+	 * autoconfig.<domain> for every active mail domain that has mailboxes; alias
+	 * domains count when their target has mailboxes.
+	 * @param array $domains     list of domain names (active mail domains)
+	 * @param array $mailboxes   domain => number of mailboxes
+	 * @param array $alias_of    alias domain => target domain
+	 * @return array sorted, unique host names
+	 */
+	public static function wantedNames($domains, $mailboxes, $alias_of) {
+		$names = array();
+		foreach($domains as $domain) {
+			$domain = strtolower($domain);
+			$target = isset($alias_of[$domain]) ? $alias_of[$domain] : $domain;
+			if(!empty($mailboxes[$target])) $names[] = 'autoconfig.'.$domain;
+		}
+		$names = array_values(array_unique($names));
+		sort($names);
+		return $names;
+	}
+
+	/**
+	 * Names that resolve only to addresses of this server (all A/AAAA records).
+	 * @param callable $resolve host => list of IP addresses
+	 */
+	public static function pointingHere($names, $resolve, $server_ips) {
+		$here = array();
+		foreach($names as $name) {
+			$ips = $resolve($name);
+			if(!empty($ips) && !array_diff($ips, $server_ips)) $here[] = $name;
+		}
+		return $here;
+	}
+
+	/** DNS names in a PEM certificate (SAN, else CN), lowercase and sorted. */
+	public static function certNames($pem) {
+		$cert = @openssl_x509_parse($pem);
+		if(!$cert) return array();
+		$names = array();
+		if(!empty($cert['extensions']['subjectAltName'])) {
+			foreach(explode(',', $cert['extensions']['subjectAltName']) as $san) {
+				$san = trim($san);
+				if(stripos($san, 'DNS:') === 0) $names[] = strtolower(substr($san, 4));
+			}
+		} elseif(!empty($cert['subject']['CN'])) {
+			$names[] = strtolower($cert['subject']['CN']);
+		}
+		sort($names);
+		return $names;
+	}
+
+	/** acme.sh issue command for the names; the first name identifies the certificate in acme.sh. */
+	public static function issueCommand($names) {
+		$cmd = escapeshellarg(self::ACME).' --issue --force --server letsencrypt -w '.escapeshellarg(self::WEBROOT);
+		foreach($names as $name) $cmd .= ' -d '.escapeshellarg($name);
+		return $cmd.' 2>&1';
+	}
+
+	public static function installCommand($main, $cert, $key, $reload) {
+		return escapeshellarg(self::ACME).' --install-cert --ecc -d '.escapeshellarg($main)
+			.' --fullchain-file '.escapeshellarg($cert).' --key-file '.escapeshellarg($key)
+			.' --reloadcmd '.escapeshellarg($reload).' 2>&1';
+	}
+
+	/**
+	 * vhost block serving the autoconfig path over HTTPS for exactly these names.
+	 * @param string $type nginx or apache
+	 * @param array $vars {ROOT}, {FPM_SOCKET}, and for apache the PHP handler placeholders
+	 */
+	public static function vhostBlock($type, $names, $cert, $key, $vars) {
+		if(empty($names)) return '';
+		$path = '^/(mail/config-v1\\.1\\.xml|\\.well-known/autoconfig/mail/config-v1\\.1\\.xml)$';
+		if($type == 'nginx') {
+			$block = "\n# autoconfig.<domain> over HTTPS, names from the certificate (cli.php certs)\n"
+				."server {\n"
+				."\tlisten 443 ssl;\n"
+				."\tlisten [::]:443 ssl;\n"
+				."\tserver_name ".implode(' ', $names).";\n\n"
+				."\tssl_certificate ".$cert.";\n"
+				."\tssl_certificate_key ".$key.";\n"
+				."\tssl_protocols TLSv1.2 TLSv1.3;\n\n"
+				."\tlocation ~* ".$path." {\n"
+				."\t\tinclude fastcgi_params;\n"
+				."\t\tfastcgi_param SCRIPT_FILENAME {ROOT}/index.php;\n"
+				."\t\tfastcgi_param HTTPS on;\n"
+				."\t\tfastcgi_pass unix:{FPM_SOCKET};\n"
+				."\t}\n\n"
+				."\tlocation / {\n"
+				."\t\treturn 404;\n"
+				."\t}\n"
+				."}\n";
+		} else {
+			$first = array_shift($names);
+			$block = "\n# autoconfig.<domain> over HTTPS, names from the certificate (cli.php certs)\n"
+				."<IfModule mod_ssl.c>\n"
+				."<VirtualHost *:443>\n"
+				."\tServerName ".$first."\n"
+				.(!empty($names) ? "\tServerAlias ".implode(' ', $names)."\n" : '')
+				."\tDocumentRoot {ROOT}\n\n"
+				."\tSSLEngine On\n"
+				."\tSSLProtocol All -SSLv3 -TLSv1 -TLSv1.1\n"
+				."\tSSLCertificateFile ".$cert."\n"
+				."\tSSLCertificateKeyFile ".$key."\n\n"
+				."\t<Directory {ROOT}>\n"
+				."\t\tOptions -Indexes{EXEC_CGI}\n"
+				."\t\tAllowOverride None\n"
+				."\t\tRequire all granted\n"
+				."{PHP_HANDLER_DIR}\n"
+				."\t</Directory>\n"
+				."{PHP_HANDLER_VHOST}\n\n"
+				."\tRewriteEngine On\n"
+				."\tRewriteCond %{REQUEST_URI} !".$path." [NC]\n"
+				."\tRewriteRule ^ - [R=404,L]\n"
+				."\tRewriteRule ^ /index.php [L]\n"
+				."</VirtualHost>\n"
+				."</IfModule>\n";
+		}
+		return strtr($block, $vars);
+	}
+
+	/**
+	 * Brings the certificate in line with the mail domains.
+	 * @return array{changed: bool, names: array, message: string}
+	 */
+	public static function run($db, $public_host, $ssl_dir, $reload_cmd) {
+		if(!is_executable(self::ACME)) {
+			return array('changed' => false, 'names' => array(), 'message' => 'acme.sh not found at '.self::ACME);
+		}
+
+		$domains = array();
+		foreach($db->queryAllRecords("SELECT domain FROM mail_domain WHERE active = 'y'") as $r) $domains[] = $r['domain'];
+		$mailboxes = array();
+		foreach($db->queryAllRecords("SELECT SUBSTRING_INDEX(email, '@', -1) AS domain, COUNT(*) AS cnt FROM mail_user GROUP BY 1") as $r) {
+			$mailboxes[strtolower($r['domain'])] = (int)$r['cnt'];
+		}
+		$alias_of = array();
+		foreach($db->queryAllRecords("SELECT source, destination FROM mail_forwarding WHERE type = 'aliasdomain' AND active = 'y'") as $r) {
+			$alias_of[strtolower(ltrim($r['source'], '@'))] = strtolower(ltrim($r['destination'], '@'));
+		}
+
+		$resolve = function($host) {
+			$ips = array();
+			foreach((@dns_get_record($host, DNS_A | DNS_AAAA) ?: array()) as $r) {
+				$ips[] = isset($r['ip']) ? $r['ip'] : $r['ipv6'];
+			}
+			sort($ips);
+			return $ips;
+		};
+		$server_ips = $resolve($public_host);
+		$names = self::pointingHere(self::wantedNames($domains, $mailboxes, $alias_of), $resolve, $server_ips);
+		$names = array_slice($names, 0, self::MAX_NAMES);
+
+		$cert = $ssl_dir.'/autoconfig.crt';
+		$key = $ssl_dir.'/autoconfig.key';
+		$main_file = $ssl_dir.'/autoconfig.main';
+		$current = is_file($cert) ? self::certNames(file_get_contents($cert)) : array();
+
+		if($names == $current) {
+			return array('changed' => false, 'names' => $names, 'message' => 'certificate up to date ('.count($names).' names)');
+		}
+		if(empty($names)) {
+			return array('changed' => false, 'names' => $current, 'message' => 'no autoconfig.<domain> points to this server yet');
+		}
+
+		// acme.sh keys the certificate by its first name; drop the old entry if that one is gone
+		$old_main = is_file($main_file) ? trim(file_get_contents($main_file)) : '';
+		if($old_main != '' && !in_array($old_main, $names, true)) {
+			exec(escapeshellarg(self::ACME).' --remove --ecc -d '.escapeshellarg($old_main).' 2>&1');
+		}
+		$main = in_array($old_main, $names, true) ? $old_main : $names[0];
+		$ordered = array_merge(array($main), array_values(array_diff($names, array($main))));
+
+		exec(self::issueCommand($ordered), $out, $ret);
+		if($ret != 0) {
+			return array('changed' => false, 'names' => $current, 'message' => 'acme.sh --issue failed: '.implode(' ', array_slice($out, -5)));
+		}
+		if(!is_dir($ssl_dir)) mkdir($ssl_dir, 0700, true);
+		exec(self::installCommand($main, $cert, $key, $reload_cmd), $out2, $ret2);
+		if($ret2 != 0) {
+			return array('changed' => false, 'names' => $current, 'message' => 'acme.sh --install-cert failed: '.implode(' ', array_slice($out2, -5)));
+		}
+		file_put_contents($main_file, $main."\n");
+		return array('changed' => true, 'names' => $names, 'message' => 'certificate issued for '.count($names).' names');
+	}
+}

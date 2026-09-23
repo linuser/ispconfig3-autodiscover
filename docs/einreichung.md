@@ -20,6 +20,7 @@
 | Keine Änderungen an Core-Dateien, keine eigenen Tabellen | ✔ |
 | Codestil wie ISPConfig (`CONTRIBUTING.md`) | ✔ seit 0.2.0 |
 | Lizenz kompatibel (BSD 3-Clause), Herkunft übernommener ISPConfig-Teile vermerkt | ✔ `LICENSE` |
+| Fremdcode | `qrcode-generator` 2.0.4 (MIT, unverändert, `interface/web/autodiscover/js/`) |
 | PHP-Anforderung klar, Installer prüft sie | ✔ PHP 8.1+ (Debian 11/Ubuntu 20.04 mit PHP 7.4 werden abgewiesen) |
 | nginx | ✔ E2E und produktiv (server.hoster.tld) |
 | Apache mit PHP-FPM | ✔ E2E (macOS-Apache) |

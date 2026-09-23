@@ -62,11 +62,22 @@ class autodiscover_installer extends extension_installer_base {
 			$this->write_config($hostname, $password);
 		}
 		$cfg = include $this->conf_dir.'/config.php';
+		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
+		$tls = array('enabled' => !empty($cfg['autoconfig_tls']), 'names' => array(), 'expires' => '');
+		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
+		if(is_file($ac_cert)) {
+			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
+			$pem = file_get_contents($ac_cert);
+			$tls['names'] = autodiscover_autoconfig_tls::certNames($pem);
+			$parsed = @openssl_x509_parse($pem);
+			if($parsed) $tls['expires'] = date('Y-m-d', $parsed['validTo_time_t']);
+		}
 		// Non-secret part for the panel page, which cannot read config.php
 		file_put_contents($this->conf_dir.'/public.json', json_encode(array(
 			'public_host' => $cfg['public_host'],
 			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
 			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),
+			'autoconfig_tls' => $tls,
 		)));
 		chmod($this->conf_dir.'/public.json', 0644);
 
@@ -77,13 +88,15 @@ class autodiscover_installer extends extension_installer_base {
 
 		$this->deploy_responder();
 		$this->ensure_cache_dir();
-		return $this->write_vhost($cfg['public_host'], $hostname, $web);
+		$this->write_cron(!empty($cfg['autoconfig_tls']));
+		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']));
 	}
 
 	public function disable($name = 'autodiscover') {
 		global $app, $conf;
 
 		$app->extension_installer->disable_files($name);
+		$this->write_cron(false);
 
 		$app->uses('getconf');
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
@@ -182,7 +195,19 @@ class autodiscover_installer extends extension_installer_base {
 		return array($web['vhost_conf_dir'].'/'.$file, $web['vhost_conf_enabled_dir'].'/'.$file);
 	}
 
-	private function write_vhost($public_host, $hostname, $web) {
+	/** Daily run of "cli.php certs" while autoconfig_tls is on (renewals themselves are done by acme.sh). */
+	private function write_cron($on) {
+		$file = '/etc/cron.d/ispconfig-autodiscover';
+		if(!$on) {
+			if(is_file($file)) unlink($file);
+			return;
+		}
+		file_put_contents($file, "# Managed by the ISPConfig autodiscover extension\n"
+			."17 5 * * * root /usr/bin/php ".$this->extension_basedir."/autodiscover/install/cli.php certs >/dev/null 2>&1\n");
+		chmod($file, 0644);
+	}
+
+	private function write_vhost($public_host, $hostname, $web, $autoconfig_tls = false) {
 		global $app;
 
 		// Default: the server's own certificate, which the panel already keeps valid
@@ -232,6 +257,15 @@ class autodiscover_installer extends extension_installer_base {
 		}
 
 		$vhost = strtr(file_get_contents($this->extension_basedir.'/autodiscover/'.$tpl), $vars);
+
+		// autoconfig.<domain> over HTTPS with the certificate from "cli.php certs"
+		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
+		$ac_key = $this->conf_dir.'/ssl/autoconfig.key';
+		if($autoconfig_tls && is_file($ac_cert) && is_file($ac_key)) {
+			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
+			$names = autodiscover_autoconfig_tls::certNames(file_get_contents($ac_cert));
+			$vhost .= autodiscover_autoconfig_tls::vhostBlock($web['server_type'], $names, $ac_cert, $ac_key, $vars);
+		}
 
 		list($available, $enabled) = $this->vhost_paths($web);
 		file_put_contents($available, $vhost);

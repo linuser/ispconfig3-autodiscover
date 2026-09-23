@@ -30,6 +30,12 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
 
 *Autodiscover → Vorschau*, Adresse eingeben, *Apple Mail / iOS* wählen, *Anzeigen*. Unter der Antwort:
 
+- **QR-Code**: mit der Kamera des iPhone/iPad scannen, das Profil öffnet sich; unter
+  *Einstellungen → Profil geladen* installieren. Server, Ports und Benutzername stehen im Profil, der
+  Benutzer gibt **nur noch sein Passwort** ein. (Für Android zeigt die Vorschau einen QR-Code zur
+  Einrichtungsseite.) Die QR-Codes erzeugt die mitgelieferte Bibliothek `qrcode-generator`
+  (MIT, `interface/web/autodiscover/js/`) im Browser, ohne externe Aufrufe.
+
 - **Profil herunterladen** lädt die `.mobileconfig`-Datei, z. B. um sie per Mail zu verschicken.
 - Der **Link zum Weitergeben** (`https://<public_host>/email.mobileconfig?email=…`) kann direkt an den
   Benutzer gehen: auf dem iPhone/iPad in Safari oder auf dem Mac öffnen, dann unter
@@ -48,6 +54,18 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
   `https://<public_host>/setup?email=<adresse>` mit allen Werten und kurzen Anleitungen, auf Deutsch oder
   Englisch je nach Browsersprache, nur über HTTPS. Im Panel: *Vorschau* → Client *Android* → Link
   weitergeben.
+
+## Zertifikat für autoconfig.&lt;domain&gt;
+
+Mit `autoconfig_tls => true` (siehe [Konfiguration](konfiguration.md)):
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
+```
+
+Nimmt nur Domains auf, deren `autoconfig`-Eintrag schon auf den Server zeigt; neue Domains kommen beim
+nächsten täglichen Lauf (`/etc/cron.d/ispconfig-autodiscover`) dazu. Status und abgedeckte Namen stehen auf
+der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
 
 ## Antworten und ihre Bedeutung
 

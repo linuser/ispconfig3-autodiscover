@@ -13,9 +13,11 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 | Gmail, Samsung E-Mail u. a. (Android) | Einrichtungsseite `https://<public_host>/setup?email=…` zum Weitergeben (Android hat kein Konfigurationsprofil) |
 
 - funktioniert mit **nginx und Apache**, Single- und Multiserver; braucht **PHP 8.1+**
-- Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE)
+- Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE); mitgeliefert: qrcode-generator (MIT)
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
-- **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain
+- **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
+  optional ein automatisch gepflegtes Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>` (HTTPS)
+- Apple-Profil und Android-Einrichtungsseite auch als **QR-Code**: scannen, nur noch Passwort eingeben
 - Panel-Seite *Autodiscover* prüft pro Maildomain die DNS-Einträge live und liefert die fehlenden zum
   Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Statusfilter und Sortierung
 
@@ -43,7 +45,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.3.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
+Version 0.4.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
 öffentlicher Host `autodiscover.hoster.tld` mit eigenem Let's-Encrypt-Zertifikat.
 
 | Bereich | getestet |

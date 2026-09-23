@@ -31,3 +31,9 @@ autodiscover_installer::is_master_db_local()):
 
 Copyright (c) 2025, Till Brehm, ISPConfig UG
 All rights reserved. Licensed under the BSD 3-Clause license of ISPConfig.
+
+--------------------------------------------------------------------------------
+
+autodiscover/interface/web/autodiscover/js/qrcode.js:
+QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT license
+(see the header of the file).

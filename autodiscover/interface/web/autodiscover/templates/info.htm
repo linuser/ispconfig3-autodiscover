@@ -40,6 +40,12 @@
 			&nbsp; HTTPS ({tmpl_var name="public_host"}) <tmpl_if name="probe_https"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
 			<tmpl_unless name="probe_https"><br><small class="text-danger"><tmpl_var name="probe_hint_txt"></small></tmpl_unless>
 		</td></tr>
+		<tr><th><tmpl_var name="tls_txt"></th><td>
+			<tmpl_if name="tls_enabled">
+				<tmpl_if name="tls_count"><span class="label label-success">{tmpl_var name="tls_count"} <tmpl_var name="tls_names_txt"></span> <small class="text-muted"><tmpl_var name="tls_until_txt"> {tmpl_var name="tls_expires"}</small><br><small>{tmpl_var name="tls_names"}</small>
+				<tmpl_else><span class="label label-warning"><tmpl_var name="tls_none_txt"></span></tmpl_if>
+			<tmpl_else><span class="label label-default"><tmpl_var name="tls_off_txt"></span></tmpl_if>
+		</td></tr>
 		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
 	</tbody>
 </table>

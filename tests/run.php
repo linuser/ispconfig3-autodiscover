@@ -228,6 +228,25 @@ $check('php: version from the FPM socket dir', autodiscover_installer::pool_php_
 $check('php: 7.4 socket dir detected', autodiscover_installer::pool_php_version(['php_fpm_socket_dir' => '/run/php7.4-fpm'], true) === '7.4');
 $check('php: fcgid binary asked with -v', autodiscover_installer::pool_php_version(['fastcgi_bin' => PHP_BINARY], false) === PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
 
+echo "-- autoconfig TLS certificate\n";
+require_once __DIR__ . '/../autodiscover/install/autoconfig_tls.inc.php';
+$names = autodiscover_autoconfig_tls::wantedNames(['Kunde.de', 'ohnepostfach.de', 'alias.de', 'b.de'],
+    ['kunde.de' => 3, 'b.de' => 1], ['alias.de' => 'kunde.de']);
+$check('tls: domains with mailboxes and alias domains, sorted', $names === ['autoconfig.alias.de', 'autoconfig.b.de', 'autoconfig.kunde.de']);
+$dns = ['autoconfig.alias.de' => ['203.0.113.10'], 'autoconfig.b.de' => ['198.51.100.7'], 'autoconfig.kunde.de' => ['203.0.113.10', '2001:db8::10']];
+$here = autodiscover_autoconfig_tls::pointingHere($names, fn($n) => $dns[$n] ?? [], ['2001:db8::10', '203.0.113.10']);
+$check('tls: only names pointing to this server', $here === ['autoconfig.alias.de', 'autoconfig.kunde.de']);
+$check('tls: unresolvable name left out', autodiscover_autoconfig_tls::pointingHere(['autoconfig.x.de'], fn($n) => [], ['203.0.113.10']) === []);
+$check('tls: cert names from SAN, sorted', autodiscover_installer::class && autodiscover_autoconfig_tls::certNames($mkcert('a', ['autoconfig.b.de', 'autoconfig.A.de'])) === ['autoconfig.a.de', 'autoconfig.b.de']);
+$cmd = autodiscover_autoconfig_tls::issueCommand(['autoconfig.kunde.de', "autoconfig.x'y.de"]);
+$check('tls: acme.sh arguments quoted', str_contains($cmd, "-d 'autoconfig.kunde.de'") && str_contains($cmd, "'autoconfig.x'\\''y.de'"));
+$blk = autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.a.de', 'autoconfig.b.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r', '{FPM_SOCKET}' => '/s.sock']);
+$check('tls: nginx block with exact names, no regex', str_contains($blk, 'server_name autoconfig.a.de autoconfig.b.de;') && !str_contains($blk, 'server_name ~'));
+$check('tls: nginx block serves only the autoconfig path', str_contains($blk, 'config-v1\\.1\\.xml') && !str_contains($blk, 'mobileconfig') && str_contains($blk, 'fastcgi_pass unix:/s.sock;'));
+$blk = autodiscover_autoconfig_tls::vhostBlock('apache', ['autoconfig.a.de', 'autoconfig.b.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r'] + autodiscover_installer::apache_php_handler('fpm', '/s.sock'));
+$check('tls: apache block ServerName + ServerAlias', str_contains($blk, 'ServerName autoconfig.a.de') && str_contains($blk, 'ServerAlias autoconfig.b.de'));
+$check('tls: no block without names', autodiscover_autoconfig_tls::vhostBlock('nginx', [], '/c', '/k', []) === '');
+
 echo "-- DNS check: points to this server?\n";
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';
 $srv = fn(string $t, int $port, int $pri = 0, int $w = 0) => ['host' => 'x', 'type' => 'SRV', 'pri' => $pri, 'weight' => $w, 'port' => $port, 'target' => $t];

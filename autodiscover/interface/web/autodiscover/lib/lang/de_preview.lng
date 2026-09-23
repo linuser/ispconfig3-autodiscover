@@ -21,3 +21,5 @@ $wb['copied_txt'] = 'Kopiert';
 $wb['android_intro_txt'] = '<b>Thunderbird für Android</b> (früher K-9 Mail) übernimmt diese Werte automatisch – nur Adresse und Passwort eingeben (die App fragt per HTTP und ohne Adresse an und kann die Werte daher als „nicht verifiziert“ markieren). <b>Gmail, Samsung E-Mail</b> und andere Android-Apps kennen keine automatische Einrichtung für eigene Domains; dafür gibt es eine Einrichtungsseite mit allen Werten und kurzer Anleitung:';
 $wb['setup_open_txt'] = 'Einrichtungsseite öffnen';
 $wb['setup_link_txt'] = 'Link zum Weitergeben (auf dem Handy öffnen):';
+$wb['apple_qr_txt'] = 'QR-Code mit der Kamera des iPhone/iPad scannen – das Profil öffnet sich, unter Einstellungen → Profil geladen installieren. Server und Benutzername sind enthalten, der Benutzer gibt nur noch sein Passwort ein.';
+$wb['setup_qr_txt'] = 'QR-Code mit dem Android-Handy scannen – die Einrichtungsseite mit allen Werten öffnet sich.';

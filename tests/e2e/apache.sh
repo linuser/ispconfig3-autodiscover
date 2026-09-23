@@ -8,7 +8,7 @@ MODS=${APACHE_MODULES:-/usr/libexec/apache2}
 
 setup_common
 render_vhost "$here/autodiscover/apache/autodiscover.vhost.master" apache \
-	| sed -e "s/\*:80>/*:$HTTP>/" -e "s/\*:443>/*:$HTTPS>/" > "$tmp/vhost.conf"
+	| sed -e "s/\*:80>/*:$HTTP>/" -e "s/\*:443>/*:$HTTPS>/g" > "$tmp/vhost.conf"
 
 cat > "$tmp/httpd.conf" <<CONF
 ServerRoot "$tmp"

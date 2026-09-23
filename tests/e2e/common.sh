@@ -31,6 +31,9 @@ setup_common() {
 	chmod -R a+rX "$tmp/acme"
 	openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=autodiscover.test \
 		-keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
+	openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=autoconfig.kunde.de \
+		-addext "subjectAltName=DNS:autoconfig.kunde.de" \
+		-keyout "$tmp/ac-key.pem" -out "$tmp/ac-cert.pem" 2>/dev/null
 
 	cat > "$tmp/config.php" <<PHP
 <?php return [
@@ -80,7 +83,11 @@ render_vhost() {
 			"{FPM_SOCKET}" => $argv[2]."/apps.sock")
 			+ ($argv[4] === "apache" ? autodiscover_installer::apache_php_handler("fpm", $argv[2]."/apps.sock") : array());
 		echo strtr(file_get_contents($argv[3]), $vars);
-	' "$here/autodiscover/install/installer.php" "$tmp" "$1" "$2" \
+		// like installer::write_vhost() with autoconfig_tls on
+		require $argv[5];
+		echo autodiscover_autoconfig_tls::vhostBlock($argv[4], autodiscover_autoconfig_tls::certNames(file_get_contents($argv[2]."/ac-cert.pem")),
+			$argv[2]."/ac-cert.pem", $argv[2]."/ac-key.pem", $vars);
+	' "$here/autodiscover/install/installer.php" "$tmp" "$1" "$2" "$here/autodiscover/install/autoconfig_tls.inc.php" \
 		| sed "s#/usr/local/ispconfig/interface/acme#$tmp/acme#g"
 }
 
@@ -123,6 +130,10 @@ run_checks() {
 	check "setup page (https)" 200 '<code>mail.hoster.tld</code>' -H 'Host: autodiscover.test' -H 'Accept-Language: de' "$S/setup?email=max@kunde.de"
 	check "setup page over http redirects to https" 302 '' -H 'Host: autoconfig.kunde.de' "$H/setup?email=max@kunde.de"
 	check "thunderbird for android: no address, host only" 200 '%EMAILADDRESS%' -H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml"
+	check "autoconfig.<domain> over https, certificate verified" 200 '%EMAILADDRESS%' \
+		--cacert "$tmp/ac-cert.pem" --resolve "autoconfig.kunde.de:$HTTPS:127.0.0.1" "https://autoconfig.kunde.de:$HTTPS/mail/config-v1.1.xml"
+	check "autoconfig https serves nothing else" 404 '' \
+		--cacert "$tmp/ac-cert.pem" --resolve "autoconfig.kunde.de:$HTTPS:127.0.0.1" "https://autoconfig.kunde.de:$HTTPS/email.mobileconfig?email=max@kunde.de"
 	check "acme challenge served on port 80" 200 'acme-token-ok' -H 'Host: autodiscover.test' "$H/.well-known/acme-challenge/e2e-token"
 	check "index.php not reachable directly" 404 '' -H 'Host: autodiscover.test' "$S/index.php"
 	check "lib not reachable" 404 '' -H 'Host: autodiscover.test' "$S/lib/lookup.inc.php"

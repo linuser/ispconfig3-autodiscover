@@ -10,7 +10,7 @@ FASTCGI_PARAMS=${FASTCGI_PARAMS:-/etc/nginx/fastcgi_params}
 setup_common
 cp "$FASTCGI_PARAMS" "$tmp/fastcgi_params"
 render_vhost "$here/autodiscover/nginx/autodiscover.vhost.master" nginx \
-	| sed -e "s/listen 80;/listen 127.0.0.1:$HTTP;/" -e "s/listen 443 ssl;/listen 127.0.0.1:$HTTPS ssl;/" \
+	| sed -e "s/listen 80;/listen 127.0.0.1:$HTTP;/" -e "s/listen 443 ssl;/listen 127.0.0.1:$HTTPS ssl;/g" \
 		-e '/listen \[::\]/d' > "$tmp/999-ispconfig-autodiscover.vhost"
 
 user=

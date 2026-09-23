@@ -26,6 +26,7 @@ Alle anderen Werte wirken sofort.
 | `expose_custom_login` | `false` | Eigene Login-Namen (*System → Systemkonfiguration → Einstellungen*, Reiter *Mail*: „Abweichenden Login Namen erlauben“) an Clients ausgeben. Aus: Clients bekommen die Adresse als Benutzernamen. Siehe [Sicherheit](sicherheit.md#eigene-login-namen). |
 | `cache_dir` | `/var/lib/ispconfig-autodiscover` | Cache und API-Session, falls kein APCu geladen ist. Muss dem PHP-User gehören, Rechte 0700, sonst wird nicht gecacht. |
 | `cache_ttl` | `300` | Sekunden, die eine Domain im Cache bleibt. |
+| `autoconfig_tls` | `false` | HTTPS für `autoconfig.<domain>`: `cli.php certs` (täglich per Cron) holt per acme.sh **ein** Let's-Encrypt-Zertifikat für `autoconfig.<domain>` aller Maildomains mit Postfach, deren Eintrag auf diesen Server zeigt, und stellt es nur neu aus, wenn sich die Liste ändert. Thunderbird für Android übernimmt Einstellungen nur dann als „verifiziert“, wenn sie per HTTPS kommen (oder über einen DNSSEC-signierten MX). Braucht `/root/.acme.sh/acme.sh`. Nach dem Einschalten `cli.php certs` einmal von Hand aufrufen. |
 
 ## Eigener Hostname und Zertifikat
 

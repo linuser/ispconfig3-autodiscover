@@ -7,7 +7,10 @@
 
 /*
  * Command line for this extension:
- *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status
+ *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs
+ *
+ * certs brings the certificate for autoconfig.<domain> in line with the mail
+ * domains (only with autoconfig_tls => true in config.php) and rewrites the vhost.
  *
  * install runs the same steps as an installation from the repository
  * (installer install(), install SQL, master grants, enable()); it can be
@@ -26,8 +29,8 @@ if(posix_getuid() != 0) {
 
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
-if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status\n");
+if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs'), true)) {
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs\n");
 	exit(1);
 }
 
@@ -48,6 +51,24 @@ if($action == 'status') {
 	}
 	echo $name." not installed\n";
 	exit(1);
+}
+
+if($action == 'certs') {
+	$cfg = include '/etc/ispconfig-autodiscover/config.php';
+	if(empty($cfg['autoconfig_tls'])) {
+		echo "autoconfig_tls is off in /etc/ispconfig-autodiscover/config.php\n";
+		exit(0);
+	}
+	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/autoconfig_tls.inc.php';
+	$app->uses('getconf');
+	$web = $app->getconf->get_server_config($conf['server_id'], 'web');
+	$reload = 'systemctl reload '.($web['server_type'] == 'nginx' ? 'nginx' : 'apache2');
+	$db = $app->dbmaster ? $app->dbmaster : $app->db;
+	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], '/etc/ispconfig-autodiscover/ssl', $reload);
+	echo 'autoconfig certificate: '.$res['message']."\n";
+	if(!$res['changed']) exit(strpos($res['message'], 'failed') !== false ? 1 : 0);
+	// New names: rewrite the vhost (tested before reload)
+	$action = 'enable';
 }
 
 $method = $action.'_extension';
