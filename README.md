@@ -13,7 +13,8 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 - funktioniert mit **nginx und Apache**, Single- und Multiserver
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain
-- Panel-Seite *Autodiscover* zeigt pro Maildomain die nötigen DNS-Einträge und prüft sie live
+- Panel-Seite *Autodiscover* prüft pro Maildomain die DNS-Einträge live und liefert die fehlenden zum
+  Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Statusfilter und Sortierung
 
 ## Schnellstart
 
@@ -47,7 +48,7 @@ Version 0.1.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 
 | nginx-Vorlage | E2E mit echtem nginx 1.26 (Debian 13), isoliert auf einem ISPConfig-Server |
 | Remote-API-Funktion | Unit-Tests gegen nachgebaute ISPConfig-Klassen |
 | Installer, `cli.php`, Remote-API-Funktion im echten ISPConfig | live auf server.hoster.tld (nginx) |
-| Panel-Seite *DNS records* | **noch nicht aufgerufen** |
+| Panel-Seite *DNS records* inkl. Suche/Sortierung | Probe-Render mit echter Datenbank auf server.hoster.tld; im Browser noch nicht bestätigt |
 | Installer mit Apache | **nur Code-Review** |
 | Apache mit mod_fcgid | **nur Code-Review** |
 

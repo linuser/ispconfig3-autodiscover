@@ -2,25 +2,51 @@
 	<h1><tmpl_var name="page_head_txt"></h1>
 </div>
 <p><tmpl_var name="page_desc_txt"></p>
+<p><tmpl_var name="zone_hint_txt"></p>
 
 <tmpl_if name="configured">
+<p class="fieldset-legend"><tmpl_var name="summary_txt"></p>
 <div class="table-wrapper marginTop15">
 	<table class="table">
 		<thead class="dark form-group-sm">
 			<tr>
-				<th>{tmpl_var name='domain_txt'}</th>
+				<th data-column="domain"<tmpl_if name="ordered_domain"> data-ordered="{tmpl_var name='ordered_domain'}"</tmpl_if>>{tmpl_var name='domain_txt'}</th>
+				<th data-column="mailhost"<tmpl_if name="ordered_mailhost"> data-ordered="{tmpl_var name='ordered_mailhost'}"</tmpl_if>>{tmpl_var name='mailhost_txt'}</th>
 				<th>{tmpl_var name='records_txt'}</th>
-				<th>{tmpl_var name='status_txt'}</th>
+				<th data-column="status"<tmpl_if name="ordered_status"> data-ordered="{tmpl_var name='ordered_status'}"</tmpl_if>>{tmpl_var name='status_txt'}</th>
+				<th class="small-col text-right"></th>
+			</tr>
+			<tr>
+				<td><input class="form-control" type="text" name="search_domain" value="{tmpl_var name='search_domain'}" /></td>
+				<td></td>
+				<td></td>
+				<td><select class="form-control" name="search_status">{tmpl_var name='search_status'}</select></td>
+				<td class="text-right">
+					<button type="button" class="btn btn-default formbutton-default formbutton-narrow" name="Filter" id="Filter" value="{tmpl_var name='filter_txt'}" data-submit-form="pageForm" data-form-action="autodiscover/records.php"><span class="icon icon-filter"></span></button>
+				</td>
 			</tr>
 		</thead>
 		<tbody>
 			<tmpl_loop name="records">
 			<tr>
 				<td>{tmpl_var name="domain"}</td>
-				<td><code>{tmpl_var name="records"}</code></td>
+				<td>{tmpl_var name="mailhost"}</td>
+				<td>
+					<small>{tmpl_var name="checks"}</small>
+					<tmpl_if name="zone_rows">
+					<textarea class="form-control" readonly="readonly" rows="{tmpl_var name='zone_rows'}" style="font-family: monospace; font-size: 12px; margin-top: 4px; white-space: pre;">{tmpl_var name="zone"}</textarea>
+					<button type="button" class="btn btn-default btn-xs" style="margin-top: 4px;" onclick="var t = this.previousElementSibling, b = this; navigator.clipboard.writeText(t.value).then(function() { b.textContent = '{tmpl_var name='copied_txt'}'; setTimeout(function() { b.textContent = '{tmpl_var name='copy_txt'}'; }, 1500); });">{tmpl_var name='copy_txt'}</button>
+					</tmpl_if>
+				</td>
 				<td><tmpl_if name="ok"><span class="label label-success">{tmpl_var name='ok_txt'}</span><tmpl_else><span class="label label-danger">{tmpl_var name='missing_txt'}</span></tmpl_if></td>
+				<td></td>
 			</tr>
 			</tmpl_loop>
+			<tmpl_unless name="records">
+			<tr class="tbl_row_noresults">
+				<td colspan="5">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
+			</tr>
+			</tmpl_unless>
 		</tbody>
 	</table>
 </div>

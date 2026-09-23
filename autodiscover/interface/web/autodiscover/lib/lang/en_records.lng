@@ -2,8 +2,15 @@
 $wb['page_head_txt'] = 'Autodiscover: required DNS records';
 $wb['page_desc_txt'] = 'Mail clients find their settings through these records. Create them at the DNS provider of each mail domain.';
 $wb['domain_txt'] = 'Mail domain';
-$wb['records_txt'] = 'Records';
 $wb['status_txt'] = 'Status';
 $wb['ok_txt'] = 'OK';
 $wb['missing_txt'] = 'missing';
 $wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-autodiscover/config.php is missing.';
+$wb['mailhost_txt'] = 'Mail server';
+$wb['all_txt'] = 'All';
+$wb['filter_txt'] = 'Filter';
+$wb['summary_txt'] = '%d of %d mail domains complete';
+$wb['records_txt'] = 'Missing records (zone file format)';
+$wb['copy_txt'] = 'Copy';
+$wb['copied_txt'] = 'Copied';
+$wb['zone_hint_txt'] = 'The blocks only contain records that are still missing, with names relative to the zone. For the Hetzner DNS Robot (robot.hetzner.com → DNS → edit zone) append them to the zone file and increase the SOA serial. ✘ = required, – = optional. If autoconfig already has another record, change that one instead of adding the CNAME.';

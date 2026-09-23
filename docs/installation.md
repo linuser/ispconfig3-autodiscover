@@ -62,8 +62,20 @@ Im Menü erscheint *Autodiscover* mit der Seite *DNS records*. Sie ist nur für 
 
 ## DNS-Einträge anlegen
 
-Siehe [DNS](dns.md). Die Panel-Seite zeigt die Einträge für jede Maildomain fertig zum Kopieren und
-markiert, ob `_autodiscover._tcp` und `autoconfig` schon stimmen.
+Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS records*
+
+- prüft für jede Maildomain live alle fünf Einträge (✔ vorhanden, ✘ nötig und fehlt, – optional und fehlt),
+- zeigt pro Domain einen Block mit **nur den fehlenden Einträgen** im Zonendatei-Format mit Namen relativ
+  zur Zone und einem Button *Kopieren* – passend für den Hetzner DNS Robot
+  (robot.hetzner.com → DNS → Zone bearbeiten: ans Ende einfügen, Seriennummer im SOA erhöhen) und andere
+  Zonen-Editoren,
+- lässt sich nach Domain durchsuchen, nach Status (alle / OK / fehlt) filtern und nach Domain, Mailserver
+  oder Status sortieren (Spaltenkopf anklicken, erneuter Klick kehrt die Reihenfolge um),
+- zeigt oben, wie viele Maildomains vollständig sind.
+
+Existiert für `autoconfig` bereits ein anderer Eintrag (z. B. ein A-Record auf eine andere IP), diesen
+anpassen statt den CNAME zusätzlich anzulegen – CNAME und andere Einträge mit demselben Namen schließen
+sich aus.
 
 ## Prüfen
 

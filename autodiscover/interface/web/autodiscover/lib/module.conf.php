@@ -6,7 +6,8 @@ $module['template'] = 'module.tpl.htm';
 $module['startpage'] = 'autodiscover/records.php';
 $module['tab_width'] = '';
 $module['order'] = '85';
-$module['icon'] = 'icon icon-email';
+// Bootstrap Icons, supported in the main navigation since ISPConfig 3.3 (class bi-icon)
+$module['icon'] = 'bi-icon bi bi-envelope-at';
 
 $items = array();
 $items[] = array(

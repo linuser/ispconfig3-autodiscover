@@ -2,6 +2,8 @@
 
 /*
  * Lists the DNS records each mail domain needs and checks whether they exist.
+ * Search and sorting work like the core list pages: filter row with #Filter,
+ * th[data-column] adds ?orderby=, clicking the same column again reverses it.
  */
 
 require_once '../../lib/config.inc.php';
@@ -21,6 +23,22 @@ if(!is_file($lng_file)) $lng_file = 'lib/lang/en_records.lng';
 include $lng_file;
 $app->tpl->setVar($wb);
 
+// Filter and order are kept in the session, like the core lists
+if(!isset($_SESSION['search']['autodiscover_records']) || !is_array($_SESSION['search']['autodiscover_records'])) {
+	$_SESSION['search']['autodiscover_records'] = array('domain' => '', 'status' => '', 'orderby' => 'domain', 'dir' => 'asc');
+}
+$search = &$_SESSION['search']['autodiscover_records'];
+if(isset($_POST['search_domain']) && is_string($_POST['search_domain'])) {
+	$search['domain'] = substr(trim($_POST['search_domain']), 0, 255);
+}
+if(isset($_POST['search_status']) && in_array($_POST['search_status'], array('', 'ok', 'missing'), true)) {
+	$search['status'] = $_POST['search_status'];
+}
+if(isset($_GET['orderby']) && in_array($_GET['orderby'], array('domain', 'mailhost', 'status'), true)) {
+	$search['dir'] = ($search['orderby'] == $_GET['orderby'] && $search['dir'] == 'asc') ? 'desc' : 'asc';
+	$search['orderby'] = $_GET['orderby'];
+}
+
 // Written by the installer, readable by the panel (the full config holds the API password)
 $public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
 $public_host = is_array($public) && isset($public['public_host']) ? (string)$public['public_host'] : '';
@@ -28,9 +46,11 @@ $mail_hosts = is_array($public) && isset($public['mail_hosts']) && is_array($pub
 $app->tpl->setVar('configured', $public_host != '' ? 1 : 0);
 
 $rows = array();
+$total = 0;
+$complete = 0;
 if($public_host != '') {
 	$public_ips = autodiscover_ips($public_host);
-	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y' ORDER BY domain");
+	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y'");
 	$hosts = array();
 
 	foreach($domains as $d) {
@@ -42,37 +62,74 @@ if($public_host != '') {
 		$domain = $d['domain'];
 		$mailhost = $hosts[$sid];
 
-		$srv = @dns_get_record('_autodiscover._tcp.'.$domain, DNS_SRV) ?: array();
-		$srv_ok = false;
-		foreach($srv as $r) {
-			if(strcasecmp(rtrim($r['target'], '.'), $public_host) == 0) $srv_ok = true;
-		}
+		$srv_ok = autodiscover_srv_ok('_autodiscover._tcp.'.$domain, $public_host);
 		$ac_ips = autodiscover_ips('autoconfig.'.$domain);
 		$ac_ok = !empty($ac_ips) && !array_diff($ac_ips, $public_ips);
+		$ok = $srv_ok && $ac_ok;
 
+		$total++;
+		if($ok) $complete++;
+		if($search['domain'] != '' && stripos($domain, $search['domain']) === false) continue;
+		if($search['status'] == 'ok' && !$ok) continue;
+		if($search['status'] == 'missing' && $ok) continue;
+
+		// Zone file lines with names relative to the zone, as the Hetzner DNS Robot
+		// (and most zone editors) expect them. Required: Outlook SRV and autoconfig;
+		// optional: RFC 6186/8314 SRV records for IMAP and submission.
 		$records = array(
-			array('rr' => "_autodiscover._tcp.$domain. SRV 0 0 443 $public_host.", 'ok' => $srv_ok),
-			array('rr' => "autoconfig.$domain. CNAME $public_host.", 'ok' => $ac_ok),
-			array('rr' => "_imaps._tcp.$domain. SRV 0 1 993 $mailhost.", 'ok' => null),
-			array('rr' => "_submissions._tcp.$domain. SRV 0 1 465 $mailhost.", 'ok' => null),
-			array('rr' => "_submission._tcp.$domain. SRV 0 1 587 $mailhost.", 'ok' => null),
+			array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'ok' => $srv_ok, 'required' => true),
+			array('name' => 'autoconfig', 'data' => "CNAME $public_host.", 'ok' => $ac_ok, 'required' => true),
+			array('name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mailhost.", 'ok' => autodiscover_srv_ok('_imaps._tcp.'.$domain, $mailhost), 'required' => false),
+			array('name' => '_submissions._tcp', 'data' => "SRV   0 1 465 $mailhost.", 'ok' => autodiscover_srv_ok('_submissions._tcp.'.$domain, $mailhost), 'required' => false),
+			array('name' => '_submission._tcp', 'data' => "SRV   0 1 587 $mailhost.", 'ok' => autodiscover_srv_ok('_submission._tcp.'.$domain, $mailhost), 'required' => false),
 		);
-		$lines = array();
+		$missing = array();
+		$checks = array();
 		foreach($records as $r) {
-			$state = $r['ok'] === null ? '' : ($r['ok'] ? ' ✔' : ' ✘');
-			$lines[] = $app->functions->htmlentities($r['rr']).$state;
+			if(!$r['ok']) $missing[] = str_pad($r['name'], 20).'IN '.$r['data'];
+			$checks[] = $app->functions->htmlentities($r['name']).' '.($r['ok'] ? '✔' : ($r['required'] ? '✘' : '–'));
 		}
 		$rows[] = array(
 			'domain' => $app->functions->htmlentities($domain),
-			'records' => implode('<br>', $lines),
-			'ok' => ($srv_ok && $ac_ok) ? 1 : 0,
+			'mailhost' => $app->functions->htmlentities($mailhost),
+			'checks' => implode(' &nbsp; ', $checks),
+			'zone' => $app->functions->htmlentities(implode("\n", $missing)),
+			'zone_rows' => count($missing),
+			'ok' => $ok ? 1 : 0,
+			'_domain' => $domain,
+			'_mailhost' => $mailhost,
 		);
 	}
+
+	$key = $search['orderby'];
+	usort($rows, function($a, $b) use ($key) {
+		if($key == 'status' && $a['ok'] != $b['ok']) return $a['ok'] - $b['ok'];
+		if($key == 'mailhost' && ($c = strcasecmp($a['_mailhost'], $b['_mailhost'])) != 0) return $c;
+		return strcasecmp($a['_domain'], $b['_domain']);
+	});
+	if($search['dir'] == 'desc') $rows = array_reverse($rows);
 }
 $app->tpl->setLoop('records', $rows);
 
+// Filter row
+$app->tpl->setVar('search_domain', $app->functions->htmlentities($search['domain']));
+$options = '';
+foreach(array('' => $wb['all_txt'], 'ok' => $wb['ok_txt'], 'missing' => $wb['missing_txt']) as $value => $label) {
+	$options .= '<option value="'.$value.'"'.($search['status'] === $value ? ' selected="selected"' : '').'>'.$app->functions->htmlentities($label).'</option>';
+}
+$app->tpl->setVar('search_status', $options);
+$app->tpl->setVar('summary_txt', sprintf($wb['summary_txt'], $complete, $total));
+$app->tpl->setVar('ordered_'.$search['orderby'], $search['dir']);
+
 $app->tpl_defaults();
 $app->tpl->pparse();
+
+function autodiscover_srv_ok($name, $target) {
+	foreach((@dns_get_record($name, DNS_SRV) ?: array()) as $r) {
+		if(strcasecmp(rtrim($r['target'], '.'), $target) == 0) return true;
+	}
+	return false;
+}
 
 function autodiscover_ips($host) {
 	$ips = array();

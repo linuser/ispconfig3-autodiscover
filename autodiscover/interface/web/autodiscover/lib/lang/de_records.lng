@@ -2,8 +2,15 @@
 $wb['page_head_txt'] = 'Autodiscover: benötigte DNS-Einträge';
 $wb['page_desc_txt'] = 'Über diese Einträge finden Mailprogramme ihre Einstellungen. Sie müssen beim DNS-Anbieter der jeweiligen Maildomain angelegt werden.';
 $wb['domain_txt'] = 'Maildomain';
-$wb['records_txt'] = 'Einträge';
 $wb['status_txt'] = 'Status';
 $wb['ok_txt'] = 'OK';
 $wb['missing_txt'] = 'fehlt';
 $wb['no_config_txt'] = 'Die Erweiterung ist noch nicht konfiguriert: /etc/ispconfig-autodiscover/config.php fehlt.';
+$wb['mailhost_txt'] = 'Mailserver';
+$wb['all_txt'] = 'Alle';
+$wb['filter_txt'] = 'Filtern';
+$wb['summary_txt'] = '%d von %d Maildomains vollständig';
+$wb['records_txt'] = 'Fehlende Einträge (Zonendatei-Format)';
+$wb['copy_txt'] = 'Kopieren';
+$wb['copied_txt'] = 'Kopiert';
+$wb['zone_hint_txt'] = 'Die Blöcke enthalten nur Einträge, die noch fehlen, mit Namen relativ zur Zone. Beim Hetzner DNS Robot (robot.hetzner.com → DNS → Zone bearbeiten) ans Ende der Zonendatei einfügen und die Seriennummer im SOA erhöhen. ✘ = nötig, – = optional. Gibt es für autoconfig schon einen anderen Eintrag, diesen statt des CNAME anpassen.';
