@@ -183,7 +183,7 @@ $check('cert: hostname in SAN -> no mapping', autodiscover_installer::mail_host_
 $check('cert: other name -> mapped (nix -> mail)', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('mail.hoster.tld', ['mail.hoster.tld'])) === 'mail.hoster.tld');
 $check('cert: wildcard covers hostname', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('*.hoster.tld', ['*.hoster.tld'])) === null);
 $check('cert: wildcard covers one label only', autodiscover_installer::mail_host_from_cert('a.server.hoster.tld', $mkcert('*.hoster.tld', ['*.hoster.tld', 'mail.hoster.tld'])) === 'mail.hoster.tld');
-$check('cert: case-insensitive', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('x', ['server.hoster.tld'])) === null);
+$check('cert: case-insensitive', autodiscover_installer::mail_host_from_cert('SERVER.hoster.tld', $mkcert('x', ['server.HOSTER.tld'])) === null);
 $check('cert: CN used without SAN', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('mail.hoster.tld', [])) === 'mail.hoster.tld');
 $check('cert: garbage -> null', autodiscover_installer::mail_host_from_cert('server.hoster.tld', 'not a cert') === null);
 
