@@ -6,6 +6,12 @@ server {
 	# autoconfig.<customer domain> is reached via CNAME; Thunderbird accepts plain HTTP there.
 	server_name {PUBLIC_HOST} ~^autoconfig\. ~^autodiscover\.;
 
+	# Let's Encrypt HTTP-01 for public_host, same directory ISPConfig uses
+	location ^~ /.well-known/acme-challenge/ {
+		root /usr/local/ispconfig/interface/acme/;
+		default_type text/plain;
+	}
+
 	# HTTP: Thunderbird, and Outlook gets a redirect to HTTPS. The rest is HTTPS only.
 	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml)$ {
 		include fastcgi_params;

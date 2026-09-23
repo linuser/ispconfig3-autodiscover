@@ -21,3 +21,4 @@ $wb['wrong_txt'] = 'points elsewhere';
 $wb['not_ok_txt'] = 'not OK';
 $wb['points_to_txt'] = 'points to';
 $wb['change_txt'] = 'change, currently';
+$wb['preview_txt'] = 'Preview';

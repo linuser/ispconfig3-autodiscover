@@ -26,6 +26,9 @@ setup_common() {
 	cp -r "$here/autodiscover/responder" "$tmp/root"
 	chmod -R a+rX "$tmp/root"
 	mkdir -m 0700 "$tmp/cache"
+	mkdir -p "$tmp/acme/.well-known/acme-challenge"
+	echo acme-token-ok > "$tmp/acme/.well-known/acme-challenge/e2e-token"
+	chmod -R a+rX "$tmp/acme"
 	openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=autodiscover.test \
 		-keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
 
@@ -77,7 +80,8 @@ render_vhost() {
 			"{FPM_SOCKET}" => $argv[2]."/apps.sock")
 			+ ($argv[4] === "apache" ? autodiscover_installer::apache_php_handler("fpm", $argv[2]."/apps.sock") : array());
 		echo strtr(file_get_contents($argv[3]), $vars);
-	' "$here/autodiscover/install/installer.php" "$tmp" "$1" "$2"
+	' "$here/autodiscover/install/installer.php" "$tmp" "$1" "$2" \
+		| sed "s#/usr/local/ispconfig/interface/acme#$tmp/acme#g"
 }
 
 check() { # name expected_status expected_substring curl-args...
@@ -116,6 +120,7 @@ run_checks() {
 	check "http: outlook v2 not served" 404 '' -H 'Host: autoconfig.kunde.de' "$H/autodiscover/autodiscover.json?Email=max@kunde.de&Protocol=AutodiscoverV1"
 	check "custom login not exposed by default" 200 '<LoginName>custom@kunde.de</LoginName>' \
 		-H 'Host: autodiscover.test' --data '<EMailAddress>custom@kunde.de</EMailAddress>' "$S/autodiscover/autodiscover.xml"
+	check "acme challenge served on port 80" 200 'acme-token-ok' -H 'Host: autodiscover.test' "$H/.well-known/acme-challenge/e2e-token"
 	check "index.php not reachable directly" 404 '' -H 'Host: autodiscover.test' "$S/index.php"
 	check "lib not reachable" 404 '' -H 'Host: autodiscover.test' "$S/lib/Lookup.php"
 	check "config not reachable" 404 '' -H 'Host: autodiscover.test' "$S/../config.php"

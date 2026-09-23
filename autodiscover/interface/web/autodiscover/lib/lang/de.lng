@@ -2,3 +2,4 @@
 $wb['Autodiscover'] = 'Autodiscover';
 $wb['DNS records'] = 'DNS-Einträge';
 $wb['Info'] = 'Info';
+$wb['Preview'] = 'Vorschau';

@@ -16,7 +16,14 @@
 	</Directory>
 {PHP_HANDLER_VHOST}
 
+	# Let's Encrypt HTTP-01 for public_host, same directory ISPConfig uses
+	Alias /.well-known/acme-challenge/ /usr/local/ispconfig/interface/acme/.well-known/acme-challenge/
+	<Directory /usr/local/ispconfig/interface/acme/.well-known/acme-challenge/>
+		Require all granted
+	</Directory>
+
 	RewriteEngine On
+	RewriteRule ^/\.well-known/acme-challenge/ - [L]
 	# HTTP: Thunderbird, and Outlook gets a redirect to HTTPS. The rest is HTTPS only.
 	RewriteCond %{REQUEST_URI} !^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml)$ [NC]
 	RewriteRule ^ - [R=404,L]

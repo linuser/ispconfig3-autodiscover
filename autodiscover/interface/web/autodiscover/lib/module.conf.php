@@ -17,6 +17,12 @@ $items[] = array(
 	'html_id' => 'autodiscover_records'
 );
 $items[] = array(
+	'title' => 'Preview',
+	'target' => 'content',
+	'link' => 'autodiscover/preview.php',
+	'html_id' => 'autodiscover_preview'
+);
+$items[] = array(
 	'title' => 'Info',
 	'target' => 'content',
 	'link' => 'autodiscover/info.php',

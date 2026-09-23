@@ -21,3 +21,4 @@ $wb['wrong_txt'] = 'zeigt woandershin';
 $wb['not_ok_txt'] = 'nicht OK';
 $wb['points_to_txt'] = 'zeigt auf';
 $wb['change_txt'] = 'ändern, aktuell';
+$wb['preview_txt'] = 'Vorschau';

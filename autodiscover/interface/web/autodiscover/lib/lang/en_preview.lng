@@ -1,0 +1,13 @@
+<?php
+$wb['page_head_txt'] = 'Autodiscover: Preview';
+$wb['page_desc_txt'] = 'Shows what a mail client gets for this address. The request is made like the client does it (via autoconfig.&lt;domain&gt; or the public host), but locally on this server – DNS records do not have to be set for this.';
+$wb['show_txt'] = 'Show';
+$wb['request_head_txt'] = 'Request';
+$wb['answer_head_txt'] = 'Answer';
+$wb['proto_txt'] = 'Protocol';
+$wb['host_txt'] = 'Server';
+$wb['port_txt'] = 'Port';
+$wb['security_txt'] = 'Encryption';
+$wb['login_txt'] = 'User name';
+$wb['invalid_email_txt'] = 'Not a valid email address.';
+$wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-autodiscover/public.json is missing.';

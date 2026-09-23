@@ -1,0 +1,13 @@
+<?php
+$wb['page_head_txt'] = 'Autodiscover: Vorschau';
+$wb['page_desc_txt'] = 'Zeigt, was ein Mailprogramm für diese Adresse bekommt. Die Abfrage läuft wie beim Client (über autoconfig.&lt;domain&gt; bzw. den öffentlichen Host), aber lokal auf diesem Server – DNS-Einträge müssen dafür noch nicht gesetzt sein.';
+$wb['show_txt'] = 'Anzeigen';
+$wb['request_head_txt'] = 'Anfrage';
+$wb['answer_head_txt'] = 'Antwort';
+$wb['proto_txt'] = 'Protokoll';
+$wb['host_txt'] = 'Server';
+$wb['port_txt'] = 'Port';
+$wb['security_txt'] = 'Verschlüsselung';
+$wb['login_txt'] = 'Benutzername';
+$wb['invalid_email_txt'] = 'Keine gültige E-Mail-Adresse.';
+$wb['no_config_txt'] = 'Die Erweiterung ist noch nicht konfiguriert: /etc/ispconfig-autodiscover/public.json fehlt.';

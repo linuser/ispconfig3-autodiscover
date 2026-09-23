@@ -1,0 +1,38 @@
+<div class='page-header'>
+	<h1><tmpl_var name="page_head_txt"></h1>
+</div>
+<p><tmpl_var name="page_desc_txt"></p>
+
+<div class="form-group" style="display: flex; gap: 8px; align-items: center; max-width: 760px;">
+	<input class="form-control" type="text" name="email" value="{tmpl_var name='email'}" placeholder="name@domain.tld" style="flex: 2;" />
+	<select class="form-control" name="client" style="flex: 1;">{tmpl_var name='client_options'}</select>
+	<button type="button" class="btn btn-default formbutton-success" data-submit-form="pageForm" data-form-action="autodiscover/preview.php">{tmpl_var name='show_txt'}</button>
+</div>
+
+<tmpl_if name="error"><div class="alert alert-danger">{tmpl_var name="error"}</div></tmpl_if>
+
+<tmpl_if name="show_result">
+<h3 style="margin-top: 24px;"><tmpl_var name="request_head_txt"></h3>
+<pre style="white-space: pre-wrap; font-size: 12px;">{tmpl_var name="request"}</pre>
+
+<h3 style="margin-top: 24px;"><tmpl_var name="answer_head_txt"></h3>
+<p>
+	<tmpl_if name="status_ok"><span class="label label-success">HTTP {tmpl_var name="status"}</span><tmpl_else><span class="label label-danger">HTTP {tmpl_var name="status"}</span></tmpl_if>
+	<small class="text-muted">{tmpl_var name="content_type"}</small>
+</p>
+
+<tmpl_if name="values">
+<table class="table" style="max-width: 900px;">
+	<thead class="dark form-group-sm">
+		<tr><th><tmpl_var name="proto_txt"></th><th><tmpl_var name="host_txt"></th><th><tmpl_var name="port_txt"></th><th><tmpl_var name="security_txt"></th><th><tmpl_var name="login_txt"></th></tr>
+	</thead>
+	<tbody>
+		<tmpl_loop name="values">
+		<tr><td>{tmpl_var name="proto"}</td><td>{tmpl_var name="host"}</td><td>{tmpl_var name="port"}</td><td>{tmpl_var name="security"}</td><td>{tmpl_var name="login"}</td></tr>
+		</tmpl_loop>
+	</tbody>
+</table>
+</tmpl_if>
+
+<pre style="max-height: 480px; overflow: auto; font-size: 12px;">{tmpl_var name="body"}</pre>
+</tmpl_if>

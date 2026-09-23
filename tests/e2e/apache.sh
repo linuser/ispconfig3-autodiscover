@@ -25,6 +25,7 @@ LoadModule unixd_module $MODS/mod_unixd.so
 LoadModule authz_core_module $MODS/mod_authz_core.so
 LoadModule mime_module $MODS/mod_mime.so
 LoadModule rewrite_module $MODS/mod_rewrite.so
+LoadModule alias_module $MODS/mod_alias.so
 LoadModule proxy_module $MODS/mod_proxy.so
 LoadModule proxy_fcgi_module $MODS/mod_proxy_fcgi.so
 LoadModule ssl_module $MODS/mod_ssl.so
