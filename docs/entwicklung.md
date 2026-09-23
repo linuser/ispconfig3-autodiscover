@@ -1,0 +1,57 @@
+# Entwicklung
+
+## Struktur
+
+```
+autodiscover/                      Extension-Paket
+  version                          Versionsnummer
+  install/installer.php            Klasse autodiscover_installer (enable/disable/uninstall)
+  install/cli.php                  Kommandozeile enable|disable|uninstall|status
+  install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis verlinkt
+  interface/web/autodiscover/      Panel-Modul (Menü, DNS-Seite, Sprachdateien)
+    lib/classes/remote.d/          Remote-API-Funktion autodiscover_lookup
+    lib/remote.conf.php            Funktionsgruppe "Autodiscover functions" für die Remote-User-Maske
+  responder/                       öffentlicher Endpunkt
+    index.php                      Front-Controller
+    lib/Responder.php              Routing und XML/Plist für die Clients
+    lib/Lookup.php                 API-Client, Cache (Store, CachedLookup)
+  nginx/, apache/                  vhost-Vorlagen
+  conf/config.sample.php           Vorlage für /etc/ispconfig-autodiscover/config.php
+tests/
+  run.php                          Unit-Tests
+  stubs/ispconfig.php              Nachbau von remoting, $app->db und getconf
+  e2e/common.sh                    gemeinsame E2E-Teile und Checks
+  e2e/apache.sh, e2e/nginx.sh      E2E mit echtem Webserver
+  e2e/mock-api.php                 Attrappe der ISPConfig JSON-API
+tools/deploy.sh                    Paket auf einen Server kopieren und aktivieren
+```
+
+## Tests
+
+Unit-Tests (nur PHP ≥ 8.1 nötig):
+
+```sh
+php tests/run.php
+```
+
+End-to-End: Webserver → php-fpm → Responder → API-Attrappe. Die Tests starten eigene Instanzen nur auf
+`127.0.0.1` (Ports 18080, 18443, 18099) in einem Temp-Verzeichnis und räumen danach auf; ein laufender
+System-Webserver wird nicht angefasst.
+
+```sh
+tests/e2e/apache.sh                                  # macOS: httpd aus dem System, php-fpm aus Homebrew
+PHP=php8.4 PHP_FPM=php-fpm8.4 sh tests/e2e/nginx.sh  # Debian mit nginx
+```
+
+Läuft der Test als root, laufen php-fpm als `nobody` und die nginx-Worker als `www-data`.
+Variablen: `HTTP_PORT`, `HTTPS_PORT`, `API_PORT`, `PHP`, `PHP_FPM`, `NGINX`, `HTTPD`, `APACHE_MODULES`,
+`FASTCGI_PARAMS`, `FPM_USER`, `WEB_USER`.
+
+## Neue Version
+
+1. `autodiscover/version` erhöhen.
+2. Tests laufen lassen.
+3. `tools/deploy.sh root@server` – schreibt Responder und vhost neu, `config.php` bleibt.
+
+Neue Optionen in `config.sample.php` brauchen einen Standardwert im Code, weil bestehende `config.php`
+nicht überschrieben werden.

@@ -5,15 +5,19 @@
  * through the ISPConfig extension framework (ispc extension ... / panel).
  *
  * enable():  panel module + remote API function, responder in /var/www,
- *            nginx vhost, remote user (master only), config on first run
+ *            nginx or apache vhost, remote user (master only), config on first run
  * disable(): removes vhost and panel files, keeps config and remote user
  */
 
 class autodiscover_installer extends extension_installer_base {
 
 	private $conf_dir = '/etc/ispconfig-autodiscover';
+	private $cache_dir = '/var/lib/ispconfig-autodiscover';
 	private $web_root = '/var/www/ispconfig-autodiscover';
-	private $vhost_name = '000-ispconfig-autodiscover.vhost';
+	// apache: before the website vhosts so ServerAlias autoconfig.* beats a website's
+	// *.<domain>, but after Debian's 000-default.conf so that one stays the default vhost.
+	// nginx: matching does not depend on order, so sort last and never become default_server.
+	private $vhost_name = array('apache' => '000-ispconfig-autodiscover.vhost', 'nginx' => '999-ispconfig-autodiscover.vhost');
 	private $remote_user = 'autodiscover';
 
 	public function install() {
@@ -23,10 +27,13 @@ class autodiscover_installer extends extension_installer_base {
 	}
 
 	public function uninstall() {
-		global $app;
+		global $app, $conf;
 
+		$app->uses('getconf');
+		list($available) = $this->vhost_paths($app->getconf->get_server_config($conf['server_id'], 'web'));
 		exec('rm -rf '.escapeshellarg($this->web_root));
-		@unlink('/etc/nginx/sites-available/'.$this->vhost_name);
+		exec('rm -rf '.escapeshellarg($this->cache_dir));
+		@unlink($available);
 		$app->log('autodiscover: uninstalled; '.$this->conf_dir.' and remote user "'.$this->remote_user.'" were kept', LOGLEVEL_WARN);
 	}
 
@@ -48,26 +55,47 @@ class autodiscover_installer extends extension_installer_base {
 			$this->write_config($hostname, $password);
 		}
 		$cfg = include $this->conf_dir.'/config.php';
-		file_put_contents($this->conf_dir.'/public_host', $cfg['public_host']."\n");
-		chmod($this->conf_dir.'/public_host', 0644);
+		// Non-secret part for the panel page, which cannot read config.php
+		file_put_contents($this->conf_dir.'/public.json', json_encode(array(
+			'public_host' => $cfg['public_host'],
+			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
+		)));
+		chmod($this->conf_dir.'/public.json', 0644);
 
-		if(@$web['server_type'] != 'nginx') {
-			$app->log('autodiscover: only nginx is supported so far, vhost not created', LOGLEVEL_WARN);
+		if(!in_array(@$web['server_type'], array('nginx', 'apache'))) {
+			$app->log('autodiscover: no nginx or apache on this server, vhost not created', LOGLEVEL_WARN);
 			return true;
 		}
 
 		$this->deploy_responder();
-		return $this->write_vhost($cfg['public_host'], $hostname);
+		$this->ensure_cache_dir();
+		return $this->write_vhost($cfg['public_host'], $hostname, $web);
 	}
 
 	public function disable($name = 'autodiscover') {
-		global $app;
+		global $app, $conf;
 
 		$app->extension_installer->disable_files($name);
-		if(is_link('/etc/nginx/sites-enabled/'.$this->vhost_name)) {
-			unlink('/etc/nginx/sites-enabled/'.$this->vhost_name);
-			$app->services->restartServiceDelayed('httpd', 'reload');
+
+		$app->uses('getconf');
+		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
+		list(, $enabled) = $this->vhost_paths($web);
+		if(is_link($enabled)) {
+			unlink($enabled);
+			$this->reload_webserver($web['server_type']);
 		}
+	}
+
+	/**
+	 * ISPConfig logs only errors by default (log_priority 2), so failures are logged as
+	 * errors and also handed to the extension installer, which cli.php prints.
+	 */
+	private function fail($msg) {
+		global $app;
+
+		$app->log('autodiscover: '.$msg, LOGLEVEL_ERROR);
+		$app->extension_installer->addError('autodiscover: '.$msg);
+		return false;
 	}
 
 	private function is_master_db_local() {
@@ -100,12 +128,12 @@ class autodiscover_installer extends extension_installer_base {
 	private function write_config($hostname, $password) {
 		global $app;
 
-		$tpl = file_get_contents($this->extension_basedir.'/autodiscover/conf/config.sample.php');
-		$tpl = str_replace(
-			array("'autodiscover.example.com'", "'https://panel.example.com:8080/remote/json.php'", "'change-me'", "// 'api_resolve' => 'panel.example.com:8080:127.0.0.1',"),
-			array(var_export($hostname, true), var_export('https://'.$hostname.':8080/remote/json.php', true), var_export($password, true), "'api_resolve' => ".var_export($hostname.':8080:127.0.0.1', true).','),
-			$tpl
-		);
+		$mail_host = null;
+		exec('postconf -h smtpd_tls_cert_file 2>/dev/null', $out, $ret);
+		if($ret == 0 && !empty($out[0]) && is_readable(trim($out[0]))) {
+			$mail_host = self::mail_host_from_cert($hostname, file_get_contents(trim($out[0])));
+		}
+		$tpl = self::render_config(file_get_contents($this->extension_basedir.'/autodiscover/conf/config.sample.php'), $hostname, $password, $mail_host);
 
 		$app->system->mkdir($this->conf_dir, false, 0750);
 		chown($this->conf_dir, 'root');
@@ -125,7 +153,26 @@ class autodiscover_installer extends extension_installer_base {
 		exec('find '.escapeshellarg($this->web_root).' -type d -exec chmod 750 {} + -o -type f -exec chmod 640 {} +');
 	}
 
-	private function write_vhost($public_host, $hostname) {
+	/** Private to the PHP user; the responder refuses to cache anywhere else. */
+	private function ensure_cache_dir() {
+		if(is_link($this->cache_dir)) unlink($this->cache_dir);
+		if(!is_dir($this->cache_dir)) mkdir($this->cache_dir, 0700);
+		chown($this->cache_dir, 'ispapps');
+		chgrp($this->cache_dir, 'ispapps');
+		chmod($this->cache_dir, 0700);
+	}
+
+	/** @return array{0: string, 1: string} vhost file in sites-available and its link in sites-enabled */
+	private function vhost_paths($web) {
+		if(@$web['server_type'] == 'nginx') {
+			$file = $this->vhost_name['nginx'];
+			return array($web['nginx_vhost_conf_dir'].'/'.$file, $web['nginx_vhost_conf_enabled_dir'].'/'.$file);
+		}
+		$file = $this->vhost_name['apache'];
+		return array($web['vhost_conf_dir'].'/'.$file, $web['vhost_conf_enabled_dir'].'/'.$file);
+	}
+
+	private function write_vhost($public_host, $hostname, $web) {
 		global $app;
 
 		// Default: the server's own certificate, which the panel already keeps valid
@@ -136,35 +183,138 @@ class autodiscover_installer extends extension_installer_base {
 			$key = $this->conf_dir.'/ssl/'.$public_host.'.key';
 		}
 		if(!is_file($cert) || !is_file($key)) {
-			$app->log('autodiscover: certificate '.$cert.' missing, vhost not created', LOGLEVEL_WARN);
-			return false;
+			return $this->fail('certificate '.$cert.' missing, vhost not created');
 		}
 
-		$sockets = glob('/var/lib/php*-fpm/apps.sock');
-		if(empty($sockets)) {
-			$app->log('autodiscover: apps FPM socket not found, vhost not created', LOGLEVEL_WARN);
-			return false;
-		}
-
-		$vhost = str_replace(
-			array('{PUBLIC_HOST}', '{ROOT}', '{FPM_SOCKET}', '{SSL_CERT}', '{SSL_KEY}'),
-			array($public_host, $this->web_root, end($sockets), $cert, $key),
-			file_get_contents($this->extension_basedir.'/autodiscover/nginx/autodiscover.vhost.master')
+		// PHP runs as ispapps, like the apps vhost: FPM pool (always with nginx),
+		// on apache otherwise the fcgid starter of the apps vhost
+		$socket = rtrim($web['php_fpm_socket_dir'], '/').'/apps.sock';
+		$starter = rtrim($web['website_basedir'], '/').'/php-fcgi-scripts/apps/.php-fcgi-starter';
+		$vars = array(
+			'{PUBLIC_HOST}' => $public_host,
+			'{ROOT}' => $this->web_root,
+			'{SSL_CERT}' => $cert,
+			'{SSL_KEY}' => $key,
+			'{FPM_SOCKET}' => $socket,
 		);
 
-		$available = '/etc/nginx/sites-available/'.$this->vhost_name;
-		$enabled = '/etc/nginx/sites-enabled/'.$this->vhost_name;
+		if($web['server_type'] == 'nginx') {
+			if(!file_exists($socket)) {
+				return $this->fail('FPM socket '.$socket.' not found, vhost not created');
+			}
+			$tpl = 'nginx/autodiscover.vhost.master';
+			$test = 'nginx -t 2>&1';
+		} else {
+			if(file_exists($socket)) {
+				$vars += self::apache_php_handler('fpm', $socket);
+			} elseif(is_file($starter)) {
+				$vars += self::apache_php_handler('fcgid', $starter);
+			} else {
+				return $this->fail('neither '.$socket.' nor '.$starter.' found, vhost not created');
+			}
+			$tpl = 'apache/autodiscover.vhost.master';
+			$test = (is_executable('/usr/sbin/apache2ctl') ? 'apache2ctl' : 'apachectl').' -t 2>&1';
+		}
+
+		$vhost = strtr(file_get_contents($this->extension_basedir.'/autodiscover/'.$tpl), $vars);
+
+		list($available, $enabled) = $this->vhost_paths($web);
 		file_put_contents($available, $vhost);
 		if(!is_link($enabled)) symlink($available, $enabled);
 
-		// Never leave nginx with a broken config
-		exec('nginx -t 2>&1', $out, $ret);
+		// Never leave the web server with a broken config
+		exec($test, $out, $ret);
 		if($ret != 0) {
 			unlink($enabled);
-			$app->log('autodiscover: nginx -t failed, vhost disabled: '.implode(' ', $out), LOGLEVEL_WARN);
-			return false;
+			return $this->fail('config test failed, vhost disabled: '.implode(' ', $out));
 		}
-		$app->services->restartServiceDelayed('httpd', 'reload');
+		$this->reload_webserver($web['server_type']);
 		return true;
+	}
+
+	/**
+	 * Reload right away: restartServiceDelayed() only fires inside ISPConfig's
+	 * server.php run, not when the extension is switched on the command line.
+	 */
+	private function reload_webserver($server_type) {
+		global $app;
+
+		$units = $server_type == 'nginx' ? array('nginx') : array('apache2', 'httpd');
+		foreach($units as $unit) {
+			exec('systemctl reload '.escapeshellarg($unit).' 2>&1', $out, $ret);
+			if($ret == 0) return true;
+		}
+		return $this->fail('reloading '.$server_type.' failed: '.implode(' ', $out));
+	}
+
+	/** config.php for this server from config.sample.php */
+	public static function render_config($sample, $hostname, $password, $mail_host = null) {
+		return str_replace(
+			array(
+				"'autodiscover.example.com'",
+				"'https://panel.example.com:8080/remote/json.php'",
+				"'change-me'",
+				"// 'api_resolve' => 'panel.example.com:8080:127.0.0.1',",
+				"        // 'server1.example.com' => 'mail.example.com',",
+			),
+			array(
+				var_export($hostname, true),
+				var_export('https://'.$hostname.':8080/remote/json.php', true),
+				var_export($password, true),
+				"'api_resolve' => ".var_export($hostname.':8080:127.0.0.1', true).',',
+				$mail_host
+					? '        '.var_export($hostname, true).' => '.var_export($mail_host, true).', // from the Postfix certificate'
+					: "        // 'server1.example.com' => 'mail.example.com',",
+			),
+			$sample
+		);
+	}
+
+	/**
+	 * Name the mail certificate is issued for, if it does not cover $hostname.
+	 * @return string|null null when $hostname is fine or the certificate cannot be read
+	 */
+	public static function mail_host_from_cert($hostname, $pem) {
+		$cert = @openssl_x509_parse($pem);
+		if(!$cert) return null;
+
+		$names = array();
+		if(!empty($cert['extensions']['subjectAltName'])) {
+			foreach(explode(',', $cert['extensions']['subjectAltName']) as $san) {
+				$san = trim($san);
+				if(stripos($san, 'DNS:') === 0) $names[] = strtolower(substr($san, 4));
+			}
+		}
+		if(empty($names) && !empty($cert['subject']['CN'])) $names[] = strtolower($cert['subject']['CN']);
+
+		$hostname = strtolower($hostname);
+		foreach($names as $name) {
+			if($name == $hostname) return null;
+			// *.example.com covers exactly one label
+			if(substr($name, 0, 2) == '*.' && substr($hostname, strpos($hostname, '.')) == substr($name, 1)) return null;
+		}
+		foreach($names as $name) {
+			if(substr($name, 0, 2) != '*.') return $name;
+		}
+		return null;
+	}
+
+	/**
+	 * Placeholders for the apache template.
+	 * @param string $mode  'fpm' (socket path) or 'fcgid' (starter script path)
+	 */
+	public static function apache_php_handler($mode, $path) {
+		if($mode == 'fpm') {
+			return array(
+				'{EXEC_CGI}' => '',
+				'{PHP_HANDLER_DIR}' => "\t\t<FilesMatch \"\\.php$\">\n\t\t\tSetHandler \"proxy:unix:".$path."|fcgi://localhost\"\n\t\t</FilesMatch>",
+				'{PHP_HANDLER_VHOST}' => '',
+			);
+		}
+		return array(
+			'{EXEC_CGI}' => ' +ExecCGI',
+			'{PHP_HANDLER_DIR}' => "\t\t<FilesMatch \"\\.php$\">\n\t\t\tSetHandler fcgid-script\n\t\t</FilesMatch>\n\t\tFCGIWrapper ".$path." .php",
+			'{PHP_HANDLER_VHOST}' => "\tSuexecUserGroup ispapps ispapps",
+		);
 	}
 }

@@ -7,11 +7,16 @@ declare(strict_types=1);
 require __DIR__ . '/lib/Lookup.php';
 require __DIR__ . '/lib/Responder.php';
 
-use Autodiscover\{CachedLookup, RemoteApiLookup, Responder};
+use Autodiscover\{CachedLookup, RemoteApiLookup, Responder, Store};
 
 $cfg = require getenv('AUTODISCOVER_CONFIG') ?: '/etc/ispconfig-autodiscover/config.php';
 
-$lookup = new CachedLookup(new RemoteApiLookup($cfg), (int) ($cfg['cache_ttl'] ?? 300), $cfg['cache_dir'] ?? null);
+$store = new Store($cfg['cache_dir'] ?? null);
+$lookup = new RemoteApiLookup($cfg, $store);
+// Custom login names are per mailbox, the cache works per domain
+if (empty($cfg['expose_custom_login'])) {
+    $lookup = new CachedLookup($lookup, $store, (int) ($cfg['cache_ttl'] ?? 300));
+}
 $responder = new Responder($lookup, $cfg);
 
 $res = $responder->handle(
@@ -20,6 +25,7 @@ $res = $responder->handle(
     $_GET,
     (string) file_get_contents('php://input', false, null, 0, 65536),
     strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]),
+    ($_SERVER['HTTPS'] ?? '') !== '' && strtolower($_SERVER['HTTPS']) !== 'off',
 );
 
 http_response_code($res->status);

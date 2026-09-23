@@ -14,12 +14,17 @@ class remoting_autodiscover extends remoting {
 	 *
 	 * @param string $session_id
 	 * @param string $email  address or "%EMAILADDRESS%@domain" for domain-only lookups
-	 * @return array{active: bool, domain?: string, host?: string, login?: string}
+	 * @return array{active: bool, domain?: string, host?: string, custom_login?: string}
 	 */
 	public function autodiscover_lookup($session_id, $email) {
 		global $app;
 
 		if(!$this->checkPerm($session_id, 'autodiscover_lookup')) {
+			throw new SoapFault('permission_denied', 'You do not have the permissions to access this function.');
+		}
+		// checkPerm() lets client logins through and expects a per-record check;
+		// this function reads across all clients, so it is for remote users only.
+		if(!empty($_SESSION['client_login'])) {
 			throw new SoapFault('permission_denied', 'You do not have the permissions to access this function.');
 		}
 
@@ -46,18 +51,21 @@ class remoting_autodiscover extends remoting {
 			$host = $tmp['server_name'];
 		}
 
-		// Mailboxes may use a custom login name (System > Mail > "Allow custom login name")
-		$login = $local.'@'.$rec['domain'];
+		// Mailboxes may use a custom login name (System > Mail > "Allow custom login name").
+		// Returned separately, the responder only publishes it when configured to.
+		$custom_login = '';
 		if($local !== '%emailaddress%') {
-			$user = $app->db->queryOneRecord("SELECT login FROM mail_user WHERE email = ?", $login);
-			if($user && $user['login'] != '') $login = $user['login'];
+			$user = $app->db->queryOneRecord("SELECT login FROM mail_user WHERE email = ?", $local.'@'.$rec['domain']);
+			if($user && $user['login'] != '' && strtolower($user['login']) != $local.'@'.$rec['domain']) {
+				$custom_login = $user['login'];
+			}
 		}
 
 		return array(
 			'active' => true,
 			'domain' => $rec['domain'],
 			'host' => $host,
-			'login' => $local === '%emailaddress%' ? '' : $login,
+			'custom_login' => $custom_login,
 		);
 	}
 }

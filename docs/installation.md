@@ -1,0 +1,83 @@
+# Installation
+
+## Voraussetzungen
+
+- ISPConfig **3.3.x** (nutzt das Extension-Framework unter `/usr/local/ispconfig/extensions`)
+- Webserver **nginx** oder **Apache** (so wie von ISPConfig eingerichtet)
+- PHP mit `curl` im Pool, der den Responder ausführt:
+  - nginx: FPM-Pool `apps` (`<php_fpm_socket_dir>/apps.sock`), legt ISPConfig immer an
+  - Apache: FPM-Pool `apps`, falls vorhanden, sonst mod_fcgid mit dem Starter des Apps-vhosts
+    (`/var/www/php-fcgi-scripts/apps/.php-fcgi-starter`, braucht mod_suexec)
+- Ports 80 und 443 für den Hostnamen des Servers dürfen nicht schon von einer Website belegt sein
+  (siehe [Konfiguration → public_host](konfiguration.md#eigener-hostname-und-zertifikat))
+- Zugriff als `root` per SSH
+
+## Warum nicht über den Extension Installer?
+
+Der *Extension Installer* im Panel und `ispc extension …` arbeiten nur mit Extensions aus dem offiziellen
+ISPConfig-Repository (`repo.ispconfig.com`). Diese Extension wird deshalb direkt in das Extension-Verzeichnis
+kopiert und über ihre eigene Kommandozeile `install/cli.php` aktiviert. Diese ruft dieselben Methoden des
+ISPConfig-Extension-Installers auf, nur ohne die Repository-Prüfung.
+
+Folge: Die Extension erscheint **nicht** in *System → Extension Installer*.
+
+## Deploy
+
+Vom Rechner mit diesem Repository:
+
+```sh
+tools/deploy.sh root@server.example.com
+```
+
+Das Skript
+
+1. kopiert `autodiscover/` nach `/usr/local/ispconfig/extensions/autodiscover/` (Eigentümer `ispconfig`),
+2. ruft `php …/install/cli.php enable` auf.
+
+Manuell auf dem Server geht dasselbe mit:
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php enable
+```
+
+## Was beim Aktivieren passiert
+
+1. Das Panel-Modul wird nach `/usr/local/ispconfig/interface/web/autodiscover` verlinkt.
+2. **Nur beim ersten Mal** (wenn `/etc/ispconfig-autodiscover/config.php` fehlt):
+   - Remote-User `autodiscover` mit Zufallspasswort anlegen, nur Funktion `autodiscover_lookup`,
+     nur von `127.0.0.1`/`::1` (nur wenn die Master-Datenbank lokal ist, siehe Multiserver)
+   - `config.php` mit Server-Hostname, API-URL und Passwort schreiben
+3. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
+   `/var/lib/ispconfig-autodiscover` anlegen.
+4. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
+   Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
+
+Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`).
+Der Webserver bleibt dabei immer mit gültiger Konfiguration.
+
+## Panel-Modul freischalten
+
+*System → ISPConfig Benutzer → admin → Module*: **autodiscover** anhaken, speichern, ab- und wieder anmelden.
+Im Menü erscheint *Autodiscover* mit der Seite *DNS records*. Sie ist nur für Administratoren.
+
+## DNS-Einträge anlegen
+
+Siehe [DNS](dns.md). Die Panel-Seite zeigt die Einträge für jede Maildomain fertig zum Kopieren und
+markiert, ob `_autodiscover._tcp` und `autoconfig` schon stimmen.
+
+## Prüfen
+
+Siehe [Betrieb → Testen mit curl](betrieb.md#testen-mit-curl).
+
+## Multiserver
+
+- Die Extension wird auf **jedem Server mit Webserver** aktiviert, der Anfragen beantworten soll
+  (normalerweise reicht einer, z. B. der Panel-Server).
+- Der Remote-User wird nur auf dem Server angelegt, auf dem die Master-Datenbank liegt.
+  Auf allen anderen steht in `config.php` das Passwort `change-me`; dort von Hand eintragen:
+  - `api_url` auf das Panel des Master-Servers setzen
+  - einen Remote-User mit der Funktion *Autodiscover functions* anlegen
+    (*System → Entfernte Benutzer*, Modul autodiscover muss für admin aktiv sein), dessen
+    *Entfernter Zugriff IP / Hostname* den antwortenden Server erlauben, und die Zugangsdaten eintragen
+- Der Mailserver-Hostname wird pro Maildomain aus deren Server ermittelt; Domains auf verschiedenen
+  Mailservern bekommen jeweils den richtigen Host.

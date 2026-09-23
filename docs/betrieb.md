@@ -1,0 +1,117 @@
+# Betrieb
+
+## Testen mit curl
+
+`HOST` = `public_host`, `IP` = IP des Servers, `ADR` = eine Adresse einer Maildomain.
+
+Thunderbird (HTTP über `autoconfig.<domain>`, auch ohne DNS-Eintrag testbar):
+
+```sh
+curl -s -H "Host: autoconfig.kunde.de" "http://IP/mail/config-v1.1.xml?emailaddress=ADR"
+```
+
+Outlook:
+
+```sh
+curl -s -X POST -H "Content-Type: text/xml" \
+  --data '<Autodiscover><Request><EMailAddress>ADR</EMailAddress></Request></Autodiscover>' \
+  "https://HOST/autodiscover/autodiscover.xml"
+```
+
+Apple-Profil (zum Installieren auf dem iPhone/Mac diese URL im Browser öffnen):
+
+```sh
+curl -s "https://HOST/email.mobileconfig?email=ADR"
+```
+
+Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
+
+## Antworten und ihre Bedeutung
+
+| Antwort | Bedeutung |
+|---|---|
+| 200 mit XML | alles in Ordnung |
+| 404 `Unknown mail domain` | Domain ist keine aktive Maildomain (oder Alias-Domain) in ISPConfig |
+| Outlook: `<ErrorCode>600</ErrorCode>` | dasselbe für Outlook |
+| 404 ohne Text | Pfad oder Hostname wird nicht bedient (z. B. Apple-Profil über HTTP) |
+| 302 auf `https://HOST/…` | Outlook über HTTP, wird bewusst auf HTTPS umgeleitet |
+| 403 `HTTPS required` | Apple-Profil bzw. Autodiscover v2 über HTTP |
+| 503 `Temporarily unavailable` | Remote-API nicht erreichbar oder Login falsch, siehe Logs |
+
+## Logs
+
+| Was | Wo |
+|---|---|
+| Fehler beim Aktivieren (Zertifikat, PHP, Konfigurationstest, Reload) | Ausgabe von `cli.php` und `/var/log/ispconfig/ispconfig.log`, Zeilen mit `autodiscover:` |
+| Fehler des Responders (API, Login) | Error-Log des PHP-Pools `apps` bzw. des Webservers, Zeilen mit `autodiscover:` |
+
+ISPConfig schreibt standardmäßig nur Fehler ins Log (`log_priority = 2`). Hinweise der Stufe *Warning*,
+z. B. abgewiesene API-Aufrufe (`REMOTE-LIB DENY`), erscheinen erst mit `log_priority = 1` in
+`/usr/local/ispconfig/server/lib/config.inc.php` bzw. `…/interface/lib/config.inc.php`.
+
+## Fehlersuche
+
+**503 bei jeder Anfrage**
+- `api_url`, `api_user`, `api_password` in `config.php` prüfen.
+- *System → Entfernte Benutzer → autodiscover*: Zugriff aktiv, Funktion *Autodiscover functions*,
+  IP `127.0.0.1,::1`.
+- Zu viele Fehlversuche sperren die IP `127.0.0.1` für 5 Minuten für **alle** lokalen API-Nutzer
+  (auch z. B. das Roundcube-Plugin). Erst die Zugangsdaten korrigieren, dann warten.
+- Passwort neu setzen: `config.php` löschen und Extension neu aktivieren – der Remote-User bekommt ein neues
+  Passwort, eigene Änderungen an `config.php` gehen dabei verloren.
+
+**Thunderbird bekommt die Website statt der Konfiguration (nginx)**
+Website mit Auto-Subdomain `*`, siehe [DNS](dns.md#stolperfalle-nginx-website-mit-kundede).
+
+**Outlook fragt nach Zertifikat oder findet nichts**
+- `dig SRV _autodiscover._tcp.kunde.de` muss auf `public_host` zeigen.
+- Das Zertifikat von `https://public_host` muss für diesen Namen gültig sein.
+- Neuere Outlook-Versionen (Microsoft 365, „neues Outlook“) fragen zuerst Microsoft-Dienste ab und nutzen
+  Autodiscover für IMAP-Konten nicht immer. Dann Konto manuell einrichten.
+
+**vhost fehlt nach dem Aktivieren**
+`cli.php enable` gibt den Grund aus und endet mit Exit-Code 1; er steht auch im `ispconfig.log`: fehlendes Zertifikat, fehlender PHP-Socket/Starter oder fehlgeschlagener
+Konfigurationstest. Der Webserver läuft in diesem Fall unverändert weiter.
+
+## Update
+
+Neue Version aus dem Repository erneut deployen:
+
+```sh
+tools/deploy.sh root@server.example.com
+```
+
+`config.php`, Cache und Remote-User bleiben erhalten; Responder und vhost werden neu geschrieben.
+
+**ISPConfig-Updates** (`ispconfig_update.sh`) sollten die Extension nicht berühren: Laut Code des Updaters
+kopiert er nur die mitgelieferten Dateien über die Installation und löscht keine fremden Verzeichnisse;
+das Extension-Verzeichnis, der Responder und der vhost liegen außerhalb, das Panel-Modul ist ein Symlink.
+Praktisch getestet ist das noch nicht – nach einem ISPConfig-Update kurz mit curl prüfen.
+
+## Deaktivieren
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php disable
+```
+
+Entfernt den Link auf das Panel-Modul und schaltet den vhost ab (Webserver-Reload). Konfiguration,
+Responder und Remote-User bleiben; `enable` stellt alles wieder her.
+
+## Deinstallieren
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php uninstall
+```
+
+Entfernt Panel-Modul, vhost, `/var/www/ispconfig-autodiscover`, den Cache und das Extension-Verzeichnis.
+
+**Bleiben bestehen** (bewusst, von Hand entfernen):
+- `/etc/ispconfig-autodiscover/` (Konfiguration mit API-Passwort)
+- Remote-User `autodiscover` (*System → Entfernte Benutzer*)
+- DNS-Einträge beim DNS-Anbieter
+
+## Status
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php status
+```

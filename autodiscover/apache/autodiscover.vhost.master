@@ -1,0 +1,49 @@
+# Managed by the ISPConfig autodiscover extension - changes are overwritten.
+# Loaded before the website vhosts (000-), so autoconfig.<domain> wins even
+# over a website that has *.<domain> as auto-subdomain.
+
+<VirtualHost *:80>
+	ServerName {PUBLIC_HOST}
+	# autoconfig.<customer domain> is reached via CNAME; Thunderbird accepts plain HTTP there.
+	ServerAlias autoconfig.* autodiscover.*
+	DocumentRoot {ROOT}
+
+	<Directory {ROOT}>
+		Options -Indexes{EXEC_CGI}
+		AllowOverride None
+		Require all granted
+{PHP_HANDLER_DIR}
+	</Directory>
+{PHP_HANDLER_VHOST}
+
+	RewriteEngine On
+	# HTTP: Thunderbird, and Outlook gets a redirect to HTTPS. The rest is HTTPS only.
+	RewriteCond %{REQUEST_URI} !^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml)$ [NC]
+	RewriteRule ^ - [R=404,L]
+	RewriteRule ^ /index.php [L]
+</VirtualHost>
+
+<IfModule mod_ssl.c>
+<VirtualHost *:443>
+	ServerName {PUBLIC_HOST}
+	DocumentRoot {ROOT}
+
+	SSLEngine On
+	SSLProtocol All -SSLv3 -TLSv1 -TLSv1.1
+	SSLCertificateFile {SSL_CERT}
+	SSLCertificateKeyFile {SSL_KEY}
+
+	<Directory {ROOT}>
+		Options -Indexes{EXEC_CGI}
+		AllowOverride None
+		Require all granted
+{PHP_HANDLER_DIR}
+	</Directory>
+{PHP_HANDLER_VHOST}
+
+	RewriteEngine On
+	RewriteCond %{REQUEST_URI} !^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig)$ [NC]
+	RewriteRule ^ - [R=404,L]
+	RewriteRule ^ /index.php [L]
+</VirtualHost>
+</IfModule>

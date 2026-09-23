@@ -22,7 +22,9 @@ include $lng_file;
 $app->tpl->setVar($wb);
 
 // Written by the installer, readable by the panel (the full config holds the API password)
-$public_host = trim((string)@file_get_contents('/etc/ispconfig-autodiscover/public_host'));
+$public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
+$public_host = is_array($public) && isset($public['public_host']) ? (string)$public['public_host'] : '';
+$mail_hosts = is_array($public) && isset($public['mail_hosts']) && is_array($public['mail_hosts']) ? $public['mail_hosts'] : array();
 $app->tpl->setVar('configured', $public_host != '' ? 1 : 0);
 
 $rows = array();
@@ -35,7 +37,7 @@ if($public_host != '') {
 		$sid = $d['server_id'];
 		if(!isset($hosts[$sid])) {
 			$server = $app->getconf->get_server_config($sid, 'server');
-			$hosts[$sid] = $server['hostname'];
+			$hosts[$sid] = isset($mail_hosts[$server['hostname']]) ? $mail_hosts[$server['hostname']] : $server['hostname'];
 		}
 		$domain = $d['domain'];
 		$mailhost = $hosts[$sid];

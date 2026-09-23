@@ -1,0 +1,39 @@
+# DNS
+
+Pro Maildomain (Beispiel `kunde.de`, Server `mail.hoster.tld`, `public_host` = `mail.hoster.tld`):
+
+```
+_autodiscover._tcp.kunde.de.  SRV   0 0 443 mail.hoster.tld.   ; Outlook
+autoconfig.kunde.de.          CNAME mail.hoster.tld.           ; Thunderbird
+_imaps._tcp.kunde.de.         SRV   0 1 993 mail.hoster.tld.   ; RFC 6186, IMAP
+_submissions._tcp.kunde.de.   SRV   0 1 465 mail.hoster.tld.   ; RFC 8314, SMTP mit TLS
+_submission._tcp.kunde.de.    SRV   0 1 587 mail.hoster.tld.   ; RFC 6186, SMTP mit STARTTLS
+```
+
+Die Panel-Seite *Autodiscover → DNS records* erzeugt genau diese Liste mit den echten Hostnamen.
+Die ersten beiden Einträge prüft sie live (✔/✘), die übrigen sind optional.
+
+## Warum so?
+
+| Eintrag | Grund |
+|---|---|
+| `_autodiscover._tcp` SRV | Outlook fragt zuerst `https://kunde.de/autodiscover/…` und `https://autodiscover.kunde.de/…`. Beides hätte ein Zertifikat für die Kundendomain gebraucht. Der SRV-Eintrag leitet Outlook auf **einen** Host mit **einem** Zertifikat um. Outlook fragt dabei einmalig, ob es dem Server vertrauen soll – das ist normal. |
+| `autoconfig` CNAME | Thunderbird fragt `autoconfig.kunde.de`, zuerst per HTTPS, dann per HTTP. Über HTTP wird die Konfiguration ausgeliefert, deshalb ist auch hier kein Zertifikat pro Domain nötig. Ein A-/AAAA-Eintrag auf dieselbe IP funktioniert genauso. |
+| SRV für IMAP/Submission | Standardisierter Weg (RFC 6186/8314), den manche Clients zusätzlich nutzen. Schadet nicht. |
+
+Das Ziel der IMAP/Submission-Einträge muss der Name sein, auf den das **Mailserver-Zertifikat** ausgestellt
+ist, sonst warnen die Clients. Die Extension nimmt den Hostnamen aus der ISPConfig-Serverkonfiguration oder,
+wenn das Zertifikat auf einen anderen Namen lautet, die Zuordnung aus `mail_hosts`
+(siehe [Konfiguration](konfiguration.md)). Die Panel-Seite zeigt bereits den richtigen Namen.
+
+## Alias-Domains
+
+Für eine Alias-Domain (`@alias.de` → `@kunde.de`) dieselben Einträge anlegen. Der Responder erkennt die
+Alias-Domain und gibt als Benutzername die Adresse der echten Domain aus (`max@kunde.de`).
+
+## Stolperfalle nginx: Website mit `*.kunde.de`
+
+Hat eine Website in ISPConfig die Auto-Subdomain `*`, beantwortet nginx `autoconfig.kunde.de` mit dieser
+Website, weil ein Wildcard-Name Vorrang vor dem regulären Ausdruck der Extension hat. Abhilfe:
+Auto-Subdomain auf `www` stellen oder statt `autoconfig` nur die SRV-Einträge nutzen.
+Unter Apache tritt das nicht auf (die Extension wird vor den Websites geladen).

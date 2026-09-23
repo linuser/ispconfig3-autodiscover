@@ -7,7 +7,7 @@ declare(strict_types=1);
 require __DIR__ . '/../autodiscover/responder/lib/Lookup.php';
 require __DIR__ . '/../autodiscover/responder/lib/Responder.php';
 
-use Autodiscover\{Lookup, MailAccount, Responder};
+use Autodiscover\{CachedLookup, Lookup, MailAccount, Responder, Store};
 
 final class FakeLookup implements Lookup
 {
@@ -38,53 +38,174 @@ $xml = function (string $body): ?SimpleXMLElement {
     libxml_use_internal_errors(true);
     return simplexml_load_string($body) ?: null;
 };
+$tmpdir = function (int $mode): string {
+    $d = sys_get_temp_dir() . '/adtest_' . bin2hex(random_bytes(4));
+    mkdir($d);
+    chmod($d, $mode);
+    return $d;
+};
 
-// Thunderbird
-$res = $r->handle('GET', '/mail/config-v1.1.xml?emailaddress=Max@Kunde.de', ['emailaddress' => 'Max@Kunde.de'], '', 'autoconfig.kunde.de');
+echo "-- Thunderbird\n";
+$res = $r->handle('GET', '/mail/config-v1.1.xml?emailaddress=Max@Kunde.de', ['emailaddress' => 'Max@Kunde.de'], '', 'autoconfig.kunde.de', false);
 $doc = $xml($res->body);
-$check('tb: 200', $res->status === 200);
+$check('tb: 200 over http', $res->status === 200);
 $check('tb: valid xml', $doc !== null);
 $check('tb: imap host', (string) $doc?->emailProvider->incomingServer->hostname === 'mx.hoster.tld');
 $check('tb: normalised login', (string) $doc?->emailProvider->incomingServer->username === 'max@kunde.de');
 $check('tb: two smtp variants', count($doc?->emailProvider->outgoingServer ?? []) === 2);
 
-$res = $r->handle('GET', '/.well-known/autoconfig/mail/config-v1.1.xml', [], '', 'autoconfig.kunde.de');
+$res = $r->handle('GET', '/.well-known/autoconfig/mail/config-v1.1.xml', [], '', 'autoconfig.kunde.de', true);
 $doc = $xml($res->body);
 $check('tb: domain-only via host uses placeholder', (string) $doc?->emailProvider->incomingServer->username === '%EMAILADDRESS%');
 
-$res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => 'x@fremd.de'], '', 'autoconfig.fremd.de');
+$res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => 'x@fremd.de'], '', 'autoconfig.fremd.de', true);
 $check('tb: unknown domain 404', $res->status === 404);
 
-$res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => '<script>@kunde.de'], '', 'x');
+$res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => '<script>@kunde.de'], '', 'x', true);
 $check('tb: invalid address rejected', $res->status === 404);
 
-// Outlook
+echo "-- Outlook\n";
 $req = '<?xml version="1.0"?><Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><Request><EMailAddress>custom@kunde.de</EMailAddress><AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema></Request></Autodiscover>';
-$res = $r->handle('POST', '/Autodiscover/Autodiscover.xml', [], $req, 'autodiscover.hoster.tld');
+$res = $r->handle('POST', '/Autodiscover/Autodiscover.xml', [], $req, 'autodiscover.hoster.tld', true);
 $doc = $xml($res->body);
 $check('ol: 200', $res->status === 200);
 $check('ol: valid xml', $doc !== null);
-$check('ol: custom login name', str_contains($res->body, '<LoginName>c-login</LoginName>'));
+$check('ol: login from lookup', str_contains($res->body, '<LoginName>c-login</LoginName>'));
 $check('ol: imap 993 ssl', str_contains($res->body, '<Port>993</Port>') && str_contains($res->body, '<SSL>on</SSL>'));
 
-$res = $r->handle('GET', '/autodiscover/autodiscover.xml', [], '', 'x');
+$res = $r->handle('GET', '/autodiscover/autodiscover.xml', [], '', 'x', true);
 $check('ol: GET rejected', $res->status === 405);
 
-$res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], str_replace('custom@kunde.de', 'a@fremd.de', $req), 'x');
+$res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], str_replace('custom@kunde.de', 'a@fremd.de', $req), 'x', true);
 $check('ol: unknown domain gives error 600', str_contains($res->body, '<ErrorCode>600</ErrorCode>'));
 
-$res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x');
+$res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x', true);
 $check('ol v2: points to v1', json_decode($res->body, true)['Url'] === 'https://autodiscover.hoster.tld/autodiscover/autodiscover.xml');
 
-// Apple
-$res = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x');
+echo "-- Apple\n";
+$res = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true);
 $check('apple: 200 + valid plist', $res->status === 200 && $xml($res->body) !== null);
-$check('apple: stable uuid', $res->body === $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x')->body);
+$check('apple: stable uuid', $res->body === $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true)->body);
 
-// Misc
-$check('unknown path 404', $r->handle('GET', '/index.php', [], '', 'x')->status === 404);
+echo "-- Fix 7: plain HTTP\n";
+$n = count($lookup->calls);
+$res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], $req, 'autodiscover.kunde.de', false);
+$check('http: outlook redirected to fixed https url', $res->status === 302
+    && $res->headers['Location'] === 'https://autodiscover.hoster.tld/autodiscover/autodiscover.xml');
+$res = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', false);
+$check('http: apple profile refused', $res->status === 403);
+$res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x', false);
+$check('http: outlook v2 refused', $res->status === 403);
+$check('http: refused requests do no lookup', count($lookup->calls) === $n);
+
+echo "-- Fix 6: array parameters\n";
+$res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => ['max@kunde.de']], '', 'x', true);
+$check('array emailaddress: 404, no TypeError', $res->status === 404);
+$res = $r->handle('GET', '/email.mobileconfig', ['email' => ['a' => 'b']], '', 'x', true);
+$check('array email: 404', $res->status === 404);
+$res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => ['AutodiscoverV1']], '', 'x', true);
+$check('array Protocol: 400', $res->status === 400);
+
+echo "-- Fix 1: cache store\n";
+$shared = $tmpdir(01777);
+$check('store: refuses world-writable dir like /tmp', !(new Store($shared))->enabled());
+$check('store: refuses /tmp itself', !(new Store('/tmp'))->enabled());
+$check('store: refuses missing dir', !(new Store('/nonexistent/adtest'))->enabled());
+$private = $tmpdir(0700);
+$store = new Store($private);
+$check('store: accepts own 0700 dir', $store->enabled());
+$store->set('k', ['a' => 1], 60);
+$check('store: roundtrip', $store->get('k') === ['a' => 1]);
+$check('store: file is 0600', (fileperms($private . '/k') & 0777) === 0600);
+chmod($private . '/k', 0644);
+$check('store: ignores entry readable by others', $store->get('k') === null);
+file_put_contents($private . '/p', serialize(new MailAccount('a@b.de', 'b.de', 'a', 'evil', 'evil')));
+chmod($private . '/p', 0600);
+$check('store: ignores serialized php (json only)', $store->get('p') === null);
+$store->set('old', 1, -1);
+$check('store: expired entry ignored', $store->get('old') === null);
+
+$inner = new FakeLookup();
+$cache = new CachedLookup($inner, $store, 60);
+$cache->find('max@kunde.de');
+$acc = $cache->find('eva@kunde.de');
+$check('cache: second address of a domain served from cache', count($inner->calls) === 1);
+$check('cache: login built for the cached address', $acc?->login === 'eva@kunde.de' && $acc->email === 'eva@kunde.de');
+$before = count(glob($private . '/*'));
+foreach (['a@fremd.de', 'b@fremd.de', 'c@x' . bin2hex(random_bytes(3)) . '.de'] as $e) {
+    $cache->find($e);
+}
+$check('cache: unknown domains are not stored', count(glob($private . '/*')) === $before);
+$inner2 = new FakeLookup();
+$cache2 = new CachedLookup($inner2, new Store($tmpdir(0700)), 60);
+$acc = $cache2->find('custom@kunde.de');
+$cache2->find('max@kunde.de');
+$check('cache: result with custom login is not stored', $acc?->login === 'c-login' && count($inner2->calls) === 2);
+
+echo "-- Fix 3 + 5: remote API function\n";
+require __DIR__ . '/stubs/ispconfig.php';
+$api = new remoting_autodiscover();
+$res = $api->autodiscover_lookup('s', 'Custom@Kunde.de');
+$check('api: custom login returned separately', $res['custom_login'] === 'c-login' && !isset($res['login']));
+$res = $api->autodiscover_lookup('s', 'max@kunde.de');
+$check('api: no custom_login when login = address', $res['custom_login'] === '');
+$res = $api->autodiscover_lookup('s', 'max@alias.de');
+$check('api: alias domain resolved to real domain', $res['active'] && $res['domain'] === 'kunde.de');
+$check('api: host from server config', $res['host'] === 'mx.hoster.tld');
+$check('api: unknown domain inactive', $api->autodiscover_lookup('s', 'x@fremd.de') === ['active' => false]);
+$_SESSION['client_login'] = 1;
+try {
+    $api->autodiscover_lookup('s', 'max@kunde.de');
+    $check('api: client login rejected', false);
+} catch (SoapFault $e) {
+    $check('api: client login rejected', $e->faultcode === 'permission_denied');
+}
+$_SESSION['client_login'] = 0;
+
+echo "-- Installer: mail host + config\n";
+if (!class_exists('extension_installer_base')) {
+    eval('class extension_installer_base {}');
+}
+require __DIR__ . '/../autodiscover/install/installer.php';
+$mkcert = function (string $cn, array $sans): string {
+    $key = openssl_pkey_new(['private_key_bits' => 2048]);
+    $conf = tempnam(sys_get_temp_dir(), 'adtest_');
+    file_put_contents($conf, "[req]\ndistinguished_name=dn\n[dn]\n[ext]\n"
+        . ($sans ? 'subjectAltName=' . implode(',', array_map(fn($n) => 'DNS:' . $n, $sans)) . "\n" : "basicConstraints=CA:FALSE\n"));
+    $csr = openssl_csr_new(['commonName' => $cn], $key, ['config' => $conf, 'req_extensions' => 'ext']);
+    $crt = openssl_csr_sign($csr, null, $key, 1, ['config' => $conf, 'x509_extensions' => 'ext']);
+    openssl_x509_export($crt, $pem);
+    unlink($conf);
+    return $pem;
+};
+$check('cert: hostname in SAN -> no mapping', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('server.hoster.tld', ['server.hoster.tld'])) === null);
+$check('cert: other name -> mapped (nix -> mail)', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('mail.hoster.tld', ['mail.hoster.tld'])) === 'mail.hoster.tld');
+$check('cert: wildcard covers hostname', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('*.hoster.tld', ['*.hoster.tld'])) === null);
+$check('cert: wildcard covers one label only', autodiscover_installer::mail_host_from_cert('a.server.hoster.tld', $mkcert('*.hoster.tld', ['*.hoster.tld', 'mail.hoster.tld'])) === 'mail.hoster.tld');
+$check('cert: case-insensitive', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('x', ['server.hoster.tld'])) === null);
+$check('cert: CN used without SAN', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('mail.hoster.tld', [])) === 'mail.hoster.tld');
+$check('cert: garbage -> null', autodiscover_installer::mail_host_from_cert('server.hoster.tld', 'not a cert') === null);
+
+$sample = file_get_contents(__DIR__ . '/../autodiscover/conf/config.sample.php');
+$load = function (string $php): array {
+    $f = tempnam(sys_get_temp_dir(), 'adtest_');
+    file_put_contents($f, $php);
+    $c = include $f;
+    unlink($f);
+    return $c;
+};
+$c = $load(autodiscover_installer::render_config($sample, 'server.hoster.tld', "p'w\\d", 'mail.hoster.tld'));
+$check('config: valid php with values', $c['public_host'] === 'server.hoster.tld' && $c['api_password'] === "p'w\\d"
+    && $c['api_url'] === 'https://server.hoster.tld:8080/remote/json.php' && $c['api_resolve'] === 'server.hoster.tld:8080:127.0.0.1');
+$check('config: mail host mapping', $c['mail_hosts'] === ['server.hoster.tld' => 'mail.hoster.tld']);
+$c = $load(autodiscover_installer::render_config($sample, 'mx.example.com', 'x'));
+$check('config: no mapping when cert fits', $c['mail_hosts'] === [] && $c['expose_custom_login'] === false);
+
+echo "-- Misc\n";
+$check('unknown path 404', $r->handle('GET', '/index.php', [], '', 'x', true)->status === 404);
 $check('email(): idn', Responder::email('a@bücher.de') === 'a@xn--bcher-kva.de');
 $check('email(): two @ rejected', Responder::email('a@b@c.de') === null);
 
+exec('rm -rf ' . escapeshellarg(sys_get_temp_dir()) . '/adtest_*');
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 exit($fail ? 1 : 0);

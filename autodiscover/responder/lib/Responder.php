@@ -22,6 +22,10 @@ final class Response
  *  - Outlook:      POST /autodiscover/autodiscover.xml  (POX schema)
  *                  GET  /autodiscover/autodiscover.json (v2, points to v1)
  *  - Apple:        GET  /email.mobileconfig?email=...
+ *
+ * Over plain HTTP only Thunderbird is answered (it falls back to HTTP for
+ * autoconfig.<domain>); Outlook is redirected to HTTPS, Apple refused, so a
+ * network attacker cannot hand out a forged profile on port 80.
  */
 final class Responder
 {
@@ -31,9 +35,19 @@ final class Responder
     ) {
     }
 
-    public function handle(string $method, string $path, array $query, string $body, string $host): Response
+    public function handle(string $method, string $path, array $query, string $body, string $host, bool $https): Response
     {
-        $path = strtolower(rtrim(parse_url($path, PHP_URL_PATH) ?: '/', '/'));
+        $path = strtolower(rtrim((string) parse_url($path, PHP_URL_PATH), '/'));
+
+        if (!$https && $path === '/autodiscover/autodiscover.xml') {
+            // Outlook follows this after asking the user; the target is fixed, not taken from the request
+            return new Response(302, 'text/plain', "Moved\n", [
+                'Location' => 'https://' . $this->cfg['public_host'] . '/autodiscover/autodiscover.xml',
+            ]);
+        }
+        if (!$https && in_array($path, ['/autodiscover/autodiscover.json', '/email.mobileconfig'], true)) {
+            return new Response(403, 'text/plain', "HTTPS required\n");
+        }
 
         try {
             return match (true) {
@@ -55,7 +69,7 @@ final class Responder
 
     private function thunderbird(array $query, string $host): Response
     {
-        $email = self::email($query['emailaddress'] ?? '');
+        $email = self::email(self::param($query, 'emailaddress'));
         // Without an address Thunderbird still sends the domain via the host name.
         if ($email === null && preg_match('/^autoconfig\.(.+)$/i', $host, $m)) {
             $email = self::email('%EMAILADDRESS%@' . $m[1], true);
@@ -180,8 +194,8 @@ final class Responder
     /** Newer Outlook asks for a JSON pointer to the classic POX endpoint. */
     private function outlookV2(array $query): Response
     {
-        $email = self::email($query['Email'] ?? $query['email'] ?? '');
-        if ($email === null || strcasecmp((string) ($query['Protocol'] ?? $query['protocol'] ?? ''), 'AutodiscoverV1') !== 0) {
+        $email = self::email(self::param($query, 'Email', 'email'));
+        if ($email === null || strcasecmp(self::param($query, 'Protocol', 'protocol'), 'AutodiscoverV1') !== 0) {
             return new Response(400, 'application/json', json_encode(['ErrorCode' => 'InvalidProtocol', 'ErrorMessage' => 'Only AutodiscoverV1 is supported']) . "\n");
         }
         $url = 'https://' . $this->cfg['public_host'] . '/autodiscover/autodiscover.xml';
@@ -190,7 +204,7 @@ final class Responder
 
     private function apple(array $query): Response
     {
-        $email = self::email($query['email'] ?? '');
+        $email = self::email(self::param($query, 'email'));
         $acc = $email ? $this->lookup->find($email) : null;
         if ($acc === null) {
             return new Response(404, 'text/plain', "Unknown mail domain\n");
@@ -255,6 +269,17 @@ final class Responder
     private function now(): string
     {
         return gmdate('H:i:s');
+    }
+
+    /** First of the given query parameters that is a string; arrays (?x[]=) are ignored. */
+    private static function param(array $query, string ...$names): string
+    {
+        foreach ($names as $name) {
+            if (isset($query[$name]) && is_string($query[$name])) {
+                return $query[$name];
+            }
+        }
+        return '';
     }
 
     /**

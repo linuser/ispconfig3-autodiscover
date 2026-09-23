@@ -1,65 +1,54 @@
 # ispconfig3-autodiscover
 
-ISPConfig-3.3-Extension für die automatische Einrichtung von Mailprogrammen:
+Extension für **ISPConfig 3.3**, mit der sich Mailprogramme für alle in ISPConfig angelegten Maildomains
+automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 
-| Client | Endpunkt |
+| Client | Verfahren |
 |---|---|
-| Thunderbird | `GET /mail/config-v1.1.xml`, `GET /.well-known/autoconfig/mail/config-v1.1.xml` |
-| Outlook (klassisch) | `POST /autodiscover/autodiscover.xml` |
-| Outlook (neu, v2) | `GET /autodiscover/autodiscover.json?Protocol=AutodiscoverV1` → verweist auf v1 |
-| Apple Mail / iOS | `GET /email.mobileconfig?email=…` |
+| Thunderbird (und alle Clients mit Mozilla-Autoconfig) | `autoconfig.<domain>/mail/config-v1.1.xml` |
+| Outlook (Desktop, klassisch) | Autodiscover POX über SRV-Record `_autodiscover._tcp.<domain>` |
+| Outlook (neu) | Autodiscover v2 (`autodiscover.json`), verweist auf POX |
+| Apple Mail / iOS / macOS | Konfigurationsprofil `email.mobileconfig` |
 
-## Aufbau
+- funktioniert mit **nginx und Apache**, Single- und Multiserver
+- liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
+- **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain
+- Panel-Seite *Autodiscover* zeigt pro Maildomain die nötigen DNS-Einträge und prüft sie live
 
-```
-autodiscover/                      Extension-Paket (→ /usr/local/ispconfig/extensions/autodiscover)
-  install/installer.php            enable/disable/uninstall-Hooks des Extension-Frameworks
-  install/file.list                verlinkt das Panel-Modul nach interface/web/autodiscover
-  interface/web/autodiscover/      Panel-Modul
-    lib/classes/remote.d/          Remote-API-Funktion autodiscover_lookup (nur lesend)
-    records.php                    Übersicht der benötigten DNS-Einträge mit Live-Prüfung
-  responder/                       öffentlicher Endpunkt (→ /var/www/ispconfig-autodiscover)
-  nginx/autodiscover.vhost.master  vhost-Vorlage
-  conf/config.sample.php           → /etc/ispconfig-autodiscover/config.php
-tests/run.php                      Tests für den Responder (php tests/run.php)
-tools/deploy.sh                    Paket auf einen Server kopieren und aktivieren
-```
-
-**Datenfluss:** Client → nginx (`autoconfig.*`, `autodiscover.*`, `public_host`) → Responder (FPM-Pool `apps`)
-→ ISPConfig Remote JSON API `autodiscover_lookup` → `mail_domain` / `mail_forwarding` (Alias-Domains) / `mail_user` (eigene Login-Namen)
-→ Hostname des zuständigen Mailservers aus der Serverkonfiguration.
-
-Der Remote-User `autodiscover` darf nur `autodiscover_lookup` und nur von `127.0.0.1`/`::1` aus aufrufen.
-Der Installer legt ihn beim ersten Aktivieren mit einem zufälligen Passwort an.
-
-## Installation
-
-Die Extension ist nicht im offiziellen Repository, deshalb wird sie direkt ins Extension-Verzeichnis kopiert
-und mit `ispc extension enable` aktiviert:
+## Schnellstart
 
 ```sh
 tools/deploy.sh root@server.example.com
 ```
 
-Danach im Panel unter *System → CP-Benutzer → admin* das Modul **autodiscover** aktivieren
-und neu anmelden. Unter *Autodiscover* stehen dann die DNS-Einträge für jede Maildomain.
+Danach im Panel *System → ISPConfig Benutzer → admin* das Modul **autodiscover** aktivieren, neu anmelden,
+unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. Details: [Installation](docs/installation.md).
 
-## DNS pro Maildomain
+## Dokumentation
 
-```
-_autodiscover._tcp.kunde.de.  SRV   0 0 443 <public_host>.
-autoconfig.kunde.de.          CNAME <public_host>.
-_imaps._tcp.kunde.de.         SRV   0 1 993 <mailserver>.
-_submissions._tcp.kunde.de.   SRV   0 1 465 <mailserver>.
-_submission._tcp.kunde.de.    SRV   0 1 587 <mailserver>.
-```
+| | |
+|---|---|
+| [Installation](docs/installation.md) | Voraussetzungen, Deploy, Aktivieren, Multiserver |
+| [DNS](docs/dns.md) | Welche Einträge pro Maildomain nötig sind und warum |
+| [Konfiguration](docs/konfiguration.md) | Alle Optionen in `/etc/ispconfig-autodiscover/config.php`, eigener Hostname/Zertifikat |
+| [Betrieb](docs/betrieb.md) | Testen mit curl, Logs, Fehlersuche, Update, Deaktivieren, Deinstallation |
+| [Architektur](docs/architektur.md) | Aufbau, Datenfluss, angelegte Dateien, genutzte ISPConfig-Tabellen |
+| [Sicherheit](docs/sicherheit.md) | Bedrohungsmodell und Schutzmaßnahmen |
+| [Entwicklung](docs/entwicklung.md) | Projektstruktur, Tests |
 
-Für `public_host` reicht damit **ein** Zertifikat. Standard ist der Hostname des Servers mit dem Zertifikat des Panels.
+## Status
 
-## Einschränkungen / offen
+Version 0.1.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13).
 
-- Nur nginx (Apache-Vorlage fehlt noch).
-- Ein Website-vhost mit `*.kunde.de` als Auto-Subdomain fängt `autoconfig.kunde.de` vor der Regex der Extension ab.
-- Wird die Extension nicht über das offizielle Repository installiert, erscheint sie nicht unter *System → Extension Installer*.
-  Deshalb wird sie direkt per CLI aktiviert.
-- DNS-Automatik (z. B. Hetzner-DNS-API) ist noch nicht umgesetzt.
+| Bereich | getestet |
+|---|---|
+| Responder (alle Clients, Sicherheitsverhalten) | Unit-Tests |
+| Apache-Vorlage mit PHP-FPM | E2E mit echtem Apache (macOS) |
+| nginx-Vorlage | E2E mit echtem nginx 1.26 (Debian 13), isoliert auf einem ISPConfig-Server |
+| Remote-API-Funktion | Unit-Tests gegen nachgebaute ISPConfig-Klassen |
+| Installer, `cli.php`, Remote-API-Funktion im echten ISPConfig | live auf server.hoster.tld (nginx) |
+| Panel-Seite *DNS records* | **noch nicht aufgerufen** |
+| Installer mit Apache | **nur Code-Review** |
+| Apache mit mod_fcgid | **nur Code-Review** |
+
+Auf Apache-Servern vor dem produktiven Einsatz auf einer Test-Installation ausprobieren.

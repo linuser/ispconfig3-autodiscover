@@ -16,6 +16,13 @@ return [
     // Reach the panel locally while still validating its certificate name:
     // 'api_resolve' => 'panel.example.com:8080:127.0.0.1',
 
+    // Mail server name for clients, if it differs from the server's hostname in
+    // ISPConfig: the name the IMAP/SMTP certificate is issued for.
+    // Key: hostname from System > Server Config, value: name in the certificate.
+    'mail_hosts' => [
+        // 'server1.example.com' => 'mail.example.com',
+    ],
+
     'ports' => [
         'imaps' => 993,
         'submissions' => 465,
@@ -23,5 +30,15 @@ return [
     ],
 
     'display_name' => 'E-Mail {domain}',
+
+    // Publish custom login names (System > Mail > "Allow custom login name").
+    // Off: clients get the address as user name; with custom logins users then
+    // fix it by hand, but the login name is not revealed to anyone who asks.
+    'expose_custom_login' => false,
+
+    // Cache for lookups and the API session: APCu if loaded, else this directory.
+    // It must belong to the PHP user (ispapps) with mode 0700, otherwise caching
+    // is off. Never point it at a shared directory such as /tmp.
+    'cache_dir' => '/var/lib/ispconfig-autodiscover',
     'cache_ttl' => 300,
 ];

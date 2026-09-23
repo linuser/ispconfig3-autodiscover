@@ -1,0 +1,143 @@
+# Shared parts of the end-to-end tests, sourced by apache.sh and nginx.sh:
+# responder, config, php-fpm, mock ISPConfig API and the checks.
+# Expects: $here (repo root). Sets: $tmp, $H, $S, $fail.
+
+set -eu
+tmp=$(mktemp -d)
+HTTP=${HTTP_PORT:-18080} HTTPS=${HTTPS_PORT:-18443} API=${API_PORT:-18099}
+PHP=${PHP:-php}
+PHP_FPM=${PHP_FPM:-php-fpm}
+# As root (e.g. on a server) PHP runs unprivileged, like the ispapps pool
+FPM_USER=${FPM_USER:-nobody}
+WEB_USER=${WEB_USER:-www-data}
+fail=0
+server_stop=:
+
+cleanup() {
+	eval "$server_stop"
+	[ -f "$tmp/fpm.pid" ] && kill "$(cat "$tmp/fpm.pid")" 2>/dev/null || true
+	[ -n "${api_pid:-}" ] && { kill "$api_pid"; wait "$api_pid"; } 2>/dev/null || true
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+setup_common() {
+	chmod 755 "$tmp"
+	cp -r "$here/autodiscover/responder" "$tmp/root"
+	chmod -R a+rX "$tmp/root"
+	mkdir -m 0700 "$tmp/cache"
+	openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=autodiscover.test \
+		-keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
+
+	cat > "$tmp/config.php" <<PHP
+<?php return [
+	'public_host' => 'autodiscover.test',
+	'api_url' => 'http://127.0.0.1:$API/json.php',
+	'api_user' => 'autodiscover', 'api_password' => 'secret', 'api_verify_tls' => false,
+	'ports' => ['imaps' => 993, 'submissions' => 465, 'submission' => 587],
+	'mail_hosts' => ['mx.hoster.tld' => 'mail.hoster.tld'],
+	'cache_ttl' => 300, 'cache_dir' => '$tmp/cache', 'expose_custom_login' => false,
+];
+PHP
+	chmod 644 "$tmp/config.php"
+
+	fpm_user=
+	if [ "$(id -u)" = 0 ]; then
+		chown "$FPM_USER" "$tmp/cache"
+		fpm_user="user = $FPM_USER
+listen.owner = $WEB_USER
+listen.mode = 0600"
+	fi
+	cat > "$tmp/fpm.conf" <<CONF
+[global]
+pid = $tmp/fpm.pid
+error_log = $tmp/fpm.log
+daemonize = yes
+[apps]
+$fpm_user
+listen = $tmp/apps.sock
+pm = static
+pm.max_children = 2
+env[AUTODISCOVER_CONFIG] = $tmp/config.php
+catch_workers_output = yes
+CONF
+	$PHP_FPM -y "$tmp/fpm.conf"
+
+	MOCK_STATE="$tmp/logins" $PHP -S "127.0.0.1:$API" -t "$here/tests/e2e" "$here/tests/e2e/mock-api.php" >/dev/null 2>&1 &
+	api_pid=$!
+}
+
+# Renders a vhost template exactly like the installer does. $1 template, $2 extra PHP array expression
+render_vhost() {
+	$PHP -r '
+		class extension_installer_base {}
+		require $argv[1];
+		$vars = array("{PUBLIC_HOST}" => "autodiscover.test", "{ROOT}" => $argv[2]."/root",
+			"{SSL_CERT}" => $argv[2]."/cert.pem", "{SSL_KEY}" => $argv[2]."/key.pem",
+			"{FPM_SOCKET}" => $argv[2]."/apps.sock")
+			+ ($argv[4] === "apache" ? autodiscover_installer::apache_php_handler("fpm", $argv[2]."/apps.sock") : array());
+		echo strtr(file_get_contents($argv[3]), $vars);
+	' "$here/autodiscover/install/installer.php" "$tmp" "$1" "$2"
+}
+
+check() { # name expected_status expected_substring curl-args...
+	name=$1 want=$2 needle=$3; shift 3
+	out=$(curl -sk -o "$tmp/body" -w '%{http_code}' "$@") || true
+	if [ "$out" = "$want" ] && grep -q -- "$needle" "$tmp/body"; then
+		echo "ok   $name"
+	else
+		echo "FAIL $name (status $out)"; sed 's/^/     /' "$tmp/body" | head -5; fail=$((fail+1))
+	fi
+}
+
+# The server under test must answer like this:
+#  - default vhost (loaded first) answers unknown hosts with 410
+#  - website kunde.de / www.kunde.de answers with 403
+run_checks() {
+	sleep 1
+	H="http://127.0.0.1:$HTTP" S="https://127.0.0.1:$HTTPS"
+	check "tb via autoconfig.<domain> (http), mail host mapped" 200 '<hostname>mail.hoster.tld</hostname>' \
+		-H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de"
+	check "tb well-known path" 200 '%EMAILADDRESS%' \
+		-H 'Host: autoconfig.kunde.de' "$H/.well-known/autoconfig/mail/config-v1.1.xml"
+	check "tb unknown domain" 404 'Unknown mail domain' \
+		-H 'Host: autoconfig.fremd.de' "$H/mail/config-v1.1.xml?emailaddress=a@fremd.de"
+	check "outlook POST, mixed case path (https)" 200 '<LoginName>max@kunde.de</LoginName>' \
+		-H 'Host: autodiscover.test' -H 'Content-Type: text/xml' \
+		--data '<Autodiscover><Request><EMailAddress>max@kunde.de</EMailAddress></Request></Autodiscover>' \
+		"$S/Autodiscover/Autodiscover.xml"
+	check "outlook v2 json" 200 '"Protocol":"AutodiscoverV1"' \
+		-H 'Host: autodiscover.test' "$S/autodiscover/autodiscover.json?Email=max@kunde.de&Protocol=AutodiscoverV1"
+	check "apple mobileconfig" 200 'com.apple.mail.managed' \
+		-H 'Host: autodiscover.test' "$S/email.mobileconfig?email=max@kunde.de"
+	check "http: outlook redirected to https" 302 '' -X POST --data '<EMailAddress>max@kunde.de</EMailAddress>' \
+		-H 'Host: autodiscover.kunde.de' "$H/autodiscover/autodiscover.xml"
+	check "http: apple profile not served" 404 '' -H 'Host: autoconfig.kunde.de' "$H/email.mobileconfig?email=max@kunde.de"
+	check "http: outlook v2 not served" 404 '' -H 'Host: autoconfig.kunde.de' "$H/autodiscover/autodiscover.json?Email=max@kunde.de&Protocol=AutodiscoverV1"
+	check "custom login not exposed by default" 200 '<LoginName>custom@kunde.de</LoginName>' \
+		-H 'Host: autodiscover.test' --data '<EMailAddress>custom@kunde.de</EMailAddress>' "$S/autodiscover/autodiscover.xml"
+	check "index.php not reachable directly" 404 '' -H 'Host: autodiscover.test' "$S/index.php"
+	check "lib not reachable" 404 '' -H 'Host: autodiscover.test' "$S/lib/Lookup.php"
+	check "config not reachable" 404 '' -H 'Host: autodiscover.test' "$S/../config.php"
+	check "website of the domain keeps its hosts" 403 '' -H 'Host: www.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de"
+	check "unknown hosts go to the default vhost" 410 '' -H 'Host: irgendwas.test' "$H/"
+
+	for i in 1 2 3 4 5; do
+		curl -s -o /dev/null -H 'Host: autoconfig.fremd.de' "$H/mail/config-v1.1.xml?emailaddress=a$i@fremd$i.de"
+	done
+	logins=$(cat "$tmp/logins")
+	if [ "$logins" = 1 ]; then echo "ok   api session reused (1 login for all requests)"; else echo "FAIL api logins: $logins"; fail=$((fail+1)); fi
+	if [ -z "$(ls "$tmp/cache" | grep -v -e '^session$' -e '^domain_')" ] && [ "$(ls "$tmp/cache" | wc -l | tr -d ' ')" -le 2 ]; then
+		echo "ok   cache holds only session + hosted domains"
+	else
+		echo "FAIL cache contents: $(ls "$tmp/cache" | tr '\n' ' ')"; fail=$((fail+1))
+	fi
+}
+
+finish() {
+	if [ $fail -ne 0 ]; then
+		echo; echo "--- server log"; cat "$tmp"/error.log 2>/dev/null; echo "--- fpm.log"; cat "$tmp/fpm.log" 2>/dev/null
+		exit 1
+	fi
+	echo; echo "all passed"
+}
