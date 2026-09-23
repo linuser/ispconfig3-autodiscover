@@ -18,3 +18,6 @@ $wb['apple_link_txt'] = 'Link to pass on – open it in Safari on the iPhone/iPa
 $wb['apple_unsigned_txt'] = 'The profile is not signed, so iOS/macOS shows "Not Verified". The password is asked for during installation and is not part of the profile.';
 $wb['copy_txt'] = 'Copy';
 $wb['copied_txt'] = 'Copied';
+$wb['android_intro_txt'] = '<b>Thunderbird for Android</b> (formerly K-9 Mail) takes these values automatically – just enter address and password (the app asks over HTTP and without the address, so it may mark the values as "not verified"). <b>Gmail, Samsung Email</b> and other Android apps have no automatic setup for own domains; for them there is a setup page with all values and short instructions:';
+$wb['setup_open_txt'] = 'Open setup page';
+$wb['setup_link_txt'] = 'Link to pass on (open it on the phone):';

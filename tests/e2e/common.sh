@@ -120,6 +120,9 @@ run_checks() {
 	check "http: outlook v2 not served" 404 '' -H 'Host: autoconfig.kunde.de' "$H/autodiscover/autodiscover.json?Email=max@kunde.de&Protocol=AutodiscoverV1"
 	check "custom login not exposed by default" 200 '<LoginName>custom@kunde.de</LoginName>' \
 		-H 'Host: autodiscover.test' --data '<EMailAddress>custom@kunde.de</EMailAddress>' "$S/autodiscover/autodiscover.xml"
+	check "setup page (https)" 200 '<code>mail.hoster.tld</code>' -H 'Host: autodiscover.test' -H 'Accept-Language: de' "$S/setup?email=max@kunde.de"
+	check "setup page over http redirects to https" 302 '' -H 'Host: autoconfig.kunde.de' "$H/setup?email=max@kunde.de"
+	check "thunderbird for android: no address, host only" 200 '%EMAILADDRESS%' -H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml"
 	check "acme challenge served on port 80" 200 'acme-token-ok' -H 'Host: autodiscover.test' "$H/.well-known/acme-challenge/e2e-token"
 	check "index.php not reachable directly" 404 '' -H 'Host: autodiscover.test' "$S/index.php"
 	check "lib not reachable" 404 '' -H 'Host: autodiscover.test' "$S/lib/lookup.inc.php"

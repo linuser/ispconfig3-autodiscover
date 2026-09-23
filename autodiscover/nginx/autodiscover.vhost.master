@@ -13,7 +13,7 @@ server {
 	}
 
 	# HTTP: Thunderbird, and Outlook gets a redirect to HTTPS. The rest is HTTPS only.
-	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml)$ {
+	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml|setup)$ {
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME {ROOT}/index.php;
 		fastcgi_pass unix:{FPM_SOCKET};
@@ -33,7 +33,7 @@ server {
 	ssl_certificate_key {SSL_KEY};
 	ssl_protocols TLSv1.2 TLSv1.3;
 
-	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig)$ {
+	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig|setup)$ {
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME {ROOT}/index.php;
 		fastcgi_param HTTPS on;

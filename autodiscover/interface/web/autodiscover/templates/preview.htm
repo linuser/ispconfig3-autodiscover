@@ -35,6 +35,18 @@
 </div>
 </tmpl_if>
 
+<tmpl_if name="setup_url">
+<div class="alert alert-success" style="max-width: 900px;">
+	<p style="margin: 0 0 6px;"><tmpl_var name="android_intro_txt"></p>
+	<a class="btn btn-default formbutton-success" href="{tmpl_var name='setup_url'}" target="_blank" rel="noopener noreferrer"><span class="bi bi-phone"></span> <tmpl_var name="setup_open_txt"></a>
+	<p style="margin: 10px 0 4px;"><tmpl_var name="setup_link_txt"></p>
+	<div style="display: flex; gap: 8px;">
+		<input class="form-control" type="text" readonly="readonly" value="{tmpl_var name='setup_url'}" onclick="this.select();" style="flex: 1; font-family: monospace; font-size: 12px;" />
+		<button type="button" class="btn btn-default" onclick="var i = this.previousElementSibling, b = this; navigator.clipboard.writeText(i.value).then(function() { b.textContent = '{tmpl_var name='copied_txt'}'; setTimeout(function() { b.textContent = '{tmpl_var name='copy_txt'}'; }, 1500); });">{tmpl_var name='copy_txt'}</button>
+	</div>
+</div>
+</tmpl_if>
+
 <tmpl_if name="values">
 <table class="table" style="max-width: 900px;">
 	<thead class="dark form-group-sm">

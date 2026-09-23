@@ -29,6 +29,7 @@ $res = $responder->handle(
 	(string) file_get_contents('php://input', false, null, 0, 65536),
 	strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]),
 	($_SERVER['HTTPS'] ?? '') !== '' && strtolower($_SERVER['HTTPS']) !== 'off',
+	(string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''),
 );
 
 http_response_code($res->status);

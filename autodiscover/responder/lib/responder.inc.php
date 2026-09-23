@@ -38,9 +38,17 @@ final class AutodiscoverResponder
 	) {
 	}
 
-	public function handle(string $method, string $path, array $query, string $body, string $host, bool $https): AutodiscoverResponse
+	public function handle(string $method, string $path, array $query, string $body, string $host, bool $https, string $accept_language = ''): AutodiscoverResponse
 	{
 		$path = strtolower(rtrim((string) parse_url($path, PHP_URL_PATH), '/'));
+
+		if (!$https && $path === '/setup') {
+			// Only over HTTPS, so nobody on the network can swap the server names; fixed target
+			$email = self::email(self::param($query, 'email'));
+			return new AutodiscoverResponse(302, 'text/plain', "Moved\n", [
+				'Location' => 'https://' . $this->cfg['public_host'] . '/setup' . ($email ? '?email=' . rawurlencode($email) : ''),
+			]);
+		}
 
 		if (!$https && $path === '/autodiscover/autodiscover.xml') {
 			// Outlook follows this after asking the user; the target is fixed, not taken from the request
@@ -62,6 +70,8 @@ final class AutodiscoverResponder
 					=> $this->outlookV2($query),
 				$path === '/email.mobileconfig'
 					=> $this->apple($query),
+				$path === '/setup'
+					=> $this->setupPage($query, $accept_language),
 				default => new AutodiscoverResponse(404, 'text/plain', "Not found\n"),
 			};
 		} catch (RuntimeException $e) {
@@ -261,6 +271,71 @@ final class AutodiscoverResponder
 			XML;
 		return new AutodiscoverResponse(200, 'application/x-apple-aspen-config; charset=utf-8', $xml, [
 			'Content-Disposition' => 'attachment; filename="' . $acc->domain . '.mobileconfig"',
+		]);
+	}
+
+	/**
+	 * Page for setting up an account by hand, for mail apps without autoconfig
+	 * (Gmail and Samsung Email on Android, and others). Linked from the panel preview.
+	 */
+	private function setupPage(array $query, string $accept_language): AutodiscoverResponse
+	{
+		$de = stripos($accept_language, 'de') === 0;
+		$t = fn(string $de_text, string $en_text) => $de ? $de_text : $en_text;
+		$email = self::email(self::param($query, 'email'));
+		$acc = $email ? $this->lookup->find($email) : null;
+		if ($acc === null) {
+			return new AutodiscoverResponse(404, 'text/plain', $t("Unbekannte Maildomain\n", "Unknown mail domain\n"));
+		}
+
+		$h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$p = $this->cfg['ports'];
+		$apple = 'https://' . $this->cfg['public_host'] . '/email.mobileconfig?email=' . rawurlencode($acc->email);
+		// Values to type in monospace, descriptions as normal text
+		$row = fn(string $k, string $v, bool $value = true) => '<tr><th>' . $h($k) . '</th><td>' . ($value ? '<code>' . $h($v) . '</code>' : $h($v)) . '</td></tr>';
+
+		$html = '<!doctype html><html lang="' . ($de ? 'de' : 'en') . '"><head><meta charset="utf-8">'
+			. '<meta name="viewport" content="width=device-width, initial-scale=1">'
+			. '<title>' . $h($t('E-Mail einrichten', 'Set up email') . ': ' . $acc->email) . '</title>'
+			. '<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;line-height:1.5;color:#222}'
+			. 'h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.6em}table{border-collapse:collapse;width:100%}'
+			. 'th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ddd;vertical-align:top}th{width:40%;font-weight:600}'
+			. 'code{font-size:1em;word-break:break-all}.note{background:#f4f6f8;padding:10px 12px;border-radius:6px}'
+			. '@media (prefers-color-scheme:dark){body{background:#121212;color:#ddd}th,td{border-color:#333}.note{background:#1e1e1e}a{color:#8ab4f8}}</style>'
+			. '</head><body>'
+			. '<h1>' . $h($t('E-Mail einrichten', 'Set up email')) . '</h1>'
+			. '<p><strong>' . $h($acc->email) . '</strong></p>'
+			. '<p class="note">' . $h($t(
+				'Thunderbird (auch für Android) und Apple Mail richten das Konto automatisch ein – dort nur Adresse und Passwort eingeben. In anderen Apps (z. B. Gmail, Samsung E-Mail) das Konto als IMAP-Konto mit diesen Werten anlegen:',
+				'Thunderbird (also on Android) and Apple Mail set the account up automatically – just enter address and password there. In other apps (e.g. Gmail, Samsung Email) add it as an IMAP account with these values:'
+			)) . '</p>'
+			. '<h2>' . $h($t('Posteingang (IMAP)', 'Incoming (IMAP)')) . '</h2><table>'
+			. $row($t('Server', 'Server'), $acc->imap_host)
+			. $row($t('Port', 'Port'), (string) $p['imaps'])
+			. $row($t('Sicherheit', 'Security'), 'SSL/TLS')
+			. $row($t('Benutzername', 'User name'), $acc->login)
+			. $row($t('Passwort', 'Password'), $t('Ihr E-Mail-Passwort', 'your email password'), false)
+			. '</table>'
+			. '<h2>' . $h($t('Postausgang (SMTP)', 'Outgoing (SMTP)')) . '</h2><table>'
+			. $row($t('Server', 'Server'), $acc->smtp_host)
+			. $row($t('Port', 'Port'), $p['submissions'] . ' (SSL/TLS) ' . $t('oder', 'or') . ' ' . $p['submission'] . ' (STARTTLS)')
+			. $row($t('Anmeldung', 'Authentication'), $t('erforderlich, gleiche Daten wie Posteingang', 'required, same as incoming'), false)
+			. $row($t('Benutzername', 'User name'), $acc->login)
+			. '</table>'
+			. '<h2>' . $h($t('Android: Gmail-App', 'Android: Gmail app')) . '</h2><p>' . $h($t(
+				'Profilbild → Weiteres Konto hinzufügen → Andere → Adresse eingeben → Manuelle Einrichtung → Privat (IMAP) → obige Werte eintragen.',
+				'Profile picture → Add another account → Other → enter the address → Manual setup → Personal (IMAP) → enter the values above.'
+			)) . '</p>'
+			. '<h2>' . $h($t('Android: Samsung E-Mail', 'Android: Samsung Email')) . '</h2><p>' . $h($t(
+				'Einstellungen → Konto hinzufügen → Andere → Adresse und Passwort → Manuelles Setup → IMAP-Konto → obige Werte eintragen.',
+				'Settings → Add account → Other → address and password → Manual setup → IMAP account → enter the values above.'
+			)) . '</p>'
+			. '<h2>iPhone / iPad / Mac</h2><p><a href="' . $h($apple) . '">' . $h($t('Konfigurationsprofil installieren', 'Install configuration profile')) . '</a></p>'
+			. '</body></html>';
+
+		return new AutodiscoverResponse(200, 'text/html; charset=utf-8', $html, [
+			'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+			'Referrer-Policy' => 'no-referrer',
 		]);
 	}
 

@@ -39,11 +39,11 @@ if(isset($_POST['email']) && is_string($_POST['email'])) {
 } elseif(isset($_GET['domain']) && is_string($_GET['domain'])) {
 	$email = 'test@'.trim($_GET['domain']);
 }
-$client = isset($_POST['client']) && in_array($_POST['client'], array('thunderbird', 'outlook', 'apple'), true) ? $_POST['client'] : 'thunderbird';
+$client = isset($_POST['client']) && in_array($_POST['client'], array('thunderbird', 'android', 'outlook', 'apple'), true) ? $_POST['client'] : 'thunderbird';
 
 $app->tpl->setVar('email', $h($email));
 $options = '';
-foreach(array('thunderbird' => 'Thunderbird', 'outlook' => 'Outlook', 'apple' => 'Apple Mail / iOS') as $value => $label) {
+foreach(array('thunderbird' => 'Thunderbird', 'android' => 'Android (Thunderbird / K-9, Gmail, Samsung)', 'outlook' => 'Outlook', 'apple' => 'Apple Mail / iOS') as $value => $label) {
 	$options .= '<option value="'.$value.'"'.($client == $value ? ' selected="selected"' : '').'>'.$label.'</option>';
 }
 $app->tpl->setVar('client_options', $options);
@@ -67,6 +67,8 @@ if($email != '' && $public_host != '') {
 			'foreign' => $res['status'] > 0 && !$res['from_responder'] ? $h(sprintf($wb['foreign_txt'], $res['scheme'], $res['host'])) : '',
 			// Public link to the profile: download here, or send it to the user to open on the iPhone/Mac
 			'apple_url' => $client == 'apple' && $res['status'] == 200 && $res['from_responder'] ? $h('https://'.$public_host.'/email.mobileconfig?email='.rawurlencode($email)) : '',
+			// Manual setup page for apps without autoconfig (Gmail, Samsung Email, ...)
+			'setup_url' => $client == 'android' && $res['status'] == 200 && $res['from_responder'] ? $h('https://'.$public_host.'/setup?email='.rawurlencode($email)) : '',
 		));
 		$app->tpl->setLoop('values', autodiscover_preview_values($client, $res['body'], $h));
 	}
@@ -86,9 +88,10 @@ function autodiscover_preview_request($client, $email, $domain, $public_host) {
 			if(stripos($line, 'X-Autodiscover: responder') === 0) $from_responder = true;
 			return strlen($line);
 		});
-	if($client == 'thunderbird') {
-		// Thunderbird falls back to plain HTTP for autoconfig.<domain>
-		$url = 'http://autoconfig.'.$domain.'/mail/config-v1.1.xml?emailaddress='.rawurlencode($email);
+	if($client == 'thunderbird' || $client == 'android') {
+		// Thunderbird falls back to plain HTTP for autoconfig.<domain>; Thunderbird for
+		// Android (K-9) does the same, but without the address (includeEmailAddress = false)
+		$url = 'http://autoconfig.'.$domain.'/mail/config-v1.1.xml'.($client == 'thunderbird' ? '?emailaddress='.rawurlencode($email) : '');
 		$opts[CURLOPT_RESOLVE] = array('autoconfig.'.$domain.':80:127.0.0.1');
 		$request = 'GET '.$url;
 	} elseif($client == 'outlook') {
@@ -128,7 +131,7 @@ function autodiscover_preview_values($client, $body, $h) {
 	$xml = @simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NONET);
 	if(!$xml) return $values;
 
-	if($client == 'thunderbird' && isset($xml->emailProvider)) {
+	if(($client == 'thunderbird' || $client == 'android') && isset($xml->emailProvider)) {
 		foreach(array('incomingServer', 'outgoingServer') as $tag) {
 			foreach($xml->emailProvider->$tag as $s) {
 				$values[] = array('proto' => $h(strtoupper((string)$s['type'])), 'host' => $h($s->hostname), 'port' => $h($s->port), 'security' => $h($s->socketType), 'login' => $h($s->username));

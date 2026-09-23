@@ -18,3 +18,6 @@ $wb['apple_link_txt'] = 'Link zum Weitergeben – auf dem iPhone/iPad in Safari 
 $wb['apple_unsigned_txt'] = 'Das Profil ist nicht signiert; iOS/macOS zeigt deshalb „Nicht überprüft“. Das Passwort wird bei der Installation abgefragt und ist nicht im Profil enthalten.';
 $wb['copy_txt'] = 'Kopieren';
 $wb['copied_txt'] = 'Kopiert';
+$wb['android_intro_txt'] = '<b>Thunderbird für Android</b> (früher K-9 Mail) übernimmt diese Werte automatisch – nur Adresse und Passwort eingeben (die App fragt per HTTP und ohne Adresse an und kann die Werte daher als „nicht verifiziert“ markieren). <b>Gmail, Samsung E-Mail</b> und andere Android-Apps kennen keine automatische Einrichtung für eigene Domains; dafür gibt es eine Einrichtungsseite mit allen Werten und kurzer Anleitung:';
+$wb['setup_open_txt'] = 'Einrichtungsseite öffnen';
+$wb['setup_link_txt'] = 'Link zum Weitergeben (auf dem Handy öffnen):';

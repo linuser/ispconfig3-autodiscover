@@ -36,6 +36,19 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
   *Einstellungen → Profil geladen* installieren. Das Passwort wird bei der Installation abgefragt und ist
   nicht Teil des Profils. Das Profil ist nicht signiert (Anzeige „Nicht überprüft“).
 
+## Android
+
+- **Thunderbird für Android** (früher K-9 Mail) nutzt dieselbe Autoconfig wie Thunderbird: nur Adresse und
+  Passwort eingeben. Die App fragt `autoconfig.<domain>` zuerst per HTTPS, dann per HTTP und **ohne** die
+  Adresse an (so im Quellcode der App, `includeEmailAddress = false`); der Responder antwortet dann anhand
+  des Hostnamens mit `%EMAILADDRESS%` als Benutzername. Weil die Antwort über HTTP kommt, kann die App sie als
+  nicht verifiziert kennzeichnen.
+- **Gmail, Samsung E-Mail** und andere Android-Apps haben keine automatische Einrichtung für eigene Domains
+  (Android kennt kein Gegenstück zum Apple-Konfigurationsprofil). Dafür gibt es die **Einrichtungsseite**
+  `https://<public_host>/setup?email=<adresse>` mit allen Werten und kurzen Anleitungen, auf Deutsch oder
+  Englisch je nach Browsersprache, nur über HTTPS. Im Panel: *Vorschau* → Client *Android* → Link
+  weitergeben.
+
 ## Antworten und ihre Bedeutung
 
 | Antwort | Bedeutung |

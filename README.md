@@ -9,6 +9,8 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 | Outlook (Desktop, klassisch) | Autodiscover POX über SRV-Record `_autodiscover._tcp.<domain>` |
 | Outlook (neu, Microsoft 365) | Autodiscover v2 (`autodiscover.json`), verweist auf POX – **wird von aktuellen Versionen für IMAP-Konten meist ignoriert**, dort manuell einrichten (Werte im Panel unter *Info*) |
 | Apple Mail / iOS / macOS | Konfigurationsprofil `email.mobileconfig` |
+| Thunderbird für Android (K-9) | Autoconfig über `autoconfig.<domain>` |
+| Gmail, Samsung E-Mail u. a. (Android) | Einrichtungsseite `https://<public_host>/setup?email=…` zum Weitergeben (Android hat kein Konfigurationsprofil) |
 
 - funktioniert mit **nginx und Apache**, Single- und Multiserver; braucht **PHP 8.1+**
 - Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE)
@@ -41,7 +43,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.2.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
+Version 0.3.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
 öffentlicher Host `autodiscover.hoster.tld` mit eigenem Let's-Encrypt-Zertifikat.
 
 | Bereich | getestet |

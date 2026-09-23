@@ -96,6 +96,25 @@ $res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kun
 $check('http: outlook v2 refused', $res->status === 403);
 $check('http: refused requests do no lookup', count($lookup->calls) === $n);
 
+echo "-- Setup page (Android and other apps)\n";
+$res = $r->handle('GET', '/setup', ['email' => "o'neil@kunde.de"], '', 'autodiscover.hoster.tld', true, 'de-DE,de;q=0.9');
+$check('setup: 200 html', $res->status === 200 && str_starts_with($res->content_type, 'text/html'));
+$check('setup: german by Accept-Language', str_contains($res->body, 'Posteingang (IMAP)') && str_contains($res->body, 'lang="de"'));
+$check('setup: server, ports, login', str_contains($res->body, '<code>mx.hoster.tld</code>') && str_contains($res->body, '<code>993</code>')
+    && str_contains($res->body, 'o&apos;neil@kunde.de'));
+$check('setup: address escaped, no raw quote', !str_contains($res->body, "o'neil"));
+$check('setup: strict CSP, no scripts', str_contains($res->headers['Content-Security-Policy'] ?? '', "default-src 'none'") && !str_contains($res->body, '<script'));
+$check('setup: links the apple profile', str_contains($res->body, 'https://autodiscover.hoster.tld/email.mobileconfig?email=o%27neil%40kunde.de'));
+$res = $r->handle('GET', '/setup', ['email' => 'max@kunde.de'], '', 'x', true, 'en-US');
+$check('setup: english otherwise', str_contains($res->body, 'Incoming (IMAP)') && str_contains($res->body, 'lang="en"'));
+$res = $r->handle('GET', '/setup', ['email' => 'max@kunde.de'], '', 'autoconfig.kunde.de', false);
+$check('setup: http redirects to the fixed https host', $res->status === 302
+    && $res->headers['Location'] === 'https://autodiscover.hoster.tld/setup?email=max%40kunde.de');
+$res = $r->handle('GET', '/setup', ['email' => 'x@fremd.de'], '', 'x', true);
+$check('setup: unknown domain 404', $res->status === 404);
+$res = $r->handle('GET', '/setup', ['email' => ['x']], '', 'x', true);
+$check('setup: array parameter 404', $res->status === 404);
+
 echo "-- Fix 6: array parameters\n";
 $res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => ['max@kunde.de']], '', 'x', true);
 $check('array emailaddress: 404, no TypeError', $res->status === 404);
