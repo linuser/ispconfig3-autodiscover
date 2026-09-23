@@ -10,7 +10,8 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 | Outlook (neu, Microsoft 365) | Autodiscover v2 (`autodiscover.json`), verweist auf POX – **wird von aktuellen Versionen für IMAP-Konten meist ignoriert**, dort manuell einrichten (Werte im Panel unter *Info*) |
 | Apple Mail / iOS / macOS | Konfigurationsprofil `email.mobileconfig` |
 
-- funktioniert mit **nginx und Apache**, Single- und Multiserver
+- funktioniert mit **nginx und Apache**, Single- und Multiserver; braucht **PHP 8.1+**
+- Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE)
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain
 - Panel-Seite *Autodiscover* prüft pro Maildomain die DNS-Einträge live und liefert die fehlenden zum
@@ -35,11 +36,12 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 | [Betrieb](docs/betrieb.md) | Testen mit curl, Logs, Fehlersuche, Update, Deaktivieren, Deinstallation |
 | [Architektur](docs/architektur.md) | Aufbau, Datenfluss, angelegte Dateien, genutzte ISPConfig-Tabellen |
 | [Sicherheit](docs/sicherheit.md) | Bedrohungsmodell und Schutzmaßnahmen |
-| [Entwicklung](docs/entwicklung.md) | Projektstruktur, Tests |
+| [Entwicklung](docs/entwicklung.md) | Projektstruktur, Codestil, Tests, Paket bauen |
+| [Einreichung](docs/einreichung.md) | Aufnahme ins ISPConfig-Extension-Repository: Stand, Checkliste, Anfrage |
 
 ## Status
 
-Version 0.1.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
+Version 0.2.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
 öffentlicher Host `autodiscover.hoster.tld` mit eigenem Let's-Encrypt-Zertifikat.
 
 | Bereich | getestet |

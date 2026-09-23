@@ -1,6 +1,11 @@
 <?php
 
 /*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
  * Shows what the responder returns for an address, requested the way the
  * client does it, but locally on this server.
  */

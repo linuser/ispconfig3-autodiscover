@@ -1,5 +1,10 @@
 <?php
 
+/*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
 // Copied to /etc/ispconfig-autodiscover/config.php on install (root:ispapps, 0640).
 
 return [

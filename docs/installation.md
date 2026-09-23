@@ -4,7 +4,8 @@
 
 - ISPConfig **3.3.x** (nutzt das Extension-Framework unter `/usr/local/ispconfig/extensions`)
 - Webserver **nginx** oder **Apache** (so wie von ISPConfig eingerichtet)
-- PHP mit `curl` im Pool, der den Responder ausführt:
+- **PHP 8.1 oder neuer** mit `curl` im Pool, der den Responder ausführt (Debian 12/13, Ubuntu 22.04/24.04
+  bringen das mit; der Installer prüft die Version und legt sonst keinen vhost an):
   - nginx: FPM-Pool `apps` (`<php_fpm_socket_dir>/apps.sock`), legt ISPConfig immer an
   - Apache: FPM-Pool `apps`, falls vorhanden, sonst mod_fcgid mit dem Starter des Apps-vhosts
     (`/var/www/php-fcgi-scripts/apps/.php-fcgi-starter`, braucht mod_suexec)
@@ -33,13 +34,17 @@ tools/deploy.sh root@server.example.com
 Das Skript
 
 1. kopiert `autodiscover/` nach `/usr/local/ispconfig/extensions/autodiscover/` (Eigentümer `ispconfig`),
-2. ruft `php …/install/cli.php enable` auf.
+2. ruft `php …/install/cli.php install` auf – dieselben Schritte wie bei einer Installation aus dem
+   ISPConfig-Repository (`install()`, SQL, Datenbankrechte, `enable()`); kann beliebig wiederholt werden.
 
 Manuell auf dem Server geht dasselbe mit:
 
 ```sh
-php /usr/local/ispconfig/extensions/autodiscover/install/cli.php enable
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install
 ```
+
+Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.pkg`, ein ZIP) nach
+`/usr/local/ispconfig/extensions/` entpacken und dann `cli.php install` aufrufen.
 
 ## Was beim Aktivieren passiert
 

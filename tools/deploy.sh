@@ -12,5 +12,5 @@ rsync -a --delete --exclude .DS_Store --exclude /active --exclude /license --exc
 ssh "$target" '
 	chown -R ispconfig:ispconfig /usr/local/ispconfig/extensions/autodiscover
 	chmod -R u=rwX,g=rX,o= /usr/local/ispconfig/extensions/autodiscover
-	php /usr/local/ispconfig/extensions/autodiscover/install/cli.php enable
+	php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install
 '

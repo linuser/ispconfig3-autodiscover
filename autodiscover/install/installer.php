@@ -1,6 +1,11 @@
 <?php
 
 /*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
  * Installer of the autodiscover extension. Runs as root on each server
  * through the ISPConfig extension framework (ispc extension ... / panel).
  *
@@ -19,6 +24,8 @@ class autodiscover_installer extends extension_installer_base {
 	// nginx: matching does not depend on order, so sort last and never become default_server.
 	private $vhost_name = array('apache' => '000-ispconfig-autodiscover.vhost', 'nginx' => '999-ispconfig-autodiscover.vhost');
 	private $remote_user = 'autodiscover';
+	// The responder uses PHP 8.1 syntax (readonly properties, match)
+	const MIN_PHP = '8.1';
 
 	public function install() {
 	}
@@ -99,6 +106,8 @@ class autodiscover_installer extends extension_installer_base {
 		return false;
 	}
 
+	// Same logic as extension_installer::is_master_db_local() in ISPConfig
+	// (Copyright (c) 2025 Till Brehm, ISPConfig UG, BSD 3-Clause), which is private there.
 	private function is_master_db_local() {
 		global $conf;
 
@@ -199,6 +208,11 @@ class autodiscover_installer extends extension_installer_base {
 			'{FPM_SOCKET}' => $socket,
 		);
 
+		$php = self::pool_php_version($web, file_exists($socket));
+		if($php !== null && !self::php_version_ok($php)) {
+			return $this->fail('the responder needs PHP '.self::MIN_PHP.' or newer, the apps pool runs PHP '.$php.'; vhost not created');
+		}
+
 		if($web['server_type'] == 'nginx') {
 			if(!file_exists($socket)) {
 				return $this->fail('FPM socket '.$socket.' not found, vhost not created');
@@ -246,6 +260,27 @@ class autodiscover_installer extends extension_installer_base {
 			if($ret == 0) return true;
 		}
 		return $this->fail('reloading '.$server_type.' failed: '.implode(' ', $out));
+	}
+
+	/**
+	 * PHP version of the pool that runs the responder: the FPM pool "apps" (version from
+	 * the socket directory, e.g. /var/lib/php8.4-fpm) or the fcgid binary of the apps vhost.
+	 * @return string|null "X.Y", null when it cannot be determined
+	 */
+	public static function pool_php_version($web, $fpm) {
+		if($fpm) {
+			if(preg_match('#php(\d+\.\d+)-fpm#', (string)$web['php_fpm_socket_dir'], $m)) return $m[1];
+			$bin = 'php';
+		} else {
+			$bin = !empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : '/usr/bin/php-cgi';
+		}
+		exec(escapeshellarg($bin).' -v 2>/dev/null', $out, $ret);
+		if($ret == 0 && !empty($out[0]) && preg_match('/^PHP (\d+\.\d+)/', $out[0], $m)) return $m[1];
+		return null;
+	}
+
+	public static function php_version_ok($version) {
+		return version_compare($version, self::MIN_PHP, '>=');
 	}
 
 	/** config.php for this server from config.sample.php */

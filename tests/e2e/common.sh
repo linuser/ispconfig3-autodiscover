@@ -122,7 +122,7 @@ run_checks() {
 		-H 'Host: autodiscover.test' --data '<EMailAddress>custom@kunde.de</EMailAddress>' "$S/autodiscover/autodiscover.xml"
 	check "acme challenge served on port 80" 200 'acme-token-ok' -H 'Host: autodiscover.test' "$H/.well-known/acme-challenge/e2e-token"
 	check "index.php not reachable directly" 404 '' -H 'Host: autodiscover.test' "$S/index.php"
-	check "lib not reachable" 404 '' -H 'Host: autodiscover.test' "$S/lib/Lookup.php"
+	check "lib not reachable" 404 '' -H 'Host: autodiscover.test' "$S/lib/lookup.inc.php"
 	check "config not reachable" 404 '' -H 'Host: autodiscover.test' "$S/../config.php"
 	check "website of the domain keeps its hosts" 403 '' -H 'Host: www.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de"
 	check "unknown hosts go to the default vhost" 410 '' -H 'Host: irgendwas.test' "$H/"

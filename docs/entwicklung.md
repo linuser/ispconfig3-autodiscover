@@ -15,8 +15,8 @@ autodiscover/                      Extension-Paket
     lib/remote.conf.php            Funktionsgruppe "Autodiscover functions" für die Remote-User-Maske
   responder/                       öffentlicher Endpunkt
     index.php                      Front-Controller
-    lib/Responder.php              Routing und XML/Plist für die Clients
-    lib/Lookup.php                 API-Client, Cache (Store, CachedLookup)
+    lib/responder.inc.php          Routing und XML/Plist für die Clients (AutodiscoverResponder)
+    lib/lookup.inc.php             API-Client, Cache (AutodiscoverStore, AutodiscoverCachedLookup)
   nginx/, apache/                  vhost-Vorlagen
   conf/config.sample.php           Vorlage für /etc/ispconfig-autodiscover/config.php
 tests/
@@ -25,7 +25,8 @@ tests/
   e2e/common.sh                    gemeinsame E2E-Teile und Checks
   e2e/apache.sh, e2e/nginx.sh      E2E mit echtem Webserver
   e2e/mock-api.php                 Attrappe der ISPConfig JSON-API
-tools/deploy.sh                    Paket auf einen Server kopieren und aktivieren
+tools/deploy.sh                    Extension auf einen Server kopieren und installieren
+tools/build-package.sh             Paket für das ISPConfig-Repository bauen (dist/: .pkg, .sha256, .json)
 ```
 
 ## Tests
@@ -49,11 +50,18 @@ Läuft der Test als root, laufen php-fpm als `nobody` und die nginx-Worker als `
 Variablen: `HTTP_PORT`, `HTTPS_PORT`, `API_PORT`, `PHP`, `PHP_FPM`, `NGINX`, `HTTPD`, `APACHE_MODULES`,
 `FASTCGI_PARAMS`, `FPM_USER`, `WEB_USER`.
 
+## Codestil
+
+Wie im ISPConfig-Core (`CONTRIBUTING.md`): Einrückung mit Tabs, keine Namespaces (Klassen mit Präfix
+`Autodiscover`), Methoden camelCase, Variablen und Properties lowercase mit Unterstrich, Dateien `*.inc.php`.
+Mindestversion PHP 8.1 (`autodiscover_installer::MIN_PHP`).
+
 ## Neue Version
 
-1. `autodiscover/version` erhöhen.
+1. `autodiscover/version` erhöhen (ohne Zeilenumbruch).
 2. Tests laufen lassen.
 3. `tools/deploy.sh root@server` – schreibt Responder und vhost neu, `config.php` bleibt.
+4. Für das Repository: `tools/build-package.sh`.
 
 Neue Optionen in `config.sample.php` brauchen einen Standardwert im Code, weil bestehende `config.php`
 nicht überschrieben werden.

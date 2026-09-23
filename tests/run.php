@@ -4,30 +4,28 @@ declare(strict_types=1);
 
 // Minimal test runner: php tests/run.php
 
-require __DIR__ . '/../autodiscover/responder/lib/Lookup.php';
-require __DIR__ . '/../autodiscover/responder/lib/Responder.php';
+require __DIR__ . '/../autodiscover/responder/lib/lookup.inc.php';
+require __DIR__ . '/../autodiscover/responder/lib/responder.inc.php';
 
-use Autodiscover\{CachedLookup, Lookup, MailAccount, Responder, Store};
-
-final class FakeLookup implements Lookup
+final class FakeLookup implements AutodiscoverLookup
 {
     public array $calls = [];
 
-    public function find(string $email): ?MailAccount
+    public function find(string $email): ?AutodiscoverMailAccount
     {
         $this->calls[] = $email;
         [$local, $domain] = explode('@', $email);
         if ($domain !== 'kunde.de') {
             return null;
         }
-        return new MailAccount($email, $domain, $local === 'custom' ? 'c-login' : $email, 'mx.hoster.tld', 'mx.hoster.tld');
+        return new AutodiscoverMailAccount($email, $domain, $local === 'custom' ? 'c-login' : $email, 'mx.hoster.tld', 'mx.hoster.tld');
     }
 }
 
 $cfg = require __DIR__ . '/../autodiscover/conf/config.sample.php';
 $cfg['public_host'] = 'autodiscover.hoster.tld';
 $lookup = new FakeLookup();
-$r = new Responder($lookup, $cfg);
+$r = new AutodiscoverResponder($lookup, $cfg);
 
 $fail = 0;
 $check = function (string $name, bool $ok) use (&$fail) {
@@ -108,25 +106,25 @@ $check('array Protocol: 400', $res->status === 400);
 
 echo "-- Fix 1: cache store\n";
 $shared = $tmpdir(01777);
-$check('store: refuses world-writable dir like /tmp', !(new Store($shared))->enabled());
-$check('store: refuses /tmp itself', !(new Store('/tmp'))->enabled());
-$check('store: refuses missing dir', !(new Store('/nonexistent/adtest'))->enabled());
+$check('store: refuses world-writable dir like /tmp', !(new AutodiscoverStore($shared))->enabled());
+$check('store: refuses /tmp itself', !(new AutodiscoverStore('/tmp'))->enabled());
+$check('store: refuses missing dir', !(new AutodiscoverStore('/nonexistent/adtest'))->enabled());
 $private = $tmpdir(0700);
-$store = new Store($private);
+$store = new AutodiscoverStore($private);
 $check('store: accepts own 0700 dir', $store->enabled());
 $store->set('k', ['a' => 1], 60);
 $check('store: roundtrip', $store->get('k') === ['a' => 1]);
 $check('store: file is 0600', (fileperms($private . '/k') & 0777) === 0600);
 chmod($private . '/k', 0644);
 $check('store: ignores entry readable by others', $store->get('k') === null);
-file_put_contents($private . '/p', serialize(new MailAccount('a@b.de', 'b.de', 'a', 'evil', 'evil')));
+file_put_contents($private . '/p', serialize(new AutodiscoverMailAccount('a@b.de', 'b.de', 'a', 'evil', 'evil')));
 chmod($private . '/p', 0600);
 $check('store: ignores serialized php (json only)', $store->get('p') === null);
 $store->set('old', 1, -1);
 $check('store: expired entry ignored', $store->get('old') === null);
 
 $inner = new FakeLookup();
-$cache = new CachedLookup($inner, $store, 60);
+$cache = new AutodiscoverCachedLookup($inner, $store, 60);
 $cache->find('max@kunde.de');
 $acc = $cache->find('eva@kunde.de');
 $check('cache: second address of a domain served from cache', count($inner->calls) === 1);
@@ -137,7 +135,7 @@ foreach (['a@fremd.de', 'b@fremd.de', 'c@x' . bin2hex(random_bytes(3)) . '.de'] 
 }
 $check('cache: unknown domains are not stored', count(glob($private . '/*')) === $before);
 $inner2 = new FakeLookup();
-$cache2 = new CachedLookup($inner2, new Store($tmpdir(0700)), 60);
+$cache2 = new AutodiscoverCachedLookup($inner2, new AutodiscoverStore($tmpdir(0700)), 60);
 $acc = $cache2->find('custom@kunde.de');
 $cache2->find('max@kunde.de');
 $check('cache: result with custom login is not stored', $acc?->login === 'c-login' && count($inner2->calls) === 2);
@@ -204,6 +202,13 @@ $check('config: mail host mapping', $c['mail_hosts'] === ['server.hoster.tld' =>
 $c = $load(autodiscover_installer::render_config($sample, 'mx.example.com', 'x'));
 $check('config: no mapping when cert fits', $c['mail_hosts'] === [] && $c['expose_custom_login'] === false);
 
+echo "-- Installer: PHP version of the responder pool\n";
+$check('php: 8.1 ok, 8.4 ok', autodiscover_installer::php_version_ok('8.1') && autodiscover_installer::php_version_ok('8.4'));
+$check('php: 7.4 and 8.0 refused', !autodiscover_installer::php_version_ok('7.4') && !autodiscover_installer::php_version_ok('8.0'));
+$check('php: version from the FPM socket dir', autodiscover_installer::pool_php_version(['php_fpm_socket_dir' => '/var/lib/php8.4-fpm'], true) === '8.4');
+$check('php: 7.4 socket dir detected', autodiscover_installer::pool_php_version(['php_fpm_socket_dir' => '/run/php7.4-fpm'], true) === '7.4');
+$check('php: fcgid binary asked with -v', autodiscover_installer::pool_php_version(['fastcgi_bin' => PHP_BINARY], false) === PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
+
 echo "-- DNS check: points to this server?\n";
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';
 $srv = fn(string $t, int $port, int $pri = 0, int $w = 0) => ['host' => 'x', 'type' => 'SRV', 'pri' => $pri, 'weight' => $w, 'port' => $port, 'target' => $t];
@@ -238,8 +243,8 @@ $check('zone: ok records left out, missing added', count($lines) === 3 && str_st
 
 echo "-- Misc\n";
 $check('unknown path 404', $r->handle('GET', '/index.php', [], '', 'x', true)->status === 404);
-$check('email(): idn', Responder::email('a@bücher.de') === 'a@xn--bcher-kva.de');
-$check('email(): two @ rejected', Responder::email('a@b@c.de') === null);
+$check('email(): idn', AutodiscoverResponder::email('a@bücher.de') === 'a@xn--bcher-kva.de');
+$check('email(): two @ rejected', AutodiscoverResponder::email('a@b@c.de') === null);
 
 exec('rm -rf ' . escapeshellarg(sys_get_temp_dir()) . '/adtest_*');
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";

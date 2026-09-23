@@ -1,6 +1,11 @@
 <?php
 
 /*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
  * About the extension: description, author, status of this installation, endpoints.
  */
 

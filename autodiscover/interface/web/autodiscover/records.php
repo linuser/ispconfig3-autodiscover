@@ -1,6 +1,11 @@
 <?php
 
 /*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
  * Lists the DNS records each mail domain needs and checks whether they exist.
  * Search and sorting work like the core list pages: filter row with #Filter,
  * th[data-column] adds ?orderby=, clicking the same column again reverses it.

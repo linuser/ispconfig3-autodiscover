@@ -1,6 +1,11 @@
 <?php
 
 /*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
  * Evaluation of the autodiscover DNS records. Pure functions on the results of
  * dns_get_record(), so they can be tested without DNS.
  *

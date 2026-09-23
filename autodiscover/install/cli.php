@@ -1,8 +1,17 @@
 <?php
 
 /*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
  * Command line for this extension:
- *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php enable|disable|uninstall|status
+ *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status
+ *
+ * install runs the same steps as an installation from the repository
+ * (installer install(), install SQL, master grants, enable()); it can be
+ * repeated, e.g. after copying a new version.
  *
  * "ispc extension enable|disable|uninstall" only accepts extensions listed in the
  * official ISPConfig repository. This calls the same installer methods without
@@ -17,8 +26,8 @@ if(posix_getuid() != 0) {
 
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
-if(!in_array($action, array('enable', 'disable', 'uninstall', 'status'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." enable|disable|uninstall|status\n");
+if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status'), true)) {
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status\n");
 	exit(1);
 }
 
