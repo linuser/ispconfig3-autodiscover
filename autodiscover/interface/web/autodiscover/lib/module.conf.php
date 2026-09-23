@@ -16,6 +16,12 @@ $items[] = array(
 	'link' => 'autodiscover/records.php',
 	'html_id' => 'autodiscover_records'
 );
+$items[] = array(
+	'title' => 'Info',
+	'target' => 'content',
+	'link' => 'autodiscover/info.php',
+	'html_id' => 'autodiscover_info'
+);
 
 $module['nav'][] = array(
 	'title' => 'Autodiscover',

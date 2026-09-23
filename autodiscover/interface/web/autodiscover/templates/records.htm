@@ -5,7 +5,7 @@
 <p><tmpl_var name="zone_hint_txt"></p>
 
 <tmpl_if name="configured">
-<p class="fieldset-legend"><tmpl_var name="summary_txt"></p>
+<div class="alert <tmpl_if name="all_complete">alert-success<tmpl_else>alert-warning</tmpl_if>" style="padding: 8px 12px;"><tmpl_var name="summary_txt"></div>
 <div class="table-wrapper marginTop15">
 	<table class="table">
 		<thead class="dark form-group-sm">

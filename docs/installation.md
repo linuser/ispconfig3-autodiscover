@@ -58,7 +58,10 @@ Der Webserver bleibt dabei immer mit gültiger Konfiguration.
 ## Panel-Modul freischalten
 
 *System → ISPConfig Benutzer → admin → Module*: **autodiscover** anhaken, speichern, ab- und wieder anmelden.
-Im Menü erscheint *Autodiscover* mit der Seite *DNS records*. Sie ist nur für Administratoren.
+Im Menü erscheint *Autodiscover* mit den Seiten *DNS-Einträge* und *Info* (nur für Administratoren).
+*Info* zeigt Version, Autor, den Status dieser Installation (öffentlicher Host, Mail-Hostnamen, vhost aktiv,
+ISPConfig-Version) und die Endpunkte. Die Autorenangaben stehen in
+`autodiscover/interface/web/autodiscover/lib/about.conf.php`.
 
 ## DNS-Einträge anlegen
 

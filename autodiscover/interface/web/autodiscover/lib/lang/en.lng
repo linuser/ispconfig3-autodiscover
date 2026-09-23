@@ -1,0 +1,4 @@
+<?php
+$wb['Autodiscover'] = 'Autodiscover';
+$wb['DNS records'] = 'DNS records';
+$wb['Info'] = 'Info';

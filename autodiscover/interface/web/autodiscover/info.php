@@ -1,0 +1,63 @@
+<?php
+
+/*
+ * About the extension: description, author, status of this installation, endpoints.
+ */
+
+require_once '../../lib/config.inc.php';
+require_once '../../lib/app.inc.php';
+
+//* Check permissions for module
+$app->auth->check_module_permissions('autodiscover');
+if(!$app->auth->is_admin()) die('only allowed for administrators.');
+
+$app->uses('tpl,getconf');
+
+$app->tpl->newTemplate('listpage.tpl.htm');
+$app->tpl->setInclude('content_tpl', 'templates/info.htm');
+
+$lng_file = 'lib/lang/'.$app->functions->check_language($_SESSION['s']['language']).'_info.lng';
+if(!is_file($lng_file)) $lng_file = 'lib/lang/en_info.lng';
+include $lng_file;
+$app->tpl->setVar($wb);
+
+$h = function($s) use ($app) { return $app->functions->htmlentities((string)$s); };
+
+// About and author
+$about = include 'lib/about.conf.php';
+$version = trim((string)@file_get_contents('/usr/local/ispconfig/extensions/autodiscover/version'));
+$app->tpl->setVar(array(
+	'version' => $h($version != '' ? $version : '?'),
+	'author' => $h($about['author']),
+	'email' => $h($about['email']),
+	'url' => $h($about['url']),
+	'license' => $h($about['license']),
+));
+
+// Status of this installation (the panel cannot read config.php, it holds the API password)
+$public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
+$public_host = is_array($public) && isset($public['public_host']) ? (string)$public['public_host'] : '';
+$mail_hosts = array();
+if(is_array($public) && isset($public['mail_hosts']) && is_array($public['mail_hosts'])) {
+	foreach($public['mail_hosts'] as $server => $mail) {
+		$mail_hosts[] = array('server' => $h($server), 'mail' => $h($mail));
+	}
+}
+$web = $app->getconf->get_server_config($conf['server_id'], 'web');
+if(isset($web['server_type']) && $web['server_type'] == 'nginx') {
+	$vhost = $web['nginx_vhost_conf_enabled_dir'].'/999-ispconfig-autodiscover.vhost';
+} else {
+	$vhost = (isset($web['vhost_conf_enabled_dir']) ? $web['vhost_conf_enabled_dir'] : '/etc/apache2/sites-enabled').'/000-ispconfig-autodiscover.vhost';
+}
+$app->tpl->setVar(array(
+	'configured' => $public_host != '' ? 1 : 0,
+	'public_host' => $h($public_host),
+	'webserver' => $h(isset($web['server_type']) ? $web['server_type'] : ''),
+	'vhost' => $h($vhost),
+	'vhost_active' => is_link($vhost) || is_file($vhost) ? 1 : 0,
+	'ispconfig_version' => $h(ISPC_APP_VERSION),
+));
+$app->tpl->setLoop('mail_hosts', $mail_hosts);
+
+$app->tpl_defaults();
+$app->tpl->pparse();

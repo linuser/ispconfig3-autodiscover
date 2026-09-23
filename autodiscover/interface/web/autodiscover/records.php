@@ -153,6 +153,7 @@ foreach(array('with' => $wb['with_mailboxes_txt'], 'all' => $wb['all_txt']) as $
 }
 $app->tpl->setVar('search_mailboxes', $options);
 $app->tpl->setVar('summary_txt', sprintf($wb['summary_txt'], $complete, $total));
+$app->tpl->setVar('all_complete', $total > 0 && $complete == $total ? 1 : 0);
 $app->tpl->setVar('ordered_'.$search['orderby'], $search['dir']);
 
 $app->tpl_defaults();

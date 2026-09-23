@@ -1,0 +1,25 @@
+<?php
+$wb['page_head_txt'] = 'Autodiscover: Info';
+$wb['page_desc_txt'] = 'Automatic mail client setup for all ISPConfig mail domains with mailboxes.';
+$wb['about_txt'] = 'About';
+$wb['version_txt'] = 'Version';
+$wb['clients_txt'] = 'Supported clients';
+$wb['clients_list_txt'] = 'Outlook (Autodiscover, incl. v2), Thunderbird and other clients with Mozilla autoconfig, Apple Mail / iOS / macOS (configuration profile)';
+$wb['license_txt'] = 'License';
+$wb['author_head_txt'] = 'Author';
+$wb['author_txt'] = 'Name';
+$wb['email_txt'] = 'Email';
+$wb['url_txt'] = 'Website';
+$wb['status_head_txt'] = 'Status of this installation';
+$wb['public_host_txt'] = 'Public host';
+$wb['mail_hosts_txt'] = 'Mail host names';
+$wb['mail_hosts_none_txt'] = 'Server hostname = name in the mail certificate';
+$wb['webserver_txt'] = 'Web server';
+$wb['vhost_txt'] = 'vhost';
+$wb['active_txt'] = 'active';
+$wb['inactive_txt'] = 'not active';
+$wb['ispconfig_version_txt'] = 'ISPConfig';
+$wb['endpoints_head_txt'] = 'Endpoints';
+$wb['outlook_hint_txt'] = '(via SRV record _autodiscover._tcp)';
+$wb['apple_hint_txt'] = '(open the link on the iPhone/Mac to install the profile)';
+$wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-autodiscover/public.json is missing.';

@@ -1,0 +1,52 @@
+<div class='page-header'>
+	<h1><tmpl_var name="page_head_txt"></h1>
+</div>
+<p><tmpl_var name="page_desc_txt"></p>
+
+<h3 style="margin-top: 28px;"><tmpl_var name="about_txt"></h3>
+<table class="table">
+	<tbody>
+		<tr><th style="width: 25%;"><tmpl_var name="version_txt"></th><td>{tmpl_var name="version"}</td></tr>
+		<tr><th><tmpl_var name="clients_txt"></th><td><tmpl_var name="clients_list_txt"></td></tr>
+		<tmpl_if name="license"><tr><th><tmpl_var name="license_txt"></th><td>{tmpl_var name="license"}</td></tr></tmpl_if>
+	</tbody>
+</table>
+
+<h3 style="margin-top: 28px;"><tmpl_var name="author_head_txt"></h3>
+<table class="table">
+	<tbody>
+		<tr><th style="width: 25%;"><tmpl_var name="author_txt"></th><td>{tmpl_var name="author"}</td></tr>
+		<tmpl_if name="email"><tr><th><tmpl_var name="email_txt"></th><td><a href="mailto:{tmpl_var name='email'}">{tmpl_var name="email"}</a></td></tr></tmpl_if>
+		<tmpl_if name="url"><tr><th><tmpl_var name="url_txt"></th><td><a href="{tmpl_var name='url'}" target="_blank" rel="noopener noreferrer">{tmpl_var name="url"}</a></td></tr></tmpl_if>
+	</tbody>
+</table>
+
+<h3 style="margin-top: 28px;"><tmpl_var name="status_head_txt"></h3>
+<tmpl_if name="configured">
+<table class="table">
+	<tbody>
+		<tr><th style="width: 25%;"><tmpl_var name="public_host_txt"></th><td>{tmpl_var name="public_host"}</td></tr>
+		<tr><th><tmpl_var name="mail_hosts_txt"></th><td>
+			<tmpl_loop name="mail_hosts">{tmpl_var name="server"} → {tmpl_var name="mail"}<br></tmpl_loop>
+			<tmpl_unless name="mail_hosts"><tmpl_var name="mail_hosts_none_txt"></tmpl_unless>
+		</td></tr>
+		<tr><th><tmpl_var name="webserver_txt"></th><td>{tmpl_var name="webserver"}</td></tr>
+		<tr><th><tmpl_var name="vhost_txt"></th><td>
+			<tmpl_if name="vhost_active"><span class="label label-success"><tmpl_var name="active_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="inactive_txt"></span></tmpl_if>
+			<small class="text-muted">{tmpl_var name="vhost"}</small>
+		</td></tr>
+		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
+	</tbody>
+</table>
+
+<h3 style="margin-top: 28px;"><tmpl_var name="endpoints_head_txt"></h3>
+<table class="table">
+	<tbody>
+		<tr><th style="width: 25%;">Outlook</th><td><code>https://{tmpl_var name="public_host"}/autodiscover/autodiscover.xml</code> <small class="text-muted"><tmpl_var name="outlook_hint_txt"></small></td></tr>
+		<tr><th>Thunderbird</th><td><code>http://autoconfig.&lt;domain&gt;/mail/config-v1.1.xml</code></td></tr>
+		<tr><th>Apple Mail / iOS</th><td><code>https://{tmpl_var name="public_host"}/email.mobileconfig?email=&lt;adresse&gt;</code> <small class="text-muted"><tmpl_var name="apple_hint_txt"></small></td></tr>
+	</tbody>
+</table>
+<tmpl_else>
+<div class="alert alert-warning"><tmpl_var name="no_config_txt"></div>
+</tmpl_if>
