@@ -59,6 +59,7 @@ class autodiscover_installer extends extension_installer_base {
 		file_put_contents($this->conf_dir.'/public.json', json_encode(array(
 			'public_host' => $cfg['public_host'],
 			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
+			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),
 		)));
 		chmod($this->conf_dir.'/public.json', 0644);
 

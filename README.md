@@ -7,7 +7,7 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 |---|---|
 | Thunderbird (und alle Clients mit Mozilla-Autoconfig) | `autoconfig.<domain>/mail/config-v1.1.xml` |
 | Outlook (Desktop, klassisch) | Autodiscover POX über SRV-Record `_autodiscover._tcp.<domain>` |
-| Outlook (neu) | Autodiscover v2 (`autodiscover.json`), verweist auf POX |
+| Outlook (neu, Microsoft 365) | Autodiscover v2 (`autodiscover.json`), verweist auf POX – **wird von aktuellen Versionen für IMAP-Konten meist ignoriert**, dort manuell einrichten (Werte im Panel unter *Info*) |
 | Apple Mail / iOS / macOS | Konfigurationsprofil `email.mobileconfig` |
 
 - funktioniert mit **nginx und Apache**, Single- und Multiserver

@@ -47,9 +47,19 @@
 <h3 style="margin-top: 28px;"><tmpl_var name="endpoints_head_txt"></h3>
 <table class="table">
 	<tbody>
-		<tr><th style="width: 25%;">Outlook</th><td><code>https://{tmpl_var name="public_host"}/autodiscover/autodiscover.xml</code> <small class="text-muted"><tmpl_var name="outlook_hint_txt"></small></td></tr>
+		<tr><th style="width: 25%;">Outlook</th><td><code>https://{tmpl_var name="public_host"}/autodiscover/autodiscover.xml</code> <small class="text-muted"><tmpl_var name="outlook_hint_txt"></small><br><small class="text-warning"><tmpl_var name="outlook_short_txt"></small></td></tr>
 		<tr><th>Thunderbird</th><td><code>http://autoconfig.&lt;domain&gt;/mail/config-v1.1.xml</code></td></tr>
 		<tr><th>Apple Mail / iOS</th><td><code>https://{tmpl_var name="public_host"}/email.mobileconfig?email=&lt;adresse&gt;</code> <small class="text-muted"><tmpl_var name="apple_hint_txt"></small></td></tr>
+	</tbody>
+</table>
+
+<h3 style="margin-top: 28px;"><tmpl_var name="outlook_head_txt"></h3>
+<div class="alert alert-info"><tmpl_var name="outlook_note_txt"></div>
+<table class="table">
+	<tbody>
+		<tr><th style="width: 25%;"><tmpl_var name="incoming_txt"></th><td>IMAP &nbsp; <code>{tmpl_var name="manual_host"}</code> &nbsp; <tmpl_var name="port_txt"> {tmpl_var name="port_imaps"} &nbsp; SSL/TLS</td></tr>
+		<tr><th><tmpl_var name="outgoing_txt"></th><td>SMTP &nbsp; <code>{tmpl_var name="manual_host"}</code> &nbsp; <tmpl_var name="port_txt"> {tmpl_var name="port_submissions"} &nbsp; SSL/TLS <small class="text-muted">(<tmpl_var name="or_txt"> {tmpl_var name="port_submission"} STARTTLS)</small></td></tr>
+		<tr><th><tmpl_var name="username_txt"></th><td><tmpl_var name="username_value_txt"></td></tr>
 	</tbody>
 </table>
 <tmpl_else>

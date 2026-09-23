@@ -26,6 +26,16 @@ curl -s "https://HOST/email.mobileconfig?email=ADR"
 
 Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
 
+## Apple-Profil an Benutzer weitergeben
+
+*Autodiscover → Vorschau*, Adresse eingeben, *Apple Mail / iOS* wählen, *Anzeigen*. Unter der Antwort:
+
+- **Profil herunterladen** lädt die `.mobileconfig`-Datei, z. B. um sie per Mail zu verschicken.
+- Der **Link zum Weitergeben** (`https://<public_host>/email.mobileconfig?email=…`) kann direkt an den
+  Benutzer gehen: auf dem iPhone/iPad in Safari oder auf dem Mac öffnen, dann unter
+  *Einstellungen → Profil geladen* installieren. Das Passwort wird bei der Installation abgefragt und ist
+  nicht Teil des Profils. Das Profil ist nicht signiert (Anzeige „Nicht überprüft“).
+
 ## Antworten und ihre Bedeutung
 
 | Antwort | Bedeutung |
@@ -66,8 +76,11 @@ Website mit Auto-Subdomain `*`, siehe [DNS](dns.md#stolperfalle-nginx-website-mi
 **Outlook fragt nach Zertifikat oder findet nichts**
 - `dig SRV _autodiscover._tcp.kunde.de` muss auf `public_host` zeigen.
 - Das Zertifikat von `https://public_host` muss für diesen Namen gültig sein.
-- Neuere Outlook-Versionen (Microsoft 365, „neues Outlook“) fragen zuerst Microsoft-Dienste ab und nutzen
-  Autodiscover für IMAP-Konten nicht immer. Dann Konto manuell einrichten.
+- **Aktuelle Outlook-Versionen** – das neue Outlook für Windows und Outlook aus Microsoft 365 – fragen bei
+  IMAP-Konten zuerst Microsoft-Dienste ab und werten die Autodiscover-Antwort des Servers meist nicht aus.
+  Das ist kein Fehler der Extension; die Vorschau zeigt, dass der Server korrekt antwortet. Dort das Konto
+  manuell als IMAP-Konto einrichten – die Werte stehen im Panel unter *Autodiscover → Info*. Zuverlässig
+  automatisch funktioniert es mit dem klassischen Outlook (Desktop).
 
 **vhost fehlt nach dem Aktivieren**
 `cli.php enable` gibt den Grund aus und endet mit Exit-Code 1; er steht auch im `ispconfig.log`: fehlendes Zertifikat, fehlender PHP-Socket/Starter oder fehlgeschlagener

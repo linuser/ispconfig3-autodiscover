@@ -59,6 +59,18 @@ $app->tpl->setVar(array(
 ));
 $app->tpl->setLoop('mail_hosts', $mail_hosts);
 
+// Values for setting up Outlook by hand (current Outlook versions ignore autodiscover for IMAP)
+$server_cfg = $app->getconf->get_server_config($conf['server_id'], 'server');
+$manual_host = $server_cfg['hostname'];
+if(is_array($public) && isset($public['mail_hosts'][$manual_host])) $manual_host = $public['mail_hosts'][$manual_host];
+$ports = is_array($public) && isset($public['ports']) && is_array($public['ports']) ? $public['ports'] : array();
+$app->tpl->setVar(array(
+	'manual_host' => $h($manual_host),
+	'port_imaps' => (int)(isset($ports['imaps']) ? $ports['imaps'] : 993),
+	'port_submissions' => (int)(isset($ports['submissions']) ? $ports['submissions'] : 465),
+	'port_submission' => (int)(isset($ports['submission']) ? $ports['submission'] : 587),
+));
+
 // Does the responder really answer? Another vhost (a website, a file in conf.d)
 // can claim the same host name and win, then the vhost file alone says nothing.
 if($public_host != '') {

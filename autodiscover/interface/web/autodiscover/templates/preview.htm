@@ -9,6 +9,7 @@
 	<button type="button" class="btn btn-default formbutton-success" data-submit-form="pageForm" data-form-action="autodiscover/preview.php">{tmpl_var name='show_txt'}</button>
 </div>
 
+<tmpl_if name="is_outlook"><div class="alert alert-info"><tmpl_var name="outlook_note_txt"></div></tmpl_if>
 <tmpl_if name="error"><div class="alert alert-danger">{tmpl_var name="error"}</div></tmpl_if>
 
 <tmpl_if name="show_result">
@@ -21,6 +22,18 @@
 	<tmpl_if name="status_ok"><span class="label label-success">HTTP {tmpl_var name="status"}</span><tmpl_else><span class="label label-danger">HTTP {tmpl_var name="status"}</span></tmpl_if>
 	<small class="text-muted">{tmpl_var name="content_type"}</small>
 </p>
+
+<tmpl_if name="apple_url">
+<div class="alert alert-success" style="max-width: 900px;">
+	<a class="btn btn-default formbutton-success" href="{tmpl_var name='apple_url'}" download><span class="bi bi-download"></span> <tmpl_var name="apple_download_txt"></a>
+	<p style="margin: 10px 0 4px;"><tmpl_var name="apple_link_txt"></p>
+	<div style="display: flex; gap: 8px;">
+		<input class="form-control" type="text" readonly="readonly" value="{tmpl_var name='apple_url'}" onclick="this.select();" style="flex: 1; font-family: monospace; font-size: 12px;" />
+		<button type="button" class="btn btn-default" onclick="var i = this.previousElementSibling, b = this; navigator.clipboard.writeText(i.value).then(function() { b.textContent = '{tmpl_var name='copied_txt'}'; setTimeout(function() { b.textContent = '{tmpl_var name='copy_txt'}'; }, 1500); });">{tmpl_var name='copy_txt'}</button>
+	</div>
+	<small class="text-muted"><tmpl_var name="apple_unsigned_txt"></small>
+</div>
+</tmpl_if>
 
 <tmpl_if name="values">
 <table class="table" style="max-width: 900px;">

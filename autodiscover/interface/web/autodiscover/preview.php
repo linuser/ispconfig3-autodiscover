@@ -42,6 +42,7 @@ foreach(array('thunderbird' => 'Thunderbird', 'outlook' => 'Outlook', 'apple' =>
 	$options .= '<option value="'.$value.'"'.($client == $value ? ' selected="selected"' : '').'>'.$label.'</option>';
 }
 $app->tpl->setVar('client_options', $options);
+$app->tpl->setVar('is_outlook', $client == 'outlook' ? 1 : 0);
 
 if($email != '' && $public_host != '') {
 	// Same validation idea as the responder: one @, host name characters only
@@ -59,6 +60,8 @@ if($email != '' && $public_host != '') {
 			'body' => $h($res['body']),
 			'error' => $h($res['error']),
 			'foreign' => $res['status'] > 0 && !$res['from_responder'] ? $h(sprintf($wb['foreign_txt'], $res['scheme'], $res['host'])) : '',
+			// Public link to the profile: download here, or send it to the user to open on the iPhone/Mac
+			'apple_url' => $client == 'apple' && $res['status'] == 200 && $res['from_responder'] ? $h('https://'.$public_host.'/email.mobileconfig?email='.rawurlencode($email)) : '',
 		));
 		$app->tpl->setLoop('values', autodiscover_preview_values($client, $res['body'], $h));
 	}
