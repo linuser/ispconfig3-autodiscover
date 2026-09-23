@@ -37,6 +37,10 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
   (MIT, `interface/web/autodiscover/js/`) im Browser, ohne externe Aufrufe.
 
 - **Profil herunterladen** lädt die `.mobileconfig`-Datei, z. B. um sie per Mail zu verschicken.
+- **Andere Browser auf iPhone/iPad** (Firefox, Chrome, Edge, Opera, DuckDuckGo, Google-App) können Profile
+  nicht installieren. Sie bekommen statt der Datei eine kurze Seite mit **In Safari öffnen**
+  (`x-safari-https://…`, ab iOS 17), **Link kopieren** und **Trotzdem herunterladen** (Datei dann in der
+  Dateien-App antippen). Safari und alle anderen Geräte bekommen direkt das Profil.
 - Der **Link zum Weitergeben** (`https://<public_host>/email.mobileconfig?email=…`) kann direkt an den
   Benutzer gehen: auf dem iPhone/iPad in Safari oder auf dem Mac öffnen, dann unter
   *Einstellungen → Profil geladen* installieren. Das Passwort wird bei der Installation abgefragt und ist

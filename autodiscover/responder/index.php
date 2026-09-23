@@ -27,6 +27,7 @@ $res = $responder->handle(
 	strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]),
 	($_SERVER['HTTPS'] ?? '') !== '' && strtolower($_SERVER['HTTPS']) !== 'off',
 	(string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''),
+	(string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
 );
 
 http_response_code($res->status);

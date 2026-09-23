@@ -115,6 +115,27 @@ $check('setup: unknown domain 404', $res->status === 404);
 $res = $r->handle('GET', '/setup', ['email' => ['x']], '', 'x', true);
 $check('setup: array parameter 404', $res->status === 404);
 
+echo "-- Apple profile from other browsers on iOS\n";
+$ua = [
+    'firefox_ios' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/132.0 Mobile/15E148 Safari/605.1.15',
+    'chrome_ios' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.6723.90 Mobile/15E148 Safari/604.1',
+    'safari_ios' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    'firefox_mac' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.0; rv:132.0) Gecko/20100101 Firefox/132.0',
+];
+$res = $r->handle('GET', '/email.mobileconfig', ['email' => "o'neil@kunde.de"], '', 'x', true, 'de-DE', $ua['firefox_ios']);
+$check('ios firefox: html page instead of the profile', $res->status === 200 && str_starts_with($res->content_type, 'text/html'));
+$check('ios firefox: open-in-safari link', str_contains($res->body, 'href="x-safari-https://autodiscover.hoster.tld/email.mobileconfig?email=o%27neil%40kunde.de"'));
+$check('ios firefox: download-anyway link', str_contains($res->body, 'email=o%27neil%40kunde.de&amp;download=1"'));
+preg_match("/script-src 'nonce-([^']+)'/", $res->headers['Content-Security-Policy'] ?? '', $m);
+$check('ios firefox: script only with the nonce of the CSP', !empty($m[1]) && str_contains($res->body, '<script nonce="' . $m[1] . '">')
+    && substr_count($res->body, '<script') === 1);
+$check('ios firefox: address escaped', !str_contains($res->body, "o'neil"));
+$check('ios chrome: same page', str_starts_with($r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true, 'de', $ua['chrome_ios'])->content_type, 'text/html'));
+$check('ios safari: the profile', str_starts_with($r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true, 'de', $ua['safari_ios'])->content_type, 'application/x-apple-aspen-config'));
+$check('mac firefox: the profile', str_starts_with($r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true, 'de', $ua['firefox_mac'])->content_type, 'application/x-apple-aspen-config'));
+$check('ios firefox with download=1: the profile', str_starts_with($r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de', 'download' => '1'], '', 'x', true, 'de', $ua['firefox_ios'])->content_type, 'application/x-apple-aspen-config'));
+$check('ios firefox, unknown mailbox: still 404', $r->handle('GET', '/email.mobileconfig', ['email' => 'x@fremd.de'], '', 'x', true, 'de', $ua['firefox_ios'])->status === 404);
+
 echo "-- Fix 6: array parameters\n";
 $res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => ['max@kunde.de']], '', 'x', true);
 $check('array emailaddress: 404, no TypeError', $res->status === 404);

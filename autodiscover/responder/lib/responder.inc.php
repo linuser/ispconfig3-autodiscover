@@ -38,7 +38,7 @@ final class AutodiscoverResponder
 	) {
 	}
 
-	public function handle(string $method, string $path, array $query, string $body, string $host, bool $https, string $accept_language = ''): AutodiscoverResponse
+	public function handle(string $method, string $path, array $query, string $body, string $host, bool $https, string $accept_language = '', string $user_agent = ''): AutodiscoverResponse
 	{
 		$path = strtolower(rtrim((string) parse_url($path, PHP_URL_PATH), '/'));
 
@@ -69,7 +69,7 @@ final class AutodiscoverResponder
 				$path === '/autodiscover/autodiscover.json'
 					=> $this->outlookV2($query),
 				$path === '/email.mobileconfig'
-					=> $this->apple($query),
+					=> $this->apple($query, $user_agent, $accept_language),
 				$path === '/setup'
 					=> $this->setupPage($query, $accept_language),
 				default => new AutodiscoverResponse(404, 'text/plain', "Not found\n"),
@@ -215,12 +215,17 @@ final class AutodiscoverResponder
 		return new AutodiscoverResponse(200, 'application/json', json_encode(['Protocol' => 'AutodiscoverV1', 'Url' => $url], JSON_UNESCAPED_SLASHES) . "\n");
 	}
 
-	private function apple(array $query): AutodiscoverResponse
+	private function apple(array $query, string $user_agent = '', string $accept_language = ''): AutodiscoverResponse
 	{
 		$email = self::email(self::param($query, 'email'));
 		$acc = $email ? $this->lookup->find($email) : null;
 		if ($acc === null) {
 			return new AutodiscoverResponse(404, 'text/plain', "Unknown mail domain\n");
+		}
+		// iOS only installs profiles from Safari; other browsers there get a page that
+		// sends the user to Safari (or downloads anyway with ?download=1)
+		if (self::isIosOtherBrowser($user_agent) && self::param($query, 'download') !== '1') {
+			return $this->openInSafariPage($acc, $accept_language);
 		}
 
 		$x = fn(string $s) => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
@@ -335,6 +340,54 @@ final class AutodiscoverResponder
 
 		return new AutodiscoverResponse(200, 'text/html; charset=utf-8', $html, [
 			'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+			'Referrer-Policy' => 'no-referrer',
+		]);
+	}
+
+	/** Firefox, Chrome, Edge, Opera, DuckDuckGo or the Google app on iPhone/iPad. */
+	public static function isIosOtherBrowser(string $user_agent): bool
+	{
+		return (bool) preg_match('/\b(iPhone|iPad|iPod)\b/', $user_agent)
+			&& (bool) preg_match('#\b(FxiOS|CriOS|EdgiOS|OPiOS|OPT|DuckDuckGo|GSA)/#', $user_agent);
+	}
+
+	private function openInSafariPage(AutodiscoverMailAccount $acc, string $accept_language): AutodiscoverResponse
+	{
+		$de = stripos($accept_language, 'de') === 0;
+		$t = fn(string $de_text, string $en_text) => $de ? $de_text : $en_text;
+		$h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$url = 'https://' . $this->cfg['public_host'] . '/email.mobileconfig?email=' . rawurlencode($acc->email);
+		// x-safari-https:// opens the link in Safari from other apps (iOS 17 and newer)
+		$safari = 'x-safari-' . $url;
+		$nonce = base64_encode(random_bytes(16));
+		$btn = 'display:block;text-align:center;padding:12px;border-radius:8px;margin:10px 0;text-decoration:none;font-weight:600;';
+
+		$html = '<!doctype html><html lang="' . ($de ? 'de' : 'en') . '"><head><meta charset="utf-8">'
+			. '<meta name="viewport" content="width=device-width, initial-scale=1">'
+			. '<title>' . $h($t('Profil in Safari öffnen', 'Open the profile in Safari')) . '</title>'
+			. '<style>body{font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;padding:16px;line-height:1.5;color:#222}'
+			. 'h1{font-size:1.3em}.p{background:#0a7cff;color:#fff}.s{background:#eef1f4;color:#222;border:0;width:100%;font-size:1em}'
+			. 'input{width:100%;box-sizing:border-box;font-size:.85em;padding:8px;border:1px solid #ccc;border-radius:6px}small{color:#666}'
+			. '@media (prefers-color-scheme:dark){body{background:#121212;color:#ddd}.s{background:#2a2a2a;color:#ddd}input{background:#1e1e1e;color:#ddd;border-color:#444}a{color:#8ab4f8}}</style>'
+			. '</head><body>'
+			. '<h1>' . $h($t('Profil in Safari öffnen', 'Open the profile in Safari')) . '</h1>'
+			. '<p>' . $h($t(
+				'Das E-Mail-Profil für ' . $acc->email . ' lässt sich auf iPhone und iPad nur aus Safari installieren. Danach unter Einstellungen → Profil geladen → Installieren; nur noch das Passwort eingeben.',
+				'The mail profile for ' . $acc->email . ' can only be installed from Safari on iPhone and iPad. Then go to Settings → Profile Downloaded → Install; only the password has to be entered.'
+			)) . '</p>'
+			. '<a class="p" style="' . $btn . '" href="' . $h($safari) . '">' . $h($t('In Safari öffnen', 'Open in Safari')) . '</a>'
+			. '<p><small>' . $h($t('Klappt das nicht (vor iOS 17): Link kopieren, Safari öffnen und in die Adresszeile einfügen.', 'If that does not work (before iOS 17): copy the link, open Safari and paste it into the address bar.')) . '</small></p>'
+			. '<input id="u" type="text" readonly value="' . $h($url) . '">'
+			. '<button id="c" class="s" style="' . $btn . '" type="button">' . $h($t('Link kopieren', 'Copy link')) . '</button>'
+			. '<p><small><a href="' . $h($url . '&download=1') . '">' . $h($t('Trotzdem herunterladen', 'Download anyway')) . '</a> – '
+			. $h($t('die Datei dann in der Dateien-App unter Downloads antippen.', 'then tap the file in the Files app under Downloads.')) . '</small></p>'
+			. '<script nonce="' . $h($nonce) . '">document.getElementById("c").addEventListener("click",function(){var i=document.getElementById("u");'
+			. 'i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){},function(){document.execCommand("copy")});'
+			. 'this.textContent=' . json_encode($t('Kopiert', 'Copied'), JSON_UNESCAPED_UNICODE) . ';});</script>'
+			. '</body></html>';
+
+		return new AutodiscoverResponse(200, 'text/html; charset=utf-8', $html, [
+			'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" . $nonce . "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 			'Referrer-Policy' => 'no-referrer',
 		]);
 	}

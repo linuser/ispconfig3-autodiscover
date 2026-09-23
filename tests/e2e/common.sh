@@ -123,6 +123,9 @@ run_checks() {
 		"$S/Autodiscover/Autodiscover.xml"
 	check "outlook v2 json" 200 '"Protocol":"AutodiscoverV1"' \
 		-H 'Host: autodiscover.test' "$S/autodiscover/autodiscover.json?Email=max@kunde.de&Protocol=AutodiscoverV1"
+	check "apple from firefox on iphone: open-in-safari page" 200 'x-safari-https://' \
+		-A 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/132.0 Mobile/15E148 Safari/605.1.15' \
+		-H 'Host: autodiscover.test' "$S/email.mobileconfig?email=max@kunde.de"
 	check "apple mobileconfig" 200 'com.apple.mail.managed' \
 		-H 'Host: autodiscover.test' "$S/email.mobileconfig?email=max@kunde.de"
 	check "http: outlook redirected to https" 302 '' -X POST --data '<EMailAddress>max@kunde.de</EMailAddress>' \
