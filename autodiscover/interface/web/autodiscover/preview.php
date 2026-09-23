@@ -54,6 +54,10 @@ foreach(array('thunderbird' => 'Thunderbird', 'android' => 'Android (Thunderbird
 }
 $app->tpl->setVar('client_options', $options);
 $app->tpl->setVar('is_outlook', $client == 'outlook' ? 1 : 0);
+// Signed Apple profiles (cli.php signing)
+$signing = is_array($public) && isset($public['profile_signing']) ? $public['profile_signing'] : array();
+$app->tpl->setVar('profile_signed', !empty($signing['enabled']) && !empty($signing['subject']) ? 1 : 0);
+$app->tpl->setVar('signed_by', isset($signing['subject']) ? $h($signing['subject']) : '');
 
 if($email != '' && $public_host != '') {
 	// Same validation idea as the responder: one @, host name characters only

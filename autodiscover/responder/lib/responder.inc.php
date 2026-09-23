@@ -35,6 +35,7 @@ final class AutodiscoverResponder
 	public function __construct(
 		private readonly AutodiscoverLookup $lookup,
 		private readonly array $cfg,
+		private readonly ?AutodiscoverSigner $signer = null,
 	) {
 	}
 
@@ -274,9 +275,13 @@ final class AutodiscoverResponder
 			</plist>
 
 			XML;
-		return new AutodiscoverResponse(200, 'application/x-apple-aspen-config; charset=utf-8', $xml, [
-			'Content-Disposition' => 'attachment; filename="' . $acc->domain . '.mobileconfig"',
-		]);
+		$headers = ['Content-Disposition' => 'attachment; filename="' . $acc->domain . '.mobileconfig"'];
+		// Signed profiles show "Verified" on iOS/macOS; unsigned as fallback
+		$signed = $this->signer?->sign($xml);
+		if ($signed !== null) {
+			return new AutodiscoverResponse(200, 'application/x-apple-aspen-config', $signed, $headers);
+		}
+		return new AutodiscoverResponse(200, 'application/x-apple-aspen-config; charset=utf-8', $xml, $headers);
 	}
 
 	/**

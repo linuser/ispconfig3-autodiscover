@@ -11,13 +11,17 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib/lookup.inc.php';
 require __DIR__ . '/lib/responder.inc.php';
+require __DIR__ . '/lib/signer.inc.php';
 
 $cfg = require getenv('AUTODISCOVER_CONFIG') ?: '/etc/ispconfig-autodiscover/config.php';
 
 $store = new AutodiscoverStore($cfg['cache_dir'] ?? null);
 // Only requests without an address are served from the cache (see AutodiscoverCachedLookup)
 $lookup = new AutodiscoverCachedLookup(new AutodiscoverRemoteApiLookup($cfg, $store), $store, (int) ($cfg['cache_ttl'] ?? 300));
-$responder = new AutodiscoverResponder($lookup, $cfg);
+// Temporary files for signing go to the private cache dir (0700), never to /tmp
+$cache_dir = $cfg['cache_dir'] ?? null;
+$signer = AutodiscoverSigner::fromConfig($cfg, ($cache_dir !== null && $store->enabled()) ? $cache_dir : null);
+$responder = new AutodiscoverResponder($lookup, $cfg, $signer);
 
 $res = $responder->handle(
 	$_SERVER['REQUEST_METHOD'] ?? 'GET',

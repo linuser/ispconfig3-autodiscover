@@ -59,6 +59,18 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
   Englisch je nach Browsersprache, nur über HTTPS. Im Panel: *Vorschau* → Client *Android* → Link
   weitergeben.
 
+## Apple-Profile signieren
+
+Mit `profile_signing => true`:
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php signing
+```
+
+Danach zeigt iOS beim Installieren „Signiert von <public_host>“ und „Überprüft“. Status und Ablaufdatum
+stehen auf der Info-Seite. Schlägt das Signieren einmal fehl, wird das Profil unsigniert ausgeliefert
+(Hinweis im Error-Log des PHP-Pools).
+
 ## Zertifikat für autoconfig.&lt;domain&gt;
 
 Mit `autoconfig_tls => true` (siehe [Konfiguration](konfiguration.md)):

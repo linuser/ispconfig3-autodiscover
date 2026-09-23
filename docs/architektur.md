@@ -37,6 +37,7 @@ ISPConfig-Tabellen liest.
 | Panel-Seiten | `records.php` (DNS-Einträge), `preview.php` (Vorschau mit QR-Codes), `info.php` (Info), `lib/dns_check.inc.php` | im Panel unter *Autodiscover* |
 | QR-Code-Bibliothek | `…/autodiscover/js/qrcode.js` (qrcode-generator 2.0.4, MIT) | vom Panel ausgeliefert, im Browser ausgeführt |
 | Zertifikat für `autoconfig.<domain>` | `autodiscover/install/autoconfig_tls.inc.php` | `cli.php certs`, täglich per Cron |
+| Signieren der Apple-Profile | `autodiscover/responder/lib/signer.inc.php`, `autodiscover/install/profile_signing.inc.php` | `cli.php signing`, Verlängerung durch acme.sh |
 | Responder | `autodiscover/responder/` | Kopie in `/var/www/ispconfig-autodiscover/` |
 | vhost-Vorlagen | `autodiscover/nginx/`, `autodiscover/apache/` | `sites-available` + Link in `sites-enabled` |
 | Konfigurationsvorlage | `autodiscover/conf/config.sample.php` | `/etc/ispconfig-autodiscover/config.php` |
@@ -56,6 +57,7 @@ für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuf
 | `/etc/ispconfig-autodiscover/config.php` | root:ispapps, 0640 | **bleibt** |
 | `/etc/ispconfig-autodiscover/public.json` (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus – für die Panel-Seiten, die `config.php` nicht lesen dürfen) | root, 0644 | **bleibt** |
 | `/etc/ispconfig-autodiscover/ssl/` (Zertifikate für eigenen `public_host` und `autoconfig.<domain>`) | root, 0700 | **bleibt** |
+| `/etc/ispconfig-autodiscover/signing/` (Zertifikat und Schlüssel zum Signieren der Apple-Profile) | root:ispapps, 0750/0640 | **bleibt** |
 | `/etc/cron.d/ispconfig-autodiscover` (nur mit `autoconfig_tls`) | root, 0644 | entfernt (auch beim Deaktivieren) |
 | Einträge in acme.sh (`/root/.acme.sh`) für die Zertifikate | root | **bleiben** (`acme.sh --remove -d …`) |
 | Remote-User `autodiscover` (Tabelle `remote_user`) | | **bleibt** |

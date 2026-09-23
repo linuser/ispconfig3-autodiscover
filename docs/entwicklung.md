@@ -6,8 +6,9 @@
 autodiscover/                      Extension-Paket
   version                          Versionsnummer
   install/installer.php            Klasse autodiscover_installer (enable/disable/uninstall)
-  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|certs
+  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|certs|signing
   install/autoconfig_tls.inc.php   Zertifikat für autoconfig.<domain> (Namen, DNS-Prüfung, acme.sh, vhost-Block)
+  install/profile_signing.inc.php  Zertifikat zum Signieren der Apple-Profile (acme.sh, RSA)
   install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
   interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), preview.php (Vorschau), info.php (Info), Sprachdateien
     js/qrcode.js                   qrcode-generator 2.0.4 (MIT), QR-Codes in der Vorschau
@@ -19,6 +20,7 @@ autodiscover/                      Extension-Paket
     index.php                      Front-Controller
     lib/responder.inc.php          Routing, XML/Plist für die Clients, Einrichtungsseite /setup (AutodiscoverResponder)
     lib/lookup.inc.php             API-Client, Cache (AutodiscoverStore, AutodiscoverCachedLookup)
+    lib/signer.inc.php             Signieren der Apple-Profile (AutodiscoverSigner, CMS/DER)
   nginx/, apache/                  vhost-Vorlagen
   conf/config.sample.php           Vorlage für /etc/ispconfig-autodiscover/config.php
 tests/

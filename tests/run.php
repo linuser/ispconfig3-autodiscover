@@ -136,6 +136,46 @@ $check('mac firefox: the profile', str_starts_with($r->handle('GET', '/email.mob
 $check('ios firefox with download=1: the profile', str_starts_with($r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de', 'download' => '1'], '', 'x', true, 'de', $ua['firefox_ios'])->content_type, 'application/x-apple-aspen-config'));
 $check('ios firefox, unknown mailbox: still 404', $r->handle('GET', '/email.mobileconfig', ['email' => 'x@fremd.de'], '', 'x', true, 'de', $ua['firefox_ios'])->status === 404);
 
+echo "-- Signed Apple profiles\n";
+require_once __DIR__ . '/../autodiscover/responder/lib/signer.inc.php';
+require_once __DIR__ . '/../autodiscover/install/profile_signing.inc.php';
+$sd = $tmpdir(0700);
+$cnf = $sd . '/openssl.cnf';
+file_put_contents($cnf, "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign,cRLSign\n[leaf]\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature\nsubjectAltName=DNS:autodiscover.hoster.tld\n");
+$mk = function (string $cn, $signer_cert, $signer_key, string $ext) use ($cnf) {
+    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $csr = openssl_csr_new(['commonName' => $cn], $key, ['config' => $cnf]);
+    $crt = openssl_csr_sign($csr, $signer_cert, $signer_key ?? $key, 1, ['config' => $cnf, 'x509_extensions' => $ext], random_int(1, PHP_INT_MAX));
+    openssl_x509_export($crt, $pem);
+    openssl_pkey_export($key, $kpem);
+    return [$pem, $kpem, $crt, $key];
+};
+[$root_pem, , $root_crt, $root_key] = $mk('Test Root', null, null, 'ca');
+[$int_pem, , $int_crt, $int_key] = $mk('Test Intermediate', $root_crt, $root_key, 'ca');
+[$leaf_pem, $leaf_key] = $mk('autodiscover.hoster.tld', $int_crt, $int_key, 'leaf');
+file_put_contents($sd . '/profile.crt', $leaf_pem);
+file_put_contents($sd . '/profile.key', $leaf_key);
+file_put_contents($sd . '/chain.crt', $int_pem);
+file_put_contents($sd . '/root.crt', $root_pem);
+$signer = AutodiscoverSigner::fromConfig(['profile_signing' => true, 'signing_dir' => $sd], $sd);
+$check('sign: signer usable with cert, key and tmp dir', $signer !== null);
+$check('sign: off without profile_signing', AutodiscoverSigner::fromConfig(['signing_dir' => $sd], $sd) === null);
+$check('sign: off without a private tmp dir', AutodiscoverSigner::fromConfig(['profile_signing' => true, 'signing_dir' => $sd], null) === null);
+$rs = new AutodiscoverResponder($lookup, $cfg, $signer);
+$res = $rs->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true);
+$check('sign: DER instead of plain XML', $res->status === 200 && $res->content_type === 'application/x-apple-aspen-config' && !str_starts_with($res->body, '<?xml'));
+file_put_contents($sd . '/signed.der', $res->body);
+$verified = openssl_cms_verify($sd . '/signed.der', 0, $sd . '/signer.pem', [$sd . '/root.crt'], null, $sd . '/content.xml', null, null, OPENSSL_ENCODING_DER);
+$check('sign: signature verifies up to the root (intermediate included)', $verified === true);
+$unsigned = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true)->body;
+$check('sign: signed content is the same profile', $verified && file_get_contents($sd . '/content.xml') === $unsigned);
+$check('sign: signer is the leaf certificate', $verified && str_contains((string) file_get_contents($sd . '/signer.pem'), trim(explode("\n", trim($leaf_pem))[1])));
+$check('sign: no temp files left', count(glob($sd . '/plist*')) + count(glob($sd . '/signed*')) === 1);
+$cmds = autodiscover_profile_signing::commands('autodiscover.hoster.tld', '/etc/x/signing');
+$check('sign: acme.sh RSA certificate, own files, permissions restored on renewal', str_contains($cmds['issue'], '--keylength 2048')
+    && !str_contains($cmds['install'], '--ecc') && str_contains($cmds['install'], '--reloadcmd')
+    && str_contains($cmds['install'], 'chgrp ispapps') && str_contains($cmds['install'], 'chmod 640') && str_contains($cmds['install'], "--key-file '/etc/x/signing/profile.key'"));
+
 echo "-- Fix 6: array parameters\n";
 $res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => ['max@kunde.de']], '', 'x', true);
 $check('array emailaddress: 404, no TypeError', $res->status === 404);

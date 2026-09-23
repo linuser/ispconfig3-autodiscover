@@ -17,7 +17,8 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
   optional ein automatisch gepflegtes Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>` (HTTPS)
-- Apple-Profil und Android-Einrichtungsseite auch als **QR-Code**: scannen, nur noch Passwort eingeben
+- Apple-Profil und Android-Einrichtungsseite auch als **QR-Code**: scannen, nur noch Passwort eingeben;
+  Apple-Profile optional **signiert** („Überprüft“ statt „Nicht signiert“)
 - nur für Postfächer, die es gibt – für nicht angelegte Adressen wird nichts erzeugt
 - Panel: *DNS-Einträge* prüft pro Maildomain live, ob die Einträge auf den Server zeigen, und liefert die
   fehlenden zum Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Filter und
@@ -48,7 +49,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.4.1 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.5.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |

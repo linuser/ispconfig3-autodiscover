@@ -37,7 +37,7 @@
 		<input class="form-control" type="text" readonly="readonly" value="{tmpl_var name='apple_url'}" onclick="this.select();" style="flex: 1; font-family: monospace; font-size: 12px;" />
 		<button type="button" class="btn btn-default" onclick="var i = this.previousElementSibling, b = this; navigator.clipboard.writeText(i.value).then(function() { b.textContent = '{tmpl_var name='copied_txt'}'; setTimeout(function() { b.textContent = '{tmpl_var name='copy_txt'}'; }, 1500); });">{tmpl_var name='copy_txt'}</button>
 	</div>
-	<small class="text-muted"><tmpl_var name="apple_unsigned_txt"></small>
+	<small class="text-muted"><tmpl_if name="profile_signed"><tmpl_var name="apple_signed_txt"> {tmpl_var name="signed_by"}.<tmpl_else><tmpl_var name="apple_unsigned_txt"></tmpl_if></small>
 </div>
 </tmpl_if>
 

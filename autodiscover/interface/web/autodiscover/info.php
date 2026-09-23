@@ -65,6 +65,14 @@ $app->tpl->setVar(array(
 ));
 $app->tpl->setLoop('mail_hosts', $mail_hosts);
 
+// Signing of Apple profiles (cli.php signing)
+$signing = is_array($public) && isset($public['profile_signing']) && is_array($public['profile_signing']) ? $public['profile_signing'] : array();
+$app->tpl->setVar(array(
+	'signing_enabled' => !empty($signing['enabled']) ? 1 : 0,
+	'signing_subject' => isset($signing['subject']) ? $h($signing['subject']) : '',
+	'signing_expires' => isset($signing['expires']) ? $h($signing['expires']) : '',
+));
+
 // Certificate for autoconfig.<domain> (cli.php certs)
 $tls = is_array($public) && isset($public['autoconfig_tls']) && is_array($public['autoconfig_tls']) ? $public['autoconfig_tls'] : array();
 $app->tpl->setVar(array(

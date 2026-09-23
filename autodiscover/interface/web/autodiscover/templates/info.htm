@@ -46,6 +46,12 @@
 				<tmpl_else><span class="label label-warning"><tmpl_var name="tls_none_txt"></span></tmpl_if>
 			<tmpl_else><span class="label label-default"><tmpl_var name="tls_off_txt"></span></tmpl_if>
 		</td></tr>
+		<tr><th><tmpl_var name="signing_txt"></th><td>
+			<tmpl_if name="signing_enabled">
+				<tmpl_if name="signing_subject"><span class="label label-success"><tmpl_var name="signing_by_txt"> {tmpl_var name="signing_subject"}</span> <small class="text-muted"><tmpl_var name="tls_until_txt"> {tmpl_var name="signing_expires"}</small>
+				<tmpl_else><span class="label label-warning"><tmpl_var name="signing_none_txt"></span></tmpl_if>
+			<tmpl_else><span class="label label-default"><tmpl_var name="signing_off_txt"></span></tmpl_if>
+		</td></tr>
 		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
 	</tbody>
 </table>

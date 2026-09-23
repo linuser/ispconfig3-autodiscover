@@ -52,4 +52,10 @@ return [
     // points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for
     // Android marks settings as verified only when they come over HTTPS.
     'autoconfig_tls' => false,
+
+    // Sign Apple configuration profiles, so iOS/macOS show "Signed by <public_host>"
+    // and "Verified". "cli.php signing" gets a Let's Encrypt certificate of its own
+    // for public_host (RSA key, separate from the TLS key) via acme.sh.
+    'profile_signing' => false,
+    'signing_dir' => '/etc/ispconfig-autodiscover/signing',
 ];

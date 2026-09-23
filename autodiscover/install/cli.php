@@ -7,7 +7,10 @@
 
 /*
  * Command line for this extension:
- *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs
+ *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing
+ *
+ * signing gets the certificate for signing Apple profiles (only with
+ * profile_signing => true in config.php).
  *
  * certs brings the certificate for autoconfig.<domain> in line with the mail
  * domains (only with autoconfig_tls => true in config.php) and rewrites the vhost.
@@ -29,8 +32,8 @@ if(posix_getuid() != 0) {
 
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
-if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs\n");
+if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs', 'signing'), true)) {
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing\n");
 	exit(1);
 }
 
@@ -51,6 +54,21 @@ if($action == 'status') {
 	}
 	echo $name." not installed\n";
 	exit(1);
+}
+
+if($action == 'signing') {
+	$cfg = include '/etc/ispconfig-autodiscover/config.php';
+	if(empty($cfg['profile_signing'])) {
+		echo "profile_signing is off in /etc/ispconfig-autodiscover/config.php\n";
+		exit(0);
+	}
+	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/profile_signing.inc.php';
+	$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : '/etc/ispconfig-autodiscover/signing';
+	$res = autodiscover_profile_signing::run($cfg['public_host'], $dir);
+	echo 'profile signing: '.$res['message']."\n";
+	if(!$res['ok']) exit(1);
+	// update public.json (status on the info page)
+	$action = 'enable';
 }
 
 if($action == 'certs') {

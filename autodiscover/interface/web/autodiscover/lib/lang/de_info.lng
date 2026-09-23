@@ -41,3 +41,7 @@ $wb['tls_names_txt'] = 'Domains';
 $wb['tls_until_txt'] = 'Zertifikat gültig bis';
 $wb['tls_none_txt'] = 'eingeschaltet, noch kein Zertifikat (autoconfig-Einträge zeigen noch nicht hierher)';
 $wb['tls_off_txt'] = 'aus (autoconfig_tls in config.php)';
+$wb['signing_txt'] = 'Apple-Profile';
+$wb['signing_by_txt'] = 'signiert von';
+$wb['signing_none_txt'] = 'Signieren eingeschaltet, aber noch kein Zertifikat (cli.php signing)';
+$wb['signing_off_txt'] = 'nicht signiert (profile_signing in config.php)';

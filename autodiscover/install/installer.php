@@ -78,6 +78,7 @@ class autodiscover_installer extends extension_installer_base {
 			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
 			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),
 			'autoconfig_tls' => $tls,
+			'profile_signing' => $this->signing_status($cfg),
 		)));
 		chmod($this->conf_dir.'/public.json', 0644);
 
@@ -193,6 +194,18 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		$file = $this->vhost_name['apache'];
 		return array($web['vhost_conf_dir'].'/'.$file, $web['vhost_conf_enabled_dir'].'/'.$file);
+	}
+
+	/** Signing certificate for Apple profiles, for the info page. */
+	private function signing_status($cfg) {
+		$status = array('enabled' => !empty($cfg['profile_signing']), 'subject' => '', 'expires' => '');
+		$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : '/etc/ispconfig-autodiscover/signing';
+		$cert = @openssl_x509_parse((string)@file_get_contents($dir.'/profile.crt'));
+		if($cert) {
+			$status['subject'] = isset($cert['subject']['CN']) ? $cert['subject']['CN'] : '';
+			$status['expires'] = date('Y-m-d', $cert['validTo_time_t']);
+		}
+		return $status;
 	}
 
 	/** Daily run of "cli.php certs" while autoconfig_tls is on (renewals themselves are done by acme.sh). */
