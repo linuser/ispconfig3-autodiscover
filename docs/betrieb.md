@@ -72,12 +72,20 @@ der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
 | Antwort | Bedeutung |
 |---|---|
 | 200 mit XML | alles in Ordnung |
-| 404 `Unknown mail domain` | Domain ist keine aktive Maildomain (oder Alias-Domain) in ISPConfig oder hat kein Postfach |
+| 404 `Unknown mail domain` | Domain ist keine aktive Maildomain (oder Alias-Domain) in ISPConfig, hat kein Postfach, oder das **Postfach zur Adresse gibt es nicht** |
 | Outlook: `<ErrorCode>600</ErrorCode>` | dasselbe für Outlook |
 | 404 ohne Text | Pfad oder Hostname wird nicht bedient (z. B. Apple-Profil über HTTP) |
 | 302 auf `https://HOST/…` | Outlook über HTTP, wird bewusst auf HTTPS umgeleitet |
 | 403 `HTTPS required` | Apple-Profil bzw. Autodiscover v2 über HTTP |
 | 503 `Temporarily unavailable` | Remote-API nicht erreichbar oder Login falsch, siehe Logs |
+
+## DNS-Seite: Zwischenspeicher
+
+Die Seite *DNS-Einträge* fragt pro Domain sechs Einträge live ab; ohne gefüllten Resolver-Cache dauert
+das einige Sekunden. Die Ergebnisse werden deshalb 10 Minuten pro Admin-Sitzung wiederverwendet (Suchen,
+Filtern und Sortieren ohne neue Abfragen). Oben steht, wann geprüft wurde; **DNS neu prüfen** fragt sofort
+neu ab, z. B. nach dem Eintragen beim DNS-Anbieter. Domains ohne Postfach werden nur bei Filter *Alle*
+geprüft.
 
 ## Logs
 

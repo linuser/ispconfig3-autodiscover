@@ -111,6 +111,10 @@ run_checks() {
 		-H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de"
 	check "tb well-known path" 200 '%EMAILADDRESS%' \
 		-H 'Host: autoconfig.kunde.de' "$H/.well-known/autoconfig/mail/config-v1.1.xml"
+	check "no settings for a mailbox that does not exist" 404 'Unknown mail domain' \
+		-H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=gibtsnicht@kunde.de"
+	check "no apple profile for a mailbox that does not exist" 404 '' \
+		-H 'Host: autodiscover.test' "$S/email.mobileconfig?email=gibtsnicht@kunde.de"
 	check "tb unknown domain" 404 'Unknown mail domain' \
 		-H 'Host: autoconfig.fremd.de' "$H/mail/config-v1.1.xml?emailaddress=a@fremd.de"
 	check "outlook POST, mixed case path (https)" 200 '<LoginName>max@kunde.de</LoginName>' \

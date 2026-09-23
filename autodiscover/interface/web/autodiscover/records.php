@@ -21,6 +21,9 @@ if(!$app->auth->is_admin()) die('only allowed for administrators.');
 $app->uses('tpl,getconf');
 require_once 'lib/dns_check.inc.php';
 
+// How long DNS results are reused before they are checked again (button "check DNS again" forces it)
+define('AUTODISCOVER_DNS_TTL', 600);
+
 $app->tpl->newTemplate('listpage.tpl.htm');
 $app->tpl->setInclude('content_tpl', 'templates/records.htm');
 
@@ -59,7 +62,17 @@ $rows = array();
 $total = 0;
 $complete = 0;
 if($public_host != '') {
-	$public_ips = autodiscover_ips($public_host);
+	if(!isset($_SESSION['autodiscover_dns']) || !is_array($_SESSION['autodiscover_dns']) || isset($_GET['refresh'])) {
+		$_SESSION['autodiscover_dns'] = array();
+	}
+	$dns_cache = &$_SESSION['autodiscover_dns'];
+	$checked_at = time();
+	if(isset($dns_cache['_public'][$public_host]) && $dns_cache['_public'][$public_host]['t'] > time() - AUTODISCOVER_DNS_TTL) {
+		$public_ips = $dns_cache['_public'][$public_host]['ips'];
+	} else {
+		$public_ips = autodiscover_ips($public_host);
+		$dns_cache['_public'][$public_host] = array('t' => time(), 'ips' => $public_ips);
+	}
 	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y'");
 
 	// Mailboxes per domain; alias domains (@alias -> @real) count those of their target
@@ -78,6 +91,9 @@ if($public_host != '') {
 		$alias_target = isset($alias_of[$lc]) ? $alias_of[$lc] : '';
 		$mailboxes = isset($mailbox_count[$alias_target != '' ? $alias_target : $lc]) ? $mailbox_count[$alias_target != '' ? $alias_target : $lc] : 0;
 
+		// Autodiscover only helps where someone can log in; skip before the (slow) DNS checks
+		if($search['mailboxes'] == 'with' && $mailboxes == 0) continue;
+
 		$sid = $d['server_id'];
 		if(!isset($hosts[$sid])) {
 			$server = $app->getconf->get_server_config($sid, 'server');
@@ -86,20 +102,29 @@ if($public_host != '') {
 		$domain = $d['domain'];
 		$mailhost = $hosts[$sid];
 
-		// Required: Outlook SRV and autoconfig; optional: RFC 6186/8314 SRV records
-		$ac_cname = @dns_get_record('autoconfig.'.$domain, DNS_CNAME) ?: array();
-		$results = array(
-			array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'required' => true)
-				+ autodiscover_eval_srv(@dns_get_record('_autodiscover._tcp.'.$domain, DNS_SRV) ?: array(), $public_host, 443),
-			array('name' => 'autoconfig', 'data' => "CNAME $public_host.", 'required' => true)
-				+ autodiscover_eval_host(autodiscover_ips('autoconfig.'.$domain), $public_ips, isset($ac_cname[0]['target']) ? $ac_cname[0]['target'] : ''),
-			array('name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mailhost.", 'required' => false)
-				+ autodiscover_eval_srv(@dns_get_record('_imaps._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 993),
-			array('name' => '_submissions._tcp', 'data' => "SRV   0 1 465 $mailhost.", 'required' => false)
-				+ autodiscover_eval_srv(@dns_get_record('_submissions._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 465),
-			array('name' => '_submission._tcp', 'data' => "SRV   0 1 587 $mailhost.", 'required' => false)
-				+ autodiscover_eval_srv(@dns_get_record('_submission._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 587),
-		);
+		// DNS results are kept in the session for a while: uncached lookups (missing records
+		// are only cached briefly by the resolver) take seconds for a few dozen domains.
+		$cache_key = $lc.'|'.$public_host.'|'.$mailhost;
+		if(isset($dns_cache[$cache_key]) && $dns_cache[$cache_key]['t'] > time() - AUTODISCOVER_DNS_TTL) {
+			$results = $dns_cache[$cache_key]['results'];
+			$checked_at = min($checked_at, $dns_cache[$cache_key]['t']);
+		} else {
+			// Required: Outlook SRV and autoconfig; optional: RFC 6186/8314 SRV records
+			$ac_cname = @dns_get_record('autoconfig.'.$domain, DNS_CNAME) ?: array();
+			$results = array(
+				array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'required' => true)
+					+ autodiscover_eval_srv(@dns_get_record('_autodiscover._tcp.'.$domain, DNS_SRV) ?: array(), $public_host, 443),
+				array('name' => 'autoconfig', 'data' => "CNAME $public_host.", 'required' => true)
+					+ autodiscover_eval_host(autodiscover_ips('autoconfig.'.$domain), $public_ips, isset($ac_cname[0]['target']) ? $ac_cname[0]['target'] : ''),
+				array('name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mailhost.", 'required' => false)
+					+ autodiscover_eval_srv(@dns_get_record('_imaps._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 993),
+				array('name' => '_submissions._tcp', 'data' => "SRV   0 1 465 $mailhost.", 'required' => false)
+					+ autodiscover_eval_srv(@dns_get_record('_submissions._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 465),
+				array('name' => '_submission._tcp', 'data' => "SRV   0 1 587 $mailhost.", 'required' => false)
+					+ autodiscover_eval_srv(@dns_get_record('_submission._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 587),
+			);
+			$dns_cache[$cache_key] = array('t' => time(), 'results' => $results);
+		}
 		$state = autodiscover_domain_state($results);
 		$ok = $state == 'ok';
 
@@ -108,8 +133,6 @@ if($public_host != '') {
 			$total++;
 			if($ok) $complete++;
 		}
-		// Autodiscover only helps where someone can log in
-		if($search['mailboxes'] == 'with' && $mailboxes == 0) continue;
 		if($search['domain'] != '' && stripos($domain, $search['domain']) === false) continue;
 		if($search['status'] == 'ok' && !$ok) continue;
 		if($search['status'] == 'missing' && $ok) continue;
@@ -174,6 +197,7 @@ foreach(array('with' => $wb['with_mailboxes_txt'], 'all' => $wb['all_txt']) as $
 }
 $app->tpl->setVar('search_mailboxes', $options);
 $app->tpl->setVar('summary_txt', sprintf($wb['summary_txt'], $complete, $total));
+$app->tpl->setVar('checked_at_txt', sprintf($wb['checked_at_txt'], date('H:i', isset($checked_at) ? $checked_at : time())));
 $app->tpl->setVar('all_complete', $total > 0 && $complete == $total ? 1 : 0);
 $app->tpl->setVar('ordered_'.$search['orderby'], $search['dir']);
 

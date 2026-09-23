@@ -60,12 +60,16 @@ class remoting_autodiscover extends remoting {
 			$host = $tmp['server_name'];
 		}
 
-		// Mailboxes may use a custom login name (System > Mail > "Allow custom login name").
-		// Returned separately, the responder only publishes it when configured to.
+		// For an address the mailbox has to exist: nothing is handed out for mailboxes that
+		// are not set up yet. Requests without an address ("%EMAILADDRESS%@domain", e.g. from
+		// Thunderbird for Android) only get the server settings of the domain.
+		// Mailboxes may use a custom login name (System > Mail > "Allow custom login name");
+		// it is returned separately, the responder only publishes it when configured to.
 		$custom_login = '';
 		if($local !== '%emailaddress%') {
 			$user = $app->db->queryOneRecord("SELECT login FROM mail_user WHERE email = ?", $local.'@'.$rec['domain']);
-			if($user && $user['login'] != '' && strtolower($user['login']) != $local.'@'.$rec['domain']) {
+			if(!$user) return array('active' => false);
+			if($user['login'] != '' && strtolower($user['login']) != $local.'@'.$rec['domain']) {
 				$custom_login = $user['login'];
 			}
 		}

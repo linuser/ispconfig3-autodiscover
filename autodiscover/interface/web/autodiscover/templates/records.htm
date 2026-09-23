@@ -5,7 +5,11 @@
 <p><tmpl_var name="zone_hint_txt"></p>
 
 <tmpl_if name="configured">
-<div class="alert <tmpl_if name="all_complete">alert-success<tmpl_else>alert-warning</tmpl_if>" style="padding: 8px 12px;"><tmpl_var name="summary_txt"></div>
+<div class="alert <tmpl_if name="all_complete">alert-success<tmpl_else>alert-warning</tmpl_if>" style="padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+	<span><tmpl_var name="summary_txt"></span>
+	<span><small class="text-muted"><tmpl_var name="checked_at_txt"></small>
+	<button type="button" class="btn btn-default btn-xs" data-load-content="autodiscover/records.php?refresh=1"><span class="bi bi-arrow-clockwise"></span> <tmpl_var name="refresh_txt"></button></span>
+</div>
 <div class="table-wrapper marginTop15">
 	<table class="table">
 		<thead class="dark form-group-sm">

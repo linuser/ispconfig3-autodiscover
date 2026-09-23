@@ -29,7 +29,8 @@ wenn das Zertifikat auf einen anderen Namen lautet, die Zuordnung aus `mail_host
 ## Welche Domains?
 
 Nur Maildomains **mit mindestens einem Postfach** brauchen die Einträge – ohne Postfach kann sich niemand
-anmelden. Der Responder antwortet auch nur für diese Domains. Die Panel-Seite zeigt standardmäßig nur sie
+anmelden. Der Responder antwortet auch nur für diese Domains, und bei Anfragen mit Adresse nur, wenn es
+das **Postfach gibt**. Die Panel-Seite zeigt standardmäßig nur sie
 an (Filter *Postfächer: mit Postfach / Alle*).
 
 ## Alias-Domains

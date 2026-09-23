@@ -15,11 +15,8 @@ require __DIR__ . '/lib/responder.inc.php';
 $cfg = require getenv('AUTODISCOVER_CONFIG') ?: '/etc/ispconfig-autodiscover/config.php';
 
 $store = new AutodiscoverStore($cfg['cache_dir'] ?? null);
-$lookup = new AutodiscoverRemoteApiLookup($cfg, $store);
-// Custom login names are per mailbox, the cache works per domain
-if (empty($cfg['expose_custom_login'])) {
-	$lookup = new AutodiscoverCachedLookup($lookup, $store, (int) ($cfg['cache_ttl'] ?? 300));
-}
+// Only requests without an address are served from the cache (see AutodiscoverCachedLookup)
+$lookup = new AutodiscoverCachedLookup(new AutodiscoverRemoteApiLookup($cfg, $store), $store, (int) ($cfg['cache_ttl'] ?? 300));
 $responder = new AutodiscoverResponder($lookup, $cfg);
 
 $res = $responder->handle(

@@ -39,7 +39,9 @@ if ($method === 'logout') {
 }
 if ($method === 'autodiscover_lookup') {
     [$local, $domain] = explode('@', strtolower($in['email']));
-    $ok($domain === 'kunde.de'
+    // Like autodiscover_lookup: an address needs an existing mailbox, "%emailaddress%" only the domain
+    $mailbox_ok = in_array($local, ['%emailaddress%', 'max', 'custom'], true);
+    $ok($domain === 'kunde.de' && $mailbox_ok
         ? ['active' => true, 'domain' => 'kunde.de', 'host' => 'mx.hoster.tld', 'custom_login' => $local === 'custom' ? 'c-login' : '']
         : ['active' => false]);
     return;

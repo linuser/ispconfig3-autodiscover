@@ -236,10 +236,10 @@ final class AutodiscoverRemoteFault extends RuntimeException
 }
 
 /**
- * Caches positive results per domain, so clients probing several URLs in a
- * row do not hit the panel API each time. Unknown domains and single
- * addresses are never stored, which keeps the cache bounded by the number
- * of hosted mail domains.
+ * Caches the answer to requests without an address ("%EMAILADDRESS%@domain",
+ * e.g. from Thunderbird for Android) per domain. Requests with an address always
+ * go to the API, which checks that the mailbox exists. Only hosted domains are
+ * stored, so the cache is bounded by the number of mail domains.
  */
 final class AutodiscoverCachedLookup implements AutodiscoverLookup
 {
@@ -253,16 +253,18 @@ final class AutodiscoverCachedLookup implements AutodiscoverLookup
 	public function find(string $email): ?AutodiscoverMailAccount
 	{
 		[$local, $domain] = explode('@', $email);
-		$key = 'domain_' . sha1($domain);
+		if ($local !== '%EMAILADDRESS%') {
+			return $this->inner->find($email);
+		}
 
+		$key = 'domain_' . sha1($domain);
 		$hit = $this->store->get($key);
 		if (is_array($hit) && isset($hit['domain'], $hit['imap'], $hit['smtp'])) {
 			return new AutodiscoverMailAccount($email, $hit['domain'], $local . '@' . $hit['domain'], $hit['imap'], $hit['smtp']);
 		}
 
 		$acc = $this->inner->find($email);
-		// Custom login names belong to one mailbox and must not be reused for others
-		if ($acc !== null && $acc->login === $local . '@' . $acc->domain) {
+		if ($acc !== null) {
 			$this->store->set($key, ['domain' => $acc->domain, 'imap' => $acc->imap_host, 'smtp' => $acc->smtp_host], $this->ttl);
 		}
 		return $acc;

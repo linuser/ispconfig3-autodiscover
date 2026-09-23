@@ -36,8 +36,14 @@ $public_host = is_array($public) && isset($public['public_host']) ? (string)$pub
 $email = '';
 if(isset($_POST['email']) && is_string($_POST['email'])) {
 	$email = trim($_POST['email']);
-} elseif(isset($_GET['domain']) && is_string($_GET['domain'])) {
-	$email = 'test@'.trim($_GET['domain']);
+} elseif(isset($_GET['domain']) && is_string($_GET['domain']) && preg_match('/^[a-z0-9.-]{1,253}$/i', $_GET['domain'])) {
+	// Link from the DNS page: use a mailbox that exists (the responder only answers for those);
+	// for an alias domain one of the target domain, with the alias domain as address
+	$domain = strtolower($_GET['domain']);
+	$alias = $app->db->queryOneRecord("SELECT destination FROM mail_forwarding WHERE source = ? AND type = 'aliasdomain' AND active = 'y'", '@'.$domain);
+	$target = $alias ? strtolower(ltrim($alias['destination'], '@')) : $domain;
+	$mailbox = $app->db->queryOneRecord("SELECT email FROM mail_user WHERE email LIKE ? ORDER BY email LIMIT 1", '%@'.addcslashes($target, '%_\\'));
+	if($mailbox) $email = substr($mailbox['email'], 0, strrpos($mailbox['email'], '@')).'@'.$domain;
 }
 $client = isset($_POST['client']) && in_array($_POST['client'], array('thunderbird', 'android', 'outlook', 'apple'), true) ? $_POST['client'] : 'thunderbird';
 

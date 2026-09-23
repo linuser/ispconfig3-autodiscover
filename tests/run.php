@@ -145,19 +145,18 @@ $check('store: expired entry ignored', $store->get('old') === null);
 $inner = new FakeLookup();
 $cache = new AutodiscoverCachedLookup($inner, $store, 60);
 $cache->find('max@kunde.de');
-$acc = $cache->find('eva@kunde.de');
-$check('cache: second address of a domain served from cache', count($inner->calls) === 1);
-$check('cache: login built for the cached address', $acc?->login === 'eva@kunde.de' && $acc->email === 'eva@kunde.de');
+$cache->find('eva@kunde.de');
+$check('cache: addresses always go to the API (mailbox check)', count($inner->calls) === 2);
+$cache->find('%EMAILADDRESS%@kunde.de');
+$acc = $cache->find('%EMAILADDRESS%@kunde.de');
+$check('cache: requests without address cached per domain', count($inner->calls) === 3 && $acc?->domain === 'kunde.de');
 $before = count(glob($private . '/*'));
-foreach (['a@fremd.de', 'b@fremd.de', 'c@x' . bin2hex(random_bytes(3)) . '.de'] as $e) {
+foreach (['%EMAILADDRESS%@fremd.de', 'b@fremd.de', 'c@x' . bin2hex(random_bytes(3)) . '.de'] as $e) {
     $cache->find($e);
 }
 $check('cache: unknown domains are not stored', count(glob($private . '/*')) === $before);
-$inner2 = new FakeLookup();
-$cache2 = new AutodiscoverCachedLookup($inner2, new AutodiscoverStore($tmpdir(0700)), 60);
-$acc = $cache2->find('custom@kunde.de');
-$cache2->find('max@kunde.de');
-$check('cache: result with custom login is not stored', $acc?->login === 'c-login' && count($inner2->calls) === 2);
+$acc = $cache->find('custom@kunde.de');
+$check('cache: custom login of an address passes through', $acc?->login === 'c-login');
 
 echo "-- Fix 3 + 5: remote API function\n";
 require __DIR__ . '/stubs/ispconfig.php';
@@ -171,8 +170,11 @@ $check('api: alias domain resolved to real domain', $res['active'] && $res['doma
 $check('api: host from server config', $res['host'] === 'mx.hoster.tld');
 $check('api: unknown domain inactive', $api->autodiscover_lookup('s', 'x@fremd.de') === ['active' => false]);
 $check('api: mail domain without mailboxes inactive', $api->autodiscover_lookup('s', 'x@nurweiterleitung.de') === ['active' => false]);
-$res = $api->autodiscover_lookup('s', 'gibtsnicht@kunde.de');
-$check('api: unknown mailbox of a domain with mailboxes still answered (no enumeration)', $res['active'] === true && $res['custom_login'] === '');
+$check('api: mailbox that does not exist gets nothing', $api->autodiscover_lookup('s', 'gibtsnicht@kunde.de') === ['active' => false]);
+$res = $api->autodiscover_lookup('s', '%EMAILADDRESS%@kunde.de');
+$check('api: request without address gets the domain settings', $res['active'] === true && $res['custom_login'] === '');
+$check('api: alias domain address maps to an existing mailbox', $api->autodiscover_lookup('s', 'custom@alias.de')['active'] === true);
+$check('api: alias domain address without mailbox gets nothing', $api->autodiscover_lookup('s', 'nobody@alias.de') === ['active' => false]);
 $_SESSION['client_login'] = 1;
 try {
     $api->autodiscover_lookup('s', 'max@kunde.de');

@@ -22,3 +22,5 @@ $wb['not_ok_txt'] = 'nicht OK';
 $wb['points_to_txt'] = 'zeigt auf';
 $wb['change_txt'] = 'ändern, aktuell';
 $wb['preview_txt'] = 'Vorschau';
+$wb['checked_at_txt'] = 'DNS geprüft um %s';
+$wb['refresh_txt'] = 'DNS neu prüfen';

@@ -23,3 +23,4 @@ $wb['setup_open_txt'] = 'Einrichtungsseite öffnen';
 $wb['setup_link_txt'] = 'Link zum Weitergeben (auf dem Handy öffnen):';
 $wb['apple_qr_txt'] = 'QR-Code mit der Kamera des iPhone/iPad scannen – das Profil öffnet sich, unter Einstellungen → Profil geladen installieren. Server und Benutzername sind enthalten, der Benutzer gibt nur noch sein Passwort ein.';
 $wb['setup_qr_txt'] = 'QR-Code mit dem Android-Handy scannen – die Einrichtungsseite mit allen Werten öffnet sich.';
+$wb['page_desc_txt'] = 'Zeigt, was ein Mailprogramm für diese Adresse bekommt – nur für Postfächer, die es gibt. Die Abfrage läuft wie beim Client (über autoconfig.&lt;domain&gt; bzw. den öffentlichen Host), aber lokal auf diesem Server – DNS-Einträge müssen dafür noch nicht gesetzt sein.';
