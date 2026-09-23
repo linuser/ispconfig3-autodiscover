@@ -7,7 +7,11 @@
 
 /*
  * Command line for this extension:
- *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing
+ *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing|purge
+ *
+ * purge removes everything, also what uninstall keeps on purpose (config with
+ * API password, remote user, certificates in acme.sh). Without --yes it only
+ * shows what would be removed.
  *
  * signing gets the certificate for signing Apple profiles (only with
  * profile_signing => true in config.php).
@@ -32,8 +36,8 @@ if(posix_getuid() != 0) {
 
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
-if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs', 'signing'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing\n");
+if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs', 'signing', 'purge'), true)) {
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing|purge [--yes]\n");
 	exit(1);
 }
 
@@ -54,6 +58,29 @@ if($action == 'status') {
 	}
 	echo $name." not installed\n";
 	exit(1);
+}
+
+if($action == 'purge') {
+	$conf_dir = '/etc/ispconfig-autodiscover';
+	$cfg = is_file($conf_dir.'/config.php') ? include $conf_dir.'/config.php' : array();
+	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/remove.inc.php';
+	$app->uses('getconf');
+	$server = $app->getconf->get_server_config($conf['server_id'], 'server');
+	$steps = autodiscover_remove::plan($cfg, $server['hostname'], $conf_dir, 'file_exists');
+
+	echo "Removes the autodiscover extension completely:\n";
+	foreach($steps as $step) echo '  - '.autodiscover_remove::describe($step, $conf_dir)."\n";
+	echo "Not removed: DNS records at the DNS provider (_autodiscover._tcp, autoconfig, SRV) - delete them there.\n";
+	if(!in_array('--yes', $argv, true)) {
+		echo "\nNothing changed. Run again with --yes to remove.\n";
+		exit(0);
+	}
+	$master_local = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host']
+		&& $conf['dbmaster_database'] == $conf['db_database'] && $conf['dbmaster_port'] == $conf['db_port']);
+	foreach(autodiscover_remove::run($app, $steps, $conf_dir, $master_local) as $line) echo 'done: '.$line."\n";
+	$errors = $app->extension_installer->getErrors();
+	foreach($errors as $error) fwrite(STDERR, $error."\n");
+	exit(empty($errors) ? 0 : 1);
 }
 
 if($action == 'signing') {

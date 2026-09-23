@@ -330,6 +330,26 @@ file_put_contents($tmp_pool, "[global]\nerror_log = /dev/null\n" . str_replace([
 exec('php-fpm -t -y ' . escapeshellarg($tmp_pool) . ' 2>&1', $o, $rc);
 $check('pool: syntax accepted by php-fpm -t', $rc === 0);
 
+echo "-- Removal (cli.php purge)\n";
+require_once __DIR__ . '/../autodiscover/install/remove.inc.php';
+$types = fn(array $steps) => array_map(fn($st) => $st[0] . ':' . $st[1] . ($st[2] ? ':' . $st[2] : ''), $steps);
+$cd = '/etc/ispconfig-autodiscover';
+$plan = autodiscover_remove::plan(['public_host' => 'server.hoster.tld'], 'server.hoster.tld', $cd, fn($p) => true);
+$check('purge: panel certificate never removed (public_host = hostname)', !in_array('acme:server.hoster.tld:ecc', $types($plan), true));
+$plan = autodiscover_remove::plan(['public_host' => 'autodiscover.hoster.tld', 'profile_signing' => true], 'server.hoster.tld', $cd,
+    fn($p) => in_array($p, ["$cd/ssl/autodiscover.hoster.tld.crt", "$cd/signing/profile.crt", "$cd/ssl/autoconfig.main"], true));
+$check('purge: own certificates (TLS ecc, signing rsa, autoconfig) removed from acme.sh',
+    array_slice($types($plan), 0, 3) === ['acme:autodiscover.hoster.tld:ecc', 'acme:autodiscover.hoster.tld:rsa', 'acme:autoconfig.main:ecc']);
+$check('purge: remote user, modules, uninstall, config dir', array_slice($types($plan), 3) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'dir:' . $cd]);
+$check('purge: certificates first (they read the config dir), config dir last', $plan[0][0] === 'acme' && end($plan)[0] === 'dir');
+$plan = autodiscover_remove::plan([], 'server.hoster.tld', $cd, fn($p) => false);
+$check('purge: works without config', $types($plan) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'dir:' . $cd]);
+$check('purge: acme.sh remove quoted, ecc flag only for ecc', autodiscover_remove::acmeRemoveCommand('a.de', 'ecc') === "'/root/.acme.sh/acme.sh' --remove -d 'a.de' --ecc 2>&1"
+    && !str_contains(autodiscover_remove::acmeRemoveCommand('a.de', 'rsa'), '--ecc'));
+$outside = $tmpdir(0700);
+autodiscover_remove::run(null, [['dir', $outside, ''], ['dir', '/etc/ispconfig-autodiscover/../passwd', '']], $cd, false);
+$check('purge: never deletes directories outside /etc/ispconfig-autodiscover', is_dir($outside));
+
 echo "-- DNS check: points to this server?\n";
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';
 $srv = fn(string $t, int $port, int $pri = 0, int $w = 0) => ['host' => 'x', 'type' => 'SRV', 'pri' => $pri, 'weight' => $w, 'port' => $port, 'target' => $t];

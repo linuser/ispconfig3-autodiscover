@@ -1,0 +1,125 @@
+<?php
+
+/*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
+ * Complete removal ("cli.php purge"): everything uninstall leaves on purpose
+ * (config, remote user, certificates) is removed as well. plan() is pure and
+ * tested; it never touches the panel certificate of ISPConfig, even when it
+ * was used as certificate for public_host.
+ */
+
+class autodiscover_remove {
+
+	const ACME = '/root/.acme.sh/acme.sh';
+
+	/**
+	 * @param array  $cfg       config.php of the extension (may be empty)
+	 * @param string $hostname  server hostname from ISPConfig
+	 * @param string $conf_dir  /etc/ispconfig-autodiscover
+	 * @param callable $exists  path => bool (file_exists, injectable for tests)
+	 * @return array list of steps: array(type, target, extra)
+	 */
+	public static function plan($cfg, $hostname, $conf_dir, $exists) {
+		$steps = array();
+		$public_host = isset($cfg['public_host']) ? (string)$cfg['public_host'] : '';
+
+		// TLS certificate of an own public_host (with the server hostname the panel certificate is used)
+		if($public_host != '' && $public_host != $hostname && $exists($conf_dir.'/ssl/'.$public_host.'.crt')) {
+			$steps[] = array('acme', $public_host, 'ecc');
+		}
+		// Signing certificate (RSA) for public_host
+		$signing_dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $conf_dir.'/signing';
+		if($public_host != '' && $exists($signing_dir.'/profile.crt')) {
+			$steps[] = array('acme', $public_host, 'rsa');
+		}
+		// Certificate for autoconfig.<domain>, keyed in acme.sh by its first name
+		if($exists($conf_dir.'/ssl/autoconfig.main')) {
+			$steps[] = array('acme', 'autoconfig.main', 'ecc');
+		}
+		$steps[] = array('remote_user', 'autodiscover', '');
+		$steps[] = array('modules', 'autodiscover', '');
+		$steps[] = array('uninstall', 'autodiscover', '');
+		$steps[] = array('dir', $conf_dir, '');
+		if($signing_dir !== $conf_dir.'/signing') $steps[] = array('dir', $signing_dir, '');
+		return $steps;
+	}
+
+	/** Human-readable line per step. */
+	public static function describe($step, $conf_dir) {
+		list($type, $target, $extra) = $step;
+		switch($type) {
+			case 'acme':
+				$name = $target == 'autoconfig.main' ? 'autoconfig.<domain> ('.trim((string)@file_get_contents($conf_dir.'/ssl/autoconfig.main')).')' : $target;
+				return 'acme.sh: stop renewing and delete the certificate '.$name.' ('.strtoupper($extra).')';
+			case 'remote_user': return 'ISPConfig: delete the remote user "'.$target.'" and its sessions';
+			case 'modules': return 'ISPConfig: remove the module "'.$target.'" from the panel users';
+			case 'uninstall': return 'Extension: uninstall (vhost, PHP-FPM pool, user ispautodiscover, responder, cache, cron, panel module, extension dir)';
+			case 'dir': return 'Delete '.$target.' (config.php with API password, public.json, certificates)';
+		}
+		return $type.' '.$target;
+	}
+
+	/** acme.sh arguments to forget a certificate; the files in its dir are removed too. */
+	public static function acmeRemoveCommand($domain, $type) {
+		return escapeshellarg(self::ACME).' --remove -d '.escapeshellarg($domain).($type == 'ecc' ? ' --ecc' : '').' 2>&1';
+	}
+
+	/**
+	 * Runs the plan. Returns the log lines.
+	 * @param object $app ISPConfig server app (db, dbmaster, extension_installer)
+	 */
+	public static function run($app, $steps, $conf_dir, $master_local) {
+		$log = array();
+		foreach($steps as $step) {
+			list($type, $target, $extra) = $step;
+			switch($type) {
+				case 'acme':
+					$domain = $target == 'autoconfig.main' ? trim((string)@file_get_contents($conf_dir.'/ssl/autoconfig.main')) : $target;
+					if($domain == '' || !is_executable(self::ACME)) break;
+					exec(self::acmeRemoveCommand($domain, $extra));
+					$dir = '/root/.acme.sh/'.$domain.($extra == 'ecc' ? '_ecc' : '');
+					if(preg_match('#^/root/\.acme\.sh/[a-z0-9.-]+(_ecc)?$#', $dir) && is_dir($dir)) exec('rm -rf '.escapeshellarg($dir));
+					$log[] = 'certificate '.$domain.' ('.$extra.') removed from acme.sh';
+					break;
+				case 'remote_user':
+					if(!$master_local) {
+						$log[] = 'remote user "'.$target.'": not on this server (master database elsewhere), delete it in the panel';
+						break;
+					}
+					$rec = $app->dbmaster->queryOneRecord('SELECT remote_userid FROM remote_user WHERE remote_username = ?', $target);
+					if($rec) {
+						$app->dbmaster->query('DELETE FROM remote_session WHERE remote_userid = ?', $rec['remote_userid']);
+						$app->dbmaster->query('DELETE FROM remote_user WHERE remote_userid = ?', $rec['remote_userid']);
+						$log[] = 'remote user "'.$target.'" deleted';
+					}
+					break;
+				case 'modules':
+					if(!$master_local) break;
+					foreach($app->dbmaster->queryAllRecords("SELECT userid, modules FROM sys_user WHERE FIND_IN_SET(?, modules)", $target) as $u) {
+						$mods = array_values(array_diff(explode(',', $u['modules']), array($target)));
+						$app->dbmaster->query('UPDATE sys_user SET modules = ? WHERE userid = ?', implode(',', $mods), $u['userid']);
+					}
+					$log[] = 'module "'.$target.'" removed from the panel users';
+					break;
+				case 'uninstall':
+					if(is_dir('/usr/local/ispconfig/extensions/'.$target)) {
+						$app->extension_installer->uninstall_extension($target);
+						$app->extension_installer->scan_extensions();
+						$log[] = 'extension uninstalled';
+					}
+					break;
+				case 'dir':
+					if(preg_match('#^/etc/ispconfig-autodiscover(/[a-z0-9_-]+)?$#', $target) && is_dir($target)) {
+						exec('rm -rf '.escapeshellarg($target));
+						$log[] = $target.' deleted';
+					}
+					break;
+			}
+		}
+		return $log;
+	}
+}

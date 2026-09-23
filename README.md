@@ -31,6 +31,8 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 tools/deploy.sh root@server.example.com
 ```
 
+Entfernen: `tools/remove.sh root@server.example.com` (zeigt vorher, was entfernt wird).
+
 Danach im Panel *System → ISPConfig Benutzer → admin* das Modul **autodiscover** aktivieren, neu anmelden,
 unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. Details: [Installation](docs/installation.md).
 

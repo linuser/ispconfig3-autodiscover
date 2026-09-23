@@ -166,18 +166,34 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php disable
 Entfernt das Panel-Modul und schaltet den vhost ab (Webserver-Reload). Konfiguration,
 Responder und Remote-User bleiben; `enable` stellt alles wieder her.
 
-## Deinstallieren
+## Entfernen
+
+Vom eigenen Rechner aus:
 
 ```sh
-php /usr/local/ispconfig/extensions/autodiscover/install/cli.php uninstall
+tools/remove.sh root@server.example.com               # alles, fragt vorher nach
+tools/remove.sh root@server.example.com --keep-config # nur deinstallieren
 ```
 
-Entfernt Panel-Modul, vhost, `/var/www/ispconfig-autodiscover`, den Cache und das Extension-Verzeichnis.
+**Alles entfernen** (`cli.php purge`) zeigt zuerst die Liste und entfernt erst nach Bestätigung:
 
-**Bleiben bestehen** (bewusst, von Hand entfernen):
-- `/etc/ispconfig-autodiscover/` (Konfiguration mit API-Passwort)
-- Remote-User `autodiscover` (*System → Entfernte Benutzer*)
-- DNS-Einträge beim DNS-Anbieter
+- die eigenen Zertifikate aus acme.sh (TLS für einen eigenen `public_host`, Signier-Zertifikat,
+  Zertifikat für `autoconfig.<domain>`) – sie werden dann nicht mehr verlängert. Das Panel-Zertifikat von
+  ISPConfig wird nie angefasst, auch wenn es als Zertifikat für `public_host` diente.
+- den Remote-User `autodiscover` samt Sitzungen
+- das Modul `autodiscover` aus den Einstellungen der Panel-Benutzer
+- die Extension selbst: vhost, PHP-FPM-Pool, Benutzer `ispautodiscover`, Responder, Cache, Cron-Job,
+  Panel-Modul, Extension-Verzeichnis
+- `/etc/ispconfig-autodiscover` (Konfiguration mit API-Passwort, Zertifikate)
+
+Direkt auf dem Server: `php /usr/local/ispconfig/extensions/autodiscover/install/cli.php purge` zeigt nur
+an, was entfernt würde; mit `--yes` wird entfernt.
+
+**Nur deinstallieren** (`cli.php uninstall` bzw. `--keep-config`) lässt Konfiguration, Remote-User und
+Zertifikate stehen, damit eine spätere Installation sie wiederverwendet.
+
+**In beiden Fällen bleiben** die DNS-Einträge beim DNS-Anbieter (`_autodiscover._tcp`, `autoconfig`,
+SRV-Einträge) – dort von Hand löschen.
 
 ## Status
 

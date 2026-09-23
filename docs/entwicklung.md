@@ -6,9 +6,10 @@
 autodiscover/                      Extension-Paket
   version                          Versionsnummer
   install/installer.php            Klasse autodiscover_installer (enable/disable/uninstall)
-  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|certs|signing
+  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|certs|signing|purge
   install/autoconfig_tls.inc.php   Zertifikat für autoconfig.<domain> (Namen, DNS-Prüfung, acme.sh, vhost-Block)
   install/profile_signing.inc.php  Zertifikat zum Signieren der Apple-Profile (acme.sh, RSA)
+  install/remove.inc.php           vollständiges Entfernen (cli.php purge): Plan und Ausführung
   install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
   interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), preview.php (Vorschau), info.php (Info), Sprachdateien
     js/qrcode.js                   qrcode-generator 2.0.4 (MIT), QR-Codes in der Vorschau
@@ -30,6 +31,7 @@ tests/
   e2e/apache.sh, e2e/nginx.sh      E2E mit echtem Webserver
   e2e/mock-api.php                 Attrappe der ISPConfig JSON-API
 tools/deploy.sh                    Extension auf einen Server kopieren und installieren
+tools/remove.sh                    Extension von einem Server entfernen (alles oder nur deinstallieren)
 tools/build-package.sh             Paket für das ISPConfig-Repository bauen (dist/: .pkg, .sha256, .json)
 ```
 

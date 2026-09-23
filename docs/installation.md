@@ -44,6 +44,8 @@ Manuell auf dem Server geht dasselbe mit:
 php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install
 ```
 
+Entfernen: `tools/remove.sh root@server.example.com`, siehe [Betrieb → Entfernen](betrieb.md#entfernen).
+
 Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.pkg`, ein ZIP) nach
 `/usr/local/ispconfig/extensions/` entpacken und dann `cli.php install` aufrufen.
 
