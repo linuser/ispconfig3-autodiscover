@@ -53,10 +53,14 @@ Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.
    - Remote-User `autodiscover` mit Zufallspasswort anlegen, nur Funktion `autodiscover_lookup`,
      nur von `127.0.0.1`/`::1` (nur wenn die Master-Datenbank lokal ist, siehe Multiserver)
    - `config.php` mit Server-Hostname, API-URL und Passwort schreiben
-3. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
-   `/var/lib/ispconfig-autodiscover` anlegen.
-4. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
-   Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
+   - Mail-Hostname aus dem Postfix-Zertifikat erkennen (`mail_hosts`), falls es nicht auf den
+     Server-Hostnamen lautet
+3. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
+4. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
+   `/var/lib/ispconfig-autodiscover` anlegen; mit `autoconfig_tls` den täglichen Cron-Job
+   `/etc/cron.d/ispconfig-autodiscover` anlegen.
+5. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
+   bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
 
 Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`).
 Der Webserver bleibt dabei immer mit gültiger Konfiguration.
@@ -64,14 +68,20 @@ Der Webserver bleibt dabei immer mit gültiger Konfiguration.
 ## Panel-Modul freischalten
 
 *System → ISPConfig Benutzer → admin → Module*: **autodiscover** anhaken, speichern, ab- und wieder anmelden.
-Im Menü erscheint *Autodiscover* mit den Seiten *DNS-Einträge* und *Info* (nur für Administratoren).
-*Info* zeigt Version, Autor, den Status dieser Installation (öffentlicher Host, Mail-Hostnamen, vhost aktiv,
-ISPConfig-Version) und die Endpunkte. Die Autorenangaben stehen in
+Im Menü erscheint *Autodiscover* mit den Seiten *DNS-Einträge*, *Vorschau* und *Info* (nur für
+Administratoren).
+
+- *Vorschau*: was ein Client für eine Adresse bekommt (Thunderbird, Android, Outlook, Apple), mit
+  QR-Code und Link zum Weitergeben für das Apple-Profil und die Android-Einrichtungsseite, siehe
+  [Betrieb](betrieb.md#apple-profil-an-benutzer-weitergeben).
+- *Info*: Version, Autor, Lizenz, Status dieser Installation (öffentlicher Host, Mail-Hostnamen,
+  Erreichbarkeit per HTTP/HTTPS, Zertifikat für `autoconfig.<domain>`, ISPConfig-Version), die Werte für
+  die manuelle Einrichtung in aktuellen Outlook-Versionen und die Endpunkte. Die Autorenangaben stehen in
 `autodiscover/interface/web/autodiscover/lib/about.conf.php`.
 
 ## DNS-Einträge anlegen
 
-Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS records*
+Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS-Einträge*
 
 - prüft für jede Maildomain live alle fünf Einträge darauf, ob sie **auf diesen Server zeigen**:
   SRV-Einträge mit exakt dem erwarteten Ziel (Name im Zertifikat) und Port, `autoconfig` auf die IPs von
@@ -87,15 +97,28 @@ Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS records*
   Anzahl der Postfächer; Filter *Alle* zeigt alle aktiven Maildomains,
 - lässt sich nach Domain durchsuchen, nach Status (alle / OK / nicht OK / zeigt woandershin) filtern und nach Domain, Mailserver,
   Postfächern oder Status sortieren (Spaltenkopf anklicken, erneuter Klick kehrt die Reihenfolge um),
-- zeigt oben, wie viele Maildomains mit Postfach vollständig sind.
+- zeigt oben, wie viele Maildomains mit Postfach vollständig sind und wann das DNS geprüft wurde;
+  Ergebnisse gelten 10 Minuten, **DNS neu prüfen** fragt sofort neu ab.
 
 Existiert für `autoconfig` bereits ein anderer Eintrag (z. B. ein A-Record auf eine andere IP), diesen
 anpassen statt den CNAME zusätzlich anzulegen – CNAME und andere Einträge mit demselben Namen schließen
 sich aus.
 
+## Optional: HTTPS für autoconfig.&lt;domain&gt;
+
+Damit Thunderbird für Android die Einstellungen als verifiziert übernimmt: in `config.php`
+`'autoconfig_tls' => true` setzen, dann
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
+```
+
+Holt ein Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>`, die schon auf den Server zeigen, und
+richtet den täglichen Abgleich ein. Details: [Konfiguration](konfiguration.md), [Betrieb](betrieb.md).
+
 ## Prüfen
 
-Siehe [Betrieb → Testen mit curl](betrieb.md#testen-mit-curl).
+Siehe [Betrieb → Testen mit curl](betrieb.md#testen-mit-curl) oder im Panel *Autodiscover → Vorschau*.
 
 ## Multiserver
 

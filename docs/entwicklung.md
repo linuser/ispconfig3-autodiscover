@@ -6,16 +6,18 @@
 autodiscover/                      Extension-Paket
   version                          Versionsnummer
   install/installer.php            Klasse autodiscover_installer (enable/disable/uninstall)
-  install/cli.php                  Kommandozeile enable|disable|uninstall|status
+  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|certs
+  install/autoconfig_tls.inc.php   Zertifikat für autoconfig.<domain> (Namen, DNS-Prüfung, acme.sh, vhost-Block)
   install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
-  interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), info.php (Info), Sprachdateien
+  interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), preview.php (Vorschau), info.php (Info), Sprachdateien
+    js/qrcode.js                   qrcode-generator 2.0.4 (MIT), QR-Codes in der Vorschau
     lib/about.conf.php             Autor, E-Mail, Website, Lizenz für die Info-Seite
     lib/dns_check.inc.php          Auswertung der DNS-Einträge (ok / zeigt woandershin / fehlt), ohne DNS testbar
     lib/classes/remote.d/          Remote-API-Funktion autodiscover_lookup
     lib/remote.conf.php            Funktionsgruppe "Autodiscover functions" für die Remote-User-Maske
   responder/                       öffentlicher Endpunkt
     index.php                      Front-Controller
-    lib/responder.inc.php          Routing und XML/Plist für die Clients (AutodiscoverResponder)
+    lib/responder.inc.php          Routing, XML/Plist für die Clients, Einrichtungsseite /setup (AutodiscoverResponder)
     lib/lookup.inc.php             API-Client, Cache (AutodiscoverStore, AutodiscoverCachedLookup)
   nginx/, apache/                  vhost-Vorlagen
   conf/config.sample.php           Vorlage für /etc/ispconfig-autodiscover/config.php

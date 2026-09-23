@@ -18,8 +18,11 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
   optional ein automatisch gepflegtes Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>` (HTTPS)
 - Apple-Profil und Android-Einrichtungsseite auch als **QR-Code**: scannen, nur noch Passwort eingeben
-- Panel-Seite *Autodiscover* prüft pro Maildomain die DNS-Einträge live und liefert die fehlenden zum
-  Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Statusfilter und Sortierung
+- nur für Postfächer, die es gibt – für nicht angelegte Adressen wird nichts erzeugt
+- Panel: *DNS-Einträge* prüft pro Maildomain live, ob die Einträge auf den Server zeigen, und liefert die
+  fehlenden zum Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Filter und
+  Sortierung; *Vorschau* zeigt, was ein Client bekommt, mit QR-Code und Link zum Weitergeben; *Info* zeigt
+  Status, Zertifikat und Werte für die manuelle Einrichtung
 
 ## Schnellstart
 
@@ -45,18 +48,18 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.4.0 – seit 2026-09-23 im Einsatz auf `server.hoster.tld` (ISPConfig 3.3.2p1, nginx, Debian 13),
-öffentlicher Host `autodiscover.hoster.tld` mit eigenem Let's-Encrypt-Zertifikat.
+Version 0.4.1 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |
 |---|---|
-| Responder (alle Clients, Sicherheitsverhalten) | Unit-Tests |
-| Apache-Vorlage mit PHP-FPM | E2E mit echtem Apache (macOS) |
-| nginx-Vorlage | E2E mit echtem nginx 1.26 (Debian 13), isoliert auf einem ISPConfig-Server |
-| Remote-API-Funktion | Unit-Tests gegen nachgebaute ISPConfig-Klassen |
-| Installer, `cli.php`, Remote-API-Funktion im echten ISPConfig | live auf server.hoster.tld (nginx) |
-| Panel-Seiten DNS-Einträge, Vorschau, Info | im Panel auf server.hoster.tld benutzt |
-| Installer mit Apache | **nur Code-Review** |
-| Apache mit mod_fcgid | **nur Code-Review** |
+| Responder (alle Clients, Einrichtungsseite, Sicherheitsverhalten) | Unit-Tests |
+| Remote-API-Funktion, DNS-Auswertung, Zertifikatslogik, Installer-Hilfsfunktionen | Unit-Tests (gegen nachgebaute ISPConfig-Klassen) |
+| nginx-Vorlage inkl. HTTPS für `autoconfig.<domain>` | E2E mit echtem nginx 1.26 (Debian 13) und produktiv |
+| Apache-Vorlage mit PHP-FPM inkl. HTTPS für `autoconfig.<domain>` | E2E mit echtem Apache (macOS) |
+| Installer, `cli.php` (inkl. `certs`), Remote-API im echten ISPConfig | produktiv (nginx) |
+| Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
+| Installer mit Apache in echtem ISPConfig, Apache mit mod_fcgid | **nur Code-Review** |
+| Thunderbird für Android auf einem echten Gerät | **nicht getestet** (Verhalten aus dem Quellcode der App abgeleitet) |
 
 Auf Apache-Servern vor dem produktiven Einsatz auf einer Test-Installation ausprobieren.

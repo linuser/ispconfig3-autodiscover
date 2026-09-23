@@ -25,6 +25,9 @@ Anfragen ohne Adresse (Thunderbird für Android) bekommen nur die Servereinstell
 | Injection | Adressen und Hostnamen werden streng validiert (inkl. IDN), alle Ausgaben XML-escaped, eingehendes XML wird nicht geparst (kein XXE), SQL nur mit Platzhaltern. |
 | Unerwartete Eingaben | Nur Strings werden als Parameter akzeptiert, Request-Body auf 64 KB begrenzt, nur die Autodiscover-Pfade erreichen PHP. |
 | Panel-Seiten | Nur für Administratoren (`is_admin()` zusätzlich zur Modul-Freigabe). Alle Ausgaben escaped, Such- und Sortierparameter über Whitelists, keine schreibenden Aktionen (daher kein CSRF-Risiko). *Vorschau* und *Info* stellen Anfragen vom Server aus, aber nur an `127.0.0.1` (per `CURLOPT_RESOLVE`) mit einem Hostnamen aus einer validierten Adresse bzw. `public_host`, ohne Weiterleitungen – kein SSRF auf beliebige Ziele. Werte aus fremdem DNS (z. B. ein falscher SRV-Eintrag eines Kunden) werden nur escaped angezeigt. |
+| Einrichtungsseite `/setup` | Nur über HTTPS (HTTP leitet auf den festen `public_host` um), kein JavaScript, strikte Content-Security-Policy (`default-src 'none'`), `Referrer-Policy: no-referrer`, alle Werte escaped, nur für vorhandene Postfächer. |
+| Zertifikat für `autoconfig.<domain>` | Standardmäßig aus. Namen nur aus ISPConfig (Maildomains mit Postfach), nur wenn der DNS-Eintrag auf den Server zeigt; acme.sh-Argumente escaped; eigener HTTPS-Block mit genau diesen Namen (kein Muster), der nur den Autoconfig-Pfad ausliefert; Schlüssel in `/etc/ispconfig-autodiscover/ssl` (0700), das Panel sieht nur Namen und Ablaufdatum. |
+| QR-Codes | Werden im Browser aus dem Link erzeugt, der auch als Text daneben steht; Bibliothek unverändert mitgeliefert, keine externen Aufrufe. |
 | Kaputte Webserver-Konfiguration | vhost wird erst nach erfolgreichem `nginx -t` / `apache2ctl -t` aktiviert. |
 
 ## Eigene Login-Namen
@@ -40,6 +43,8 @@ korrigiert ihn bei Bedarf. Wer die Ausgabe einschaltet, bekommt den Login-Namen 
   mod_evasive o. ä.).
 - `config.php` ist für die Gruppe `ispapps` lesbar, in der auch der Webserver-User ist. Der enthaltene
   Remote-User kann aber nur `autodiscover_lookup` von localhost aufrufen.
-- Das Apple-Profil ist **nicht signiert**; iOS/macOS zeigt „Nicht überprüft“.
+- Das Apple-Profil ist **nicht signiert**; iOS/macOS zeigt „Nicht überprüft“. Es enthält kein Passwort.
+- Wer eine vorhandene Adresse kennt, kann sich Profil, Einrichtungsseite und QR-Code dazu erzeugen; enthalten
+  sind nur Servername, Ports und Benutzername.
 - Zu viele fehlgeschlagene API-Logins sperren `127.0.0.1` für 5 Minuten für alle lokalen API-Nutzer
   (Verhalten von ISPConfig).

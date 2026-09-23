@@ -3,9 +3,10 @@
 ## Datenfluss
 
 ```
-Mailprogramm
-  │  HTTPS public_host        (Outlook über SRV, Apple, Autodiscover v2)
-  │  HTTP  autoconfig.<domain> (Thunderbird)
+Mailprogramm / Browser
+  │  HTTPS public_host         (Outlook über SRV, Apple-Profil, Autodiscover v2, Einrichtungsseite /setup)
+  │  HTTPS autoconfig.<domain> (Thunderbird, Thunderbird für Android – mit autoconfig_tls)
+  │  HTTP  autoconfig.<domain> (Thunderbird, Fallback)
   ▼
 nginx / Apache  ── vhost 999-/000-ispconfig-autodiscover.vhost
   │  nur die Autodiscover-Pfade, alles andere 404
@@ -33,7 +34,9 @@ ISPConfig-Tabellen liest.
 | Kommandozeile | `autodiscover/install/cli.php` | |
 | Panel-Modul | `autodiscover/interface/web/autodiscover/` | Kopie in `/usr/local/ispconfig/interface/web/autodiscover` |
 | Remote-API-Funktion | `…/lib/classes/remote.d/autodiscover.inc.php` | wird von ISPConfig automatisch geladen |
-| Panel-Seiten | `records.php` (DNS-Einträge), `preview.php` (Vorschau), `info.php` (Info), `lib/dns_check.inc.php` | im Panel unter *Autodiscover* |
+| Panel-Seiten | `records.php` (DNS-Einträge), `preview.php` (Vorschau mit QR-Codes), `info.php` (Info), `lib/dns_check.inc.php` | im Panel unter *Autodiscover* |
+| QR-Code-Bibliothek | `…/autodiscover/js/qrcode.js` (qrcode-generator 2.0.4, MIT) | vom Panel ausgeliefert, im Browser ausgeführt |
+| Zertifikat für `autoconfig.<domain>` | `autodiscover/install/autoconfig_tls.inc.php` | `cli.php certs`, täglich per Cron |
 | Responder | `autodiscover/responder/` | Kopie in `/var/www/ispconfig-autodiscover/` |
 | vhost-Vorlagen | `autodiscover/nginx/`, `autodiscover/apache/` | `sites-available` + Link in `sites-enabled` |
 | Konfigurationsvorlage | `autodiscover/conf/config.sample.php` | `/etc/ispconfig-autodiscover/config.php` |
@@ -51,7 +54,10 @@ für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuf
 | `/var/lib/ispconfig-autodiscover/` (Cache) | ispapps, 0700 | entfernt |
 | vhost in `sites-available`/`sites-enabled` | root | entfernt |
 | `/etc/ispconfig-autodiscover/config.php` | root:ispapps, 0640 | **bleibt** |
-| `/etc/ispconfig-autodiscover/public_host` (für die Panel-Seite) | root, 0644 | **bleibt** |
+| `/etc/ispconfig-autodiscover/public.json` (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus – für die Panel-Seiten, die `config.php` nicht lesen dürfen) | root, 0644 | **bleibt** |
+| `/etc/ispconfig-autodiscover/ssl/` (Zertifikate für eigenen `public_host` und `autoconfig.<domain>`) | root, 0700 | **bleibt** |
+| `/etc/cron.d/ispconfig-autodiscover` (nur mit `autoconfig_tls`) | root, 0644 | entfernt (auch beim Deaktivieren) |
+| Einträge in acme.sh (`/root/.acme.sh`) für die Zertifikate | root | **bleiben** (`acme.sh --remove -d …`) |
 | Remote-User `autodiscover` (Tabelle `remote_user`) | | **bleibt** |
 
 ## Genutzte ISPConfig-Tabellen
@@ -75,7 +81,11 @@ Indirekt über ISPConfig-Frameworks: `remote_session`, `attempts_login` (API-Log
 |---|---|
 | Eigene API-Funktion statt `mail_domain_get`/`mail_user_get` | Die Core-Funktionsgruppen erlauben auch Anlegen und Löschen. Der öffentliche Responder soll nur lesen können. |
 | Responder über die API statt direkt auf die Datenbank | Keine DB-Zugangsdaten im öffentlichen Teil; funktioniert auch auf Servern ohne Master-Datenbank. |
-| SRV für Outlook, `autoconfig` über HTTP für Thunderbird | Ein Zertifikat für alle Kundendomains. |
-| Nur bekannte Domains im Cache | Cache kann nicht von außen aufgebläht werden. |
+| SRV für Outlook, `autoconfig` über HTTP für Thunderbird | Grundausstattung ohne Zertifikat pro Kundendomain. |
+| Optional ein Sammelzertifikat für alle `autoconfig.<domain>` | Thunderbird für Android übernimmt Einstellungen laut Quellcode nur per HTTPS (oder DNSSEC-signiertem MX) als verifiziert. Nur Namen, die auf den Server zeigen; neu ausgestellt nur bei Änderungen. |
+| Nur Postfächer, die es gibt | Nichts wird für Adressen erzeugt, die noch nicht angelegt sind. Anfragen ohne Adresse bekommen die Domain-Einstellungen. |
+| Cache nur für Anfragen ohne Adresse | Adressen brauchen die Postfach-Prüfung; der Cache bleibt auf die Zahl der Maildomains begrenzt. |
+| Einrichtungsseite statt „Android-Profil“ | Android kennt kein Gegenstück zum Apple-Konfigurationsprofil; Gmail/Samsung haben keine offene Autoconfig. |
+| QR-Codes im Browser mit mitgelieferter Bibliothek | Keine externen Dienste, die Panel-CSP erlaubt nur Skripte vom eigenen Server. |
 | nginx: Datei `999-…`, Apache: `000-…` | nginx wählt unabhängig von der Reihenfolge, die Extension soll dort nicht Standard-vhost werden; Apache nimmt den ersten Treffer, die Extension muss vor Websites mit `*.domain` stehen. |
 | Eigene `cli.php` statt `ispc extension` | `ispc` akzeptiert nur Extensions aus dem offiziellen Repository. |

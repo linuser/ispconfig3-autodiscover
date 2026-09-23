@@ -26,8 +26,9 @@
 | Apache mit PHP-FPM | ✔ E2E (macOS-Apache) |
 | **Apache in einer echten ISPConfig-Installation, mod_fcgid** | ✘ offen |
 | **Multiserver** (Responder auf Server ohne Master-DB) | ⚠ funktioniert, Zugangsdaten aber von Hand |
-| Sprachen | de, en (Fallback en) |
-| Öffentlicher Quellcode-Link für den Repository-Eintrag (`link`) | ✘ offen |
+| Sprachen | de, en (Fallback en); Einrichtungsseite nach Browsersprache |
+| Zertifikate für Kundendomains nur auf Wunsch | ✔ `autoconfig_tls` standardmäßig aus |
+| Öffentlicher Quellcode-Link für den Repository-Eintrag (`link`) | ✘ offen – Repo liegt privat auf dem eigenen GitLab, Historie ist bereinigt; vor der Anfrage öffentlich machen |
 
 ## Paket bauen
 
@@ -44,11 +45,14 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 >
 > Hallo,
 >
-> ich habe für ISPConfig 3.3 eine Extension entwickelt, die Mailprogramme für alle Maildomains mit
-> Postfach automatisch einrichtet: Thunderbird (Mozilla Autoconfig), Outlook (Autodiscover inkl. v2) und
-> Apple Mail (Konfigurationsprofil). Im Panel gibt es eine Seite, die pro Maildomain die nötigen
-> DNS-Einträge live prüft (zeigen sie auf diesen Server?) und die fehlenden im Zonendatei-Format zum
-> Kopieren anbietet, eine Vorschau der Client-Antworten und eine Info-Seite.
+> ich habe für ISPConfig 3.3 eine Extension entwickelt, die Mailprogramme für alle Postfächer automatisch
+> einrichtet: Thunderbird und Thunderbird für Android (Mozilla Autoconfig), Outlook (Autodiscover inkl. v2)
+> und Apple Mail (Konfigurationsprofil, auch als QR-Code – der Benutzer gibt nur noch sein Passwort ein).
+> Für Gmail, Samsung E-Mail und andere Apps gibt es eine Einrichtungsseite mit allen Werten.
+> Im Panel gibt es eine Seite, die pro Maildomain die nötigen DNS-Einträge live prüft (zeigen sie auf
+> diesen Server?) und die fehlenden im Zonendatei-Format zum Kopieren anbietet, eine Vorschau der
+> Client-Antworten und eine Info-Seite. Optional holt die Extension ein Let's-Encrypt-Zertifikat für alle
+> `autoconfig.<domain>` und hält es aktuell.
 >
 > Umsetzung:
 > - Paket nach `docs/extensions` (Installer-Klasse, `file.list`), keine Änderungen am Core, keine eigenen

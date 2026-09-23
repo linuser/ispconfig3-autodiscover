@@ -18,7 +18,7 @@ Die ersten beiden Einträge prüft sie live (✔/✘), die übrigen sind optiona
 | Eintrag | Grund |
 |---|---|
 | `_autodiscover._tcp` SRV | Outlook fragt zuerst `https://kunde.de/autodiscover/…` und `https://autodiscover.kunde.de/…`. Beides hätte ein Zertifikat für die Kundendomain gebraucht. Der SRV-Eintrag leitet Outlook auf **einen** Host mit **einem** Zertifikat um. Outlook fragt dabei einmalig, ob es dem Server vertrauen soll – das ist normal. |
-| `autoconfig` CNAME | Thunderbird fragt `autoconfig.kunde.de`, zuerst per HTTPS, dann per HTTP. Über HTTP wird die Konfiguration ausgeliefert, deshalb ist auch hier kein Zertifikat pro Domain nötig. Ein A-/AAAA-Eintrag auf dieselbe IP funktioniert genauso. |
+| `autoconfig` CNAME | Thunderbird (auch für Android) fragt `autoconfig.kunde.de`, zuerst per HTTPS, dann per HTTP. Ohne weiteres Zutun kommt die Konfiguration über HTTP. Mit `autoconfig_tls` holt die Extension ein Zertifikat für alle `autoconfig.<domain>`, die auf den Server zeigen, dann auch per HTTPS – Voraussetzung ist genau dieser Eintrag. Ein A-/AAAA-Eintrag auf dieselbe IP funktioniert genauso. |
 | SRV für IMAP/Submission | Standardisierter Weg (RFC 6186/8314), den manche Clients zusätzlich nutzen. Schadet nicht. |
 
 Das Ziel der IMAP/Submission-Einträge muss der Name sein, auf den das **Mailserver-Zertifikat** ausgestellt
