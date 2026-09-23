@@ -1,6 +1,6 @@
 #!/bin/sh
 # Removes the extension from a server.
-#   tools/remove.sh root@server               everything (cli.php purge), asks before removing
+#   tools/remove.sh root@server               everything (cli.php purge), asks two questions first
 #   tools/remove.sh root@server --keep-config uninstall only; config, remote user and
 #                                             certificates stay for a later installation
 set -eu
@@ -12,11 +12,5 @@ if [ "${2:-}" = "--keep-config" ]; then
 	exit 0
 fi
 
-# Show the plan (changes nothing), then ask
-ssh "$target" "php $cli purge"
-printf '\nRemove all of this on %s? [y/N] ' "$target"
-read -r answer
-case "$answer" in
-	y|Y|j|J|yes|ja) ssh "$target" "php $cli purge --yes" ;;
-	*) echo "Nothing removed." ;;
-esac
+# The server shows the plan and asks two questions (type "yes", then its hostname)
+ssh -t "$target" "php $cli purge"

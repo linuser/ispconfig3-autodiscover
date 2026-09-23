@@ -171,11 +171,13 @@ Responder und Remote-User bleiben; `enable` stellt alles wieder her.
 Vom eigenen Rechner aus:
 
 ```sh
-tools/remove.sh root@server.example.com               # alles, fragt vorher nach
+tools/remove.sh root@server.example.com               # alles, mit zwei Sicherheitsfragen
 tools/remove.sh root@server.example.com --keep-config # nur deinstallieren
 ```
 
-**Alles entfernen** (`cli.php purge`) zeigt zuerst die Liste und entfernt erst nach Bestätigung:
+**Alles entfernen** (`cli.php purge`) zeigt zuerst die Liste und stellt dann **zwei Fragen**, damit das nicht
+aus Versehen oder auf dem falschen Server passiert: erst `yes` ausschreiben (`y` oder Enter reichen nicht),
+dann den **Hostnamen des Servers** eintippen. Erst danach wird entfernt:
 
 - die eigenen Zertifikate aus acme.sh (TLS für einen eigenen `public_host`, Signier-Zertifikat,
   Zertifikat für `autoconfig.<domain>`) – sie werden dann nicht mehr verlängert. Das Panel-Zertifikat von
@@ -186,8 +188,9 @@ tools/remove.sh root@server.example.com --keep-config # nur deinstallieren
   Panel-Modul, Extension-Verzeichnis
 - `/etc/ispconfig-autodiscover` (Konfiguration mit API-Passwort, Zertifikate)
 
-Direkt auf dem Server: `php /usr/local/ispconfig/extensions/autodiscover/install/cli.php purge` zeigt nur
-an, was entfernt würde; mit `--yes` wird entfernt.
+Direkt auf dem Server: `php /usr/local/ispconfig/extensions/autodiscover/install/cli.php purge` (braucht ein
+Terminal für die Fragen). Ohne Terminal, z. B. in Skripten, nur mit
+`--confirm-host=<hostname des servers>` – der Name muss exakt stimmen.
 
 **Nur deinstallieren** (`cli.php uninstall` bzw. `--keep-config`) lässt Konfiguration, Remote-User und
 Zertifikate stehen, damit eine spätere Installation sie wiederverwendet.

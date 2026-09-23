@@ -6,7 +6,7 @@
  */
 
 /*
- * Complete removal ("cli.php purge"): everything uninstall leaves on purpose
+ * Complete removal ("cli.php purge", after two questions): everything uninstall leaves on purpose
  * (config, remote user, certificates) is removed as well. plan() is pure and
  * tested; it never touches the panel certificate of ISPConfig, even when it
  * was used as certificate for public_host.

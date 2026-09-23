@@ -10,8 +10,9 @@
  *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing|purge
  *
  * purge removes everything, also what uninstall keeps on purpose (config with
- * API password, remote user, certificates in acme.sh). Without --yes it only
- * shows what would be removed.
+ * API password, remote user, certificates in acme.sh). It shows what would be
+ * removed and asks two questions (type "yes", then the hostname of this server);
+ * without a terminal only with --confirm-host=<hostname of this server>.
  *
  * signing gets the certificate for signing Apple profiles (only with
  * profile_signing => true in config.php).
@@ -37,7 +38,7 @@ if(posix_getuid() != 0) {
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
 if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs', 'signing', 'purge'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing|purge [--yes]\n");
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing|purge [--confirm-host=<hostname>]\n");
 	exit(1);
 }
 
@@ -71,9 +72,32 @@ if($action == 'purge') {
 	echo "Removes the autodiscover extension completely:\n";
 	foreach($steps as $step) echo '  - '.autodiscover_remove::describe($step, $conf_dir)."\n";
 	echo "Not removed: DNS records at the DNS provider (_autodiscover._tcp, autoconfig, SRV) - delete them there.\n";
-	if(!in_array('--yes', $argv, true)) {
-		echo "\nNothing changed. Run again with --yes to remove.\n";
-		exit(0);
+	// Two questions, so it does not happen by accident (or on the wrong server)
+	$hostname = $server['hostname'];
+	$confirm_host = null;
+	foreach($argv as $arg) {
+		if(strpos($arg, '--confirm-host=') === 0) $confirm_host = substr($arg, strlen('--confirm-host='));
+	}
+	if($confirm_host !== null) {
+		if($confirm_host !== $hostname) {
+			fwrite(STDERR, "\n--confirm-host does not match the hostname of this server (".$hostname."). Nothing changed.\n");
+			exit(1);
+		}
+	} else {
+		if(!function_exists('posix_isatty') || !posix_isatty(STDIN)) {
+			fwrite(STDERR, "\nNeeds a terminal for the two questions (or --confirm-host=<hostname>). Nothing changed.\n");
+			exit(1);
+		}
+		echo "\nQuestion 1/2: Remove all of this? Type 'yes': ";
+		if(trim((string)fgets(STDIN)) !== 'yes') {
+			echo "Nothing changed.\n";
+			exit(0);
+		}
+		echo "Question 2/2: Type the hostname of this server (".$hostname.") to confirm: ";
+		if(trim((string)fgets(STDIN)) !== $hostname) {
+			echo "Hostname does not match. Nothing changed.\n";
+			exit(0);
+		}
 	}
 	$master_local = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host']
 		&& $conf['dbmaster_database'] == $conf['db_database'] && $conf['dbmaster_port'] == $conf['db_port']);
