@@ -88,6 +88,9 @@ Indirekt über ISPConfig-Frameworks: `remote_session`, `attempts_login` (API-Log
 | Nur Postfächer, die es gibt | Nichts wird für Adressen erzeugt, die noch nicht angelegt sind. Anfragen ohne Adresse bekommen die Domain-Einstellungen. |
 | Cache nur für Anfragen ohne Adresse | Adressen brauchen die Postfach-Prüfung; der Cache bleibt auf die Zahl der Maildomains begrenzt. |
 | Einrichtungsseite statt „Android-Profil“ | Android kennt kein Gegenstück zum Apple-Konfigurationsprofil; Gmail/Samsung haben keine offene Autoconfig. |
+| Apple-Profile mit eigenem Signier-Zertifikat | iOS zeigt „Überprüft“; der Responder braucht den Schlüssel, deshalb nicht der TLS-Schlüssel des vhosts, sondern ein zweites Let's-Encrypt-Zertifikat (RSA) für denselben Namen. |
+| Hinweisseite statt Profil für andere Browser auf iOS | iOS installiert Profile nur aus Safari; `x-safari-https://` öffnet ab iOS 17 direkt Safari. |
+| Kein Passwort im Profil oder QR-Code | ISPConfig kennt nur Hashes; ein Profil mit Passwort wäre ein Zugangsschlüssel zum Postfach. |
 | QR-Codes im Browser mit mitgelieferter Bibliothek | Keine externen Dienste, die Panel-CSP erlaubt nur Skripte vom eigenen Server. |
 | nginx: Datei `999-…`, Apache: `000-…` | nginx wählt unabhängig von der Reihenfolge, die Extension soll dort nicht Standard-vhost werden; Apache nimmt den ersten Treffer, die Extension muss vor Websites mit `*.domain` stehen. |
 | Eigene `cli.php` statt `ispc extension` | `ispc` akzeptiert nur Extensions aus dem offiziellen Repository. |

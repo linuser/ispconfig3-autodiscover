@@ -28,6 +28,7 @@ Anfragen ohne Adresse (Thunderbird für Android) bekommen nur die Servereinstell
 | Einrichtungsseite `/setup` | Nur über HTTPS (HTTP leitet auf den festen `public_host` um), kein JavaScript, strikte Content-Security-Policy (`default-src 'none'`), `Referrer-Policy: no-referrer`, alle Werte escaped, nur für vorhandene Postfächer. |
 | Zertifikat für `autoconfig.<domain>` | Standardmäßig aus. Namen nur aus ISPConfig (Maildomains mit Postfach), nur wenn der DNS-Eintrag auf den Server zeigt; acme.sh-Argumente escaped; eigener HTTPS-Block mit genau diesen Namen (kein Muster), der nur den Autoconfig-Pfad ausliefert; Schlüssel in `/etc/ispconfig-autodiscover/ssl` (0700), das Panel sieht nur Namen und Ablaufdatum. |
 | Signieren der Apple-Profile | Eigener Schlüssel nur fürs Signieren (RSA, eigenes Let's-Encrypt-Zertifikat), lesbar für den Responder; der TLS-Schlüssel des vhosts bleibt nur für root lesbar. Temporäre Dateien beim Signieren nur im privaten Cache-Verzeichnis (0700), danach gelöscht. |
+| Apple-Profil aus anderen Browsern auf iOS | Firefox, Chrome u. a. auf iPhone/iPad bekommen statt der Datei eine Hinweisseite (In Safari öffnen, Link kopieren, Trotzdem herunterladen). Strikte CSP; das kleine Kopier-Skript ist nur per Nonce erlaubt, alle Werte escaped. |
 | QR-Codes | Werden im Browser aus dem Link erzeugt, der auch als Text daneben steht; Bibliothek unverändert mitgeliefert, keine externen Aufrufe. |
 | Kaputte Webserver-Konfiguration | vhost wird erst nach erfolgreichem `nginx -t` / `apache2ctl -t` aktiviert. |
 
@@ -45,7 +46,8 @@ korrigiert ihn bei Bedarf. Wer die Ausgabe einschaltet, bekommt den Login-Namen 
 - `config.php` ist für die Gruppe `ispapps` lesbar, in der auch der Webserver-User ist. Der enthaltene
   Remote-User kann aber nur `autodiscover_lookup` von localhost aufrufen.
 - Ohne `profile_signing` ist das Apple-Profil **nicht signiert**; iOS/macOS zeigt dann „Nicht überprüft“.
-  Das Profil enthält nie ein Passwort.
+  Das Profil enthält nie ein Passwort – auch nicht auf Wunsch per QR-Code (bewusste Entscheidung: wer den
+  Code oder ein Foto davon hätte, bekäme Zugriff aufs Postfach).
 - Wer eine vorhandene Adresse kennt, kann sich Profil, Einrichtungsseite und QR-Code dazu erzeugen; enthalten
   sind nur Servername, Ports und Benutzername.
 - Zu viele fehlgeschlagene API-Logins sperren `127.0.0.1` für 5 Minuten für alle lokalen API-Nutzer

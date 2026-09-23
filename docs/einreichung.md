@@ -28,6 +28,7 @@
 | **Multiserver** (Responder auf Server ohne Master-DB) | ⚠ funktioniert, Zugangsdaten aber von Hand |
 | Sprachen | de, en (Fallback en); Einrichtungsseite nach Browsersprache |
 | Zertifikate für Kundendomains nur auf Wunsch | ✔ `autoconfig_tls` standardmäßig aus |
+| Signieren der Apple-Profile nur auf Wunsch | ✔ `profile_signing` standardmäßig aus |
 | Öffentlicher Quellcode-Link für den Repository-Eintrag (`link`) | ✘ offen – Repo liegt privat auf dem eigenen GitLab, Historie ist bereinigt; vor der Anfrage öffentlich machen |
 
 ## Paket bauen
@@ -52,7 +53,7 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > Im Panel gibt es eine Seite, die pro Maildomain die nötigen DNS-Einträge live prüft (zeigen sie auf
 > diesen Server?) und die fehlenden im Zonendatei-Format zum Kopieren anbietet, eine Vorschau der
 > Client-Antworten und eine Info-Seite. Optional holt die Extension ein Let's-Encrypt-Zertifikat für alle
-> `autoconfig.<domain>` und hält es aktuell.
+> `autoconfig.<domain>` und hält es aktuell, und sie signiert die Apple-Profile („Überprüft“ auf iOS).
 >
 > Umsetzung:
 > - Paket nach `docs/extensions` (Installer-Klasse, `file.list`), keine Änderungen am Core, keine eigenen

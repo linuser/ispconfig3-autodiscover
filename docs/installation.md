@@ -116,6 +116,18 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
 Holt ein Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>`, die schon auf den Server zeigen, und
 richtet den täglichen Abgleich ein. Details: [Konfiguration](konfiguration.md), [Betrieb](betrieb.md).
 
+## Optional: Apple-Profile signieren
+
+Damit iOS/macOS beim Installieren „Signiert von <public_host>“ und „Überprüft“ zeigen statt
+„Nicht signiert“: in `config.php` `'profile_signing' => true` setzen, dann
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php signing
+```
+
+Holt ein eigenes Let's-Encrypt-Zertifikat (RSA) für `public_host` nur zum Signieren; acme.sh verlängert es.
+Details: [Konfiguration](konfiguration.md), [Sicherheit](sicherheit.md).
+
 ## Prüfen
 
 Siehe [Betrieb → Testen mit curl](betrieb.md#testen-mit-curl) oder im Panel *Autodiscover → Vorschau*.

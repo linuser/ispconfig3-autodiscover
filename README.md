@@ -8,7 +8,7 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 | Thunderbird (und alle Clients mit Mozilla-Autoconfig) | `autoconfig.<domain>/mail/config-v1.1.xml` |
 | Outlook (Desktop, klassisch) | Autodiscover POX über SRV-Record `_autodiscover._tcp.<domain>` |
 | Outlook (neu, Microsoft 365) | Autodiscover v2 (`autodiscover.json`), verweist auf POX – **wird von aktuellen Versionen für IMAP-Konten meist ignoriert**, dort manuell einrichten (Werte im Panel unter *Info*) |
-| Apple Mail / iOS / macOS | Konfigurationsprofil `email.mobileconfig` |
+| Apple Mail / iOS / macOS | Konfigurationsprofil `email.mobileconfig`, optional signiert; andere Browser auf iPhone/iPad bekommen einen Hinweis „In Safari öffnen“ |
 | Thunderbird für Android (K-9) | Autoconfig über `autoconfig.<domain>` |
 | Gmail, Samsung E-Mail u. a. (Android) | Einrichtungsseite `https://<public_host>/setup?email=…` zum Weitergeben (Android hat kein Konfigurationsprofil) |
 
@@ -62,6 +62,8 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
 | Installer mit Apache in echtem ISPConfig, Apache mit mod_fcgid | **nur Code-Review** |
 | Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |
+| Signierte Apple-Profile | ✔ macOS `security cms`: GoodSignature, Kette bis zur System-CA gültig |
+| Hinweisseite für Firefox/Chrome auf iOS | nur mit nachgeahmter Browser-Kennung getestet |
 | Thunderbird für Android auf einem echten Gerät | **nicht getestet** (Verhalten aus dem Quellcode der App abgeleitet) |
 
 Auf Apache-Servern vor dem produktiven Einsatz auf einer Test-Installation ausprobieren.
