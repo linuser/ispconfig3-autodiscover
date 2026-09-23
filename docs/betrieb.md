@@ -85,7 +85,8 @@ tools/deploy.sh root@server.example.com
 
 **ISPConfig-Updates** (`ispconfig_update.sh`) sollten die Extension nicht berühren: Laut Code des Updaters
 kopiert er nur die mitgelieferten Dateien über die Installation und löscht keine fremden Verzeichnisse;
-das Extension-Verzeichnis, der Responder und der vhost liegen außerhalb, das Panel-Modul ist ein Symlink.
+das Extension-Verzeichnis, der Responder und der vhost liegen außerhalb, und das Panel-Modul ist kein Teil
+der ISPConfig-Dateien, wird also nicht überschrieben.
 Praktisch getestet ist das noch nicht – nach einem ISPConfig-Update kurz mit curl prüfen.
 
 ## Deaktivieren
@@ -94,7 +95,7 @@ Praktisch getestet ist das noch nicht – nach einem ISPConfig-Update kurz mit c
 php /usr/local/ispconfig/extensions/autodiscover/install/cli.php disable
 ```
 
-Entfernt den Link auf das Panel-Modul und schaltet den vhost ab (Webserver-Reload). Konfiguration,
+Entfernt das Panel-Modul und schaltet den vhost ab (Webserver-Reload). Konfiguration,
 Responder und Remote-User bleiben; `enable` stellt alles wieder her.
 
 ## Deinstallieren

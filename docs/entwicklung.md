@@ -7,7 +7,7 @@ autodiscover/                      Extension-Paket
   version                          Versionsnummer
   install/installer.php            Klasse autodiscover_installer (enable/disable/uninstall)
   install/cli.php                  Kommandozeile enable|disable|uninstall|status
-  install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis verlinkt
+  install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
   interface/web/autodiscover/      Panel-Modul (Menü, DNS-Seite, Sprachdateien)
     lib/classes/remote.d/          Remote-API-Funktion autodiscover_lookup
     lib/remote.conf.php            Funktionsgruppe "Autodiscover functions" für die Remote-User-Maske

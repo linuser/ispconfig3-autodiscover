@@ -42,7 +42,7 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php enable
 
 ## Was beim Aktivieren passiert
 
-1. Das Panel-Modul wird nach `/usr/local/ispconfig/interface/web/autodiscover` verlinkt.
+1. Das Panel-Modul wird nach `/usr/local/ispconfig/interface/web/autodiscover` kopiert.
 2. **Nur beim ersten Mal** (wenn `/etc/ispconfig-autodiscover/config.php` fehlt):
    - Remote-User `autodiscover` mit Zufallspasswort anlegen, nur Funktion `autodiscover_lookup`,
      nur von `127.0.0.1`/`::1` (nur wenn die Master-Datenbank lokal ist, siehe Multiserver)

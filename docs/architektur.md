@@ -31,7 +31,7 @@ ISPConfig-Tabellen liest.
 | Extension-Paket | `autodiscover/` | `/usr/local/ispconfig/extensions/autodiscover/` |
 | Installer (enable/disable/uninstall) | `autodiscover/install/installer.php` | aufgerufen von `cli.php` oder dem Extension-Framework |
 | Kommandozeile | `autodiscover/install/cli.php` | |
-| Panel-Modul | `autodiscover/interface/web/autodiscover/` | Symlink `/usr/local/ispconfig/interface/web/autodiscover` |
+| Panel-Modul | `autodiscover/interface/web/autodiscover/` | Kopie in `/usr/local/ispconfig/interface/web/autodiscover` |
 | Remote-API-Funktion | `…/lib/classes/remote.d/autodiscover.inc.php` | wird von ISPConfig automatisch geladen |
 | Responder | `autodiscover/responder/` | Kopie in `/var/www/ispconfig-autodiscover/` |
 | vhost-Vorlagen | `autodiscover/nginx/`, `autodiscover/apache/` | `sites-available` + Link in `sites-enabled` |
@@ -45,7 +45,7 @@ für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuf
 | Was | Eigentümer / Rechte | beim Deinstallieren |
 |---|---|---|
 | `/usr/local/ispconfig/extensions/autodiscover/` | ispconfig, 0750 | entfernt |
-| `/usr/local/ispconfig/interface/web/autodiscover` (Symlink) | | entfernt |
+| `/usr/local/ispconfig/interface/web/autodiscover` (Kopie) | ispconfig | entfernt |
 | `/var/www/ispconfig-autodiscover/` | root:ispapps, 0750/0640 | entfernt |
 | `/var/lib/ispconfig-autodiscover/` (Cache) | ispapps, 0700 | entfernt |
 | vhost in `sites-available`/`sites-enabled` | root | entfernt |

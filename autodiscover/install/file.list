@@ -1,3 +1,5 @@
 # action:source:target (relative to the extension dir / to /usr/local/ispconfig)
 # s = symlink, c = copy, d = directory
-s:interface/web/autodiscover:interface/web/autodiscover
+# Copied, not linked: the module's pages include ../../lib/…, and ".." would
+# resolve inside the extension directory if interface/web/autodiscover were a symlink.
+c:interface/web/autodiscover:interface/web/autodiscover
