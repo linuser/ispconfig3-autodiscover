@@ -69,3 +69,14 @@ Mindestversion PHP 8.1 (`autodiscover_installer::MIN_PHP`).
 
 Neue Optionen in `config.sample.php` brauchen einen Standardwert im Code, weil bestehende `config.php`
 nicht überschrieben werden.
+
+## Ideen für später
+
+**Hybrid-Betrieb** (vorgemerkt, noch nicht geplant): Auf dem ISPConfig-Server bleibt nur eine kleine
+Extension mit der rein lesenden API-Funktion `autodiscover_lookup`. Responder, Panel-Seiten (DNS, Vorschau,
+Info) und die Zertifikate laufen als eigenständige App, z. B. in einem Container, mit einem Remote-User, der
+nur `autodiscover_lookup` darf. Vorteile: fast nichts auf dem ISPConfig-Server, eine App für mehrere
+ISPConfig-Installationen, öffentlicher Teil getrennt vom Panel. Ohne die kleine Extension müsste die App
+die Core-Funktionen (`mail_domain_get`, `mail_user_get`) nutzen, deren Rechtegruppen auch Schreiben erlauben.
+Der Responder spricht schon heute nur über die API mit ISPConfig; umzuziehen wären vor allem Oberfläche und
+Zertifikatsverwaltung.
