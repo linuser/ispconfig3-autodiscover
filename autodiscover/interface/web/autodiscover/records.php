@@ -110,14 +110,16 @@ if($public_host != '') {
 		$checks = array();
 		foreach($records as $r) {
 			if(!$r['ok']) $missing[] = str_pad($r['name'], 20).'IN '.$r['data'];
-			$checks[] = $app->functions->htmlentities($r['name']).' '.($r['ok'] ? '✔' : ($r['required'] ? '✘' : '–'));
+			$class = $r['ok'] ? 'label-success' : ($r['required'] ? 'label-danger' : 'label-default');
+			$mark = $r['ok'] ? '✔' : ($r['required'] ? '✘' : '–');
+			$checks[] = '<span class="label '.$class.'" style="display: inline-block; margin: 0 4px 4px 0; white-space: nowrap;">'.$mark.' '.$app->functions->htmlentities($r['name']).'</span>';
 		}
 		$rows[] = array(
 			'domain' => $app->functions->htmlentities($domain),
 			'mailhost' => $app->functions->htmlentities($mailhost),
 			'mailboxes' => $mailboxes,
 			'alias_target' => $app->functions->htmlentities($alias_target),
-			'checks' => implode(' &nbsp; ', $checks),
+			'checks' => implode('', $checks),
 			'zone' => $app->functions->htmlentities(implode("\n", $missing)),
 			'zone_rows' => count($missing),
 			'ok' => $ok ? 1 : 0,
