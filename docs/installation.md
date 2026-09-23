@@ -4,11 +4,12 @@
 
 - ISPConfig **3.3.x** (nutzt das Extension-Framework unter `/usr/local/ispconfig/extensions`)
 - Webserver **nginx** oder **Apache** (so wie von ISPConfig eingerichtet)
-- **PHP 8.1 oder neuer** mit `curl` im Pool, der den Responder ausführt (Debian 12/13, Ubuntu 22.04/24.04
-  bringen das mit; der Installer prüft die Version und legt sonst keinen vhost an):
-  - nginx: FPM-Pool `apps` (`<php_fpm_socket_dir>/apps.sock`), legt ISPConfig immer an
-  - Apache: FPM-Pool `apps`, falls vorhanden, sonst mod_fcgid mit dem Starter des Apps-vhosts
-    (`/var/www/php-fcgi-scripts/apps/.php-fcgi-starter`, braucht mod_suexec)
+- **PHP 8.1 oder neuer** mit `curl` (Debian 12/13, Ubuntu 22.04/24.04 bringen das mit; der Installer prüft
+  die Version und legt sonst keinen vhost an)
+- **PHP-FPM** in der Version der ISPConfig-Pools: der Installer legt einen eigenen Pool
+  `ispconfig-autodiscover` mit Benutzer `ispautodiscover` an. Ohne PHP-FPM (Apache nur mit mod_fcgid)
+  läuft der Responder im Pool `apps` bzw. über den fcgid-Starter des Apps-vhosts – dann mit schwächerer
+  Trennung, siehe [Sicherheit](sicherheit.md).
 - `public_host` (Standard: Hostname des Servers) darf auf Port 80/443 von keinem anderen vhost beansprucht
   werden – weder von einer Website noch von einer Datei in `/etc/nginx/conf.d`; prüfen mit
   `nginx -T | grep server_name` (siehe [Konfiguration](konfiguration.md#eigener-hostname-und-zertifikat))
@@ -55,11 +56,13 @@ Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.
    - `config.php` mit Server-Hostname, API-URL und Passwort schreiben
    - Mail-Hostname aus dem Postfix-Zertifikat erkennen (`mail_hosts`), falls es nicht auf den
      Server-Hostnamen lautet
-3. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
-4. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
+3. Systembenutzer `ispautodiscover` und PHP-FPM-Pool anlegen (`php-fpm -t`, dann Reload), Rechte von
+   Konfiguration, Signierschlüssel und Cache auf diesen Benutzer setzen.
+4. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
+5. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
    `/var/lib/ispconfig-autodiscover` anlegen; mit `autoconfig_tls` den täglichen Cron-Job
    `/etc/cron.d/ispconfig-autodiscover` anlegen.
-5. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
+6. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
 
 Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`).

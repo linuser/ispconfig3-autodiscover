@@ -20,7 +20,7 @@ $store = new AutodiscoverStore($cfg['cache_dir'] ?? null);
 $lookup = new AutodiscoverCachedLookup(new AutodiscoverRemoteApiLookup($cfg, $store), $store, (int) ($cfg['cache_ttl'] ?? 300));
 // Temporary files for signing go to the private cache dir (0700), never to /tmp
 $cache_dir = $cfg['cache_dir'] ?? null;
-$signer = AutodiscoverSigner::fromConfig($cfg, ($cache_dir !== null && $store->enabled()) ? $cache_dir : null);
+$signer = AutodiscoverSigner::fromConfig($cfg, $cache_dir);
 $responder = new AutodiscoverResponder($lookup, $cfg, $signer);
 
 $res = $responder->handle(

@@ -101,7 +101,7 @@ final class AutodiscoverStore
 		}
 	}
 
-	private static function isPrivateDir(string $dir): bool
+	public static function isPrivateDir(string $dir): bool
 	{
 		$st = @stat($dir);
 		return $st !== false && is_dir($dir) && $st['uid'] === self::euid() && ($st['mode'] & 0077) === 0;

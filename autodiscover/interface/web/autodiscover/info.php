@@ -12,21 +12,10 @@
 require_once '../../lib/config.inc.php';
 require_once '../../lib/app.inc.php';
 
-//* Check permissions for module
-$app->auth->check_module_permissions('autodiscover');
-if(!$app->auth->is_admin()) die('only allowed for administrators.');
+require_once 'lib/page.inc.php';
+$wb = autodiscover_page('info');
 
-$app->uses('tpl,getconf');
-
-$app->tpl->newTemplate('listpage.tpl.htm');
-$app->tpl->setInclude('content_tpl', 'templates/info.htm');
-
-$lng_file = 'lib/lang/'.$app->functions->check_language($_SESSION['s']['language']).'_info.lng';
-if(!is_file($lng_file)) $lng_file = 'lib/lang/en_info.lng';
-include $lng_file;
-$app->tpl->setVar($wb);
-
-$h = function($s) use ($app) { return $app->functions->htmlentities((string)$s); };
+$h = 'autodiscover_h';
 
 // About and author
 $about = include 'lib/about.conf.php';
@@ -40,14 +29,11 @@ $app->tpl->setVar(array(
 	'license' => $h($about['license']),
 ));
 
-// Status of this installation (the panel cannot read config.php, it holds the API password)
-$public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
-$public_host = is_array($public) && isset($public['public_host']) ? (string)$public['public_host'] : '';
+$public = autodiscover_public();
+$public_host = $public['public_host'];
 $mail_hosts = array();
-if(is_array($public) && isset($public['mail_hosts']) && is_array($public['mail_hosts'])) {
-	foreach($public['mail_hosts'] as $server => $mail) {
-		$mail_hosts[] = array('server' => $h($server), 'mail' => $h($mail));
-	}
+foreach($public['mail_hosts'] as $server => $mail) {
+	$mail_hosts[] = array('server' => $h($server), 'mail' => $h($mail));
 }
 $web = $app->getconf->get_server_config($conf['server_id'], 'web');
 if(isset($web['server_type']) && $web['server_type'] == 'nginx') {
@@ -66,7 +52,7 @@ $app->tpl->setVar(array(
 $app->tpl->setLoop('mail_hosts', $mail_hosts);
 
 // Signing of Apple profiles (cli.php signing)
-$signing = is_array($public) && isset($public['profile_signing']) && is_array($public['profile_signing']) ? $public['profile_signing'] : array();
+$signing = $public['profile_signing'];
 $app->tpl->setVar(array(
 	'signing_enabled' => !empty($signing['enabled']) ? 1 : 0,
 	'signing_subject' => isset($signing['subject']) ? $h($signing['subject']) : '',
@@ -74,7 +60,7 @@ $app->tpl->setVar(array(
 ));
 
 // Certificate for autoconfig.<domain> (cli.php certs)
-$tls = is_array($public) && isset($public['autoconfig_tls']) && is_array($public['autoconfig_tls']) ? $public['autoconfig_tls'] : array();
+$tls = $public['autoconfig_tls'];
 $app->tpl->setVar(array(
 	'tls_enabled' => !empty($tls['enabled']) ? 1 : 0,
 	'tls_count' => isset($tls['names']) ? count($tls['names']) : 0,
@@ -85,8 +71,8 @@ $app->tpl->setVar(array(
 // Values for setting up Outlook by hand (current Outlook versions ignore autodiscover for IMAP)
 $server_cfg = $app->getconf->get_server_config($conf['server_id'], 'server');
 $manual_host = $server_cfg['hostname'];
-if(is_array($public) && isset($public['mail_hosts'][$manual_host])) $manual_host = $public['mail_hosts'][$manual_host];
-$ports = is_array($public) && isset($public['ports']) && is_array($public['ports']) ? $public['ports'] : array();
+if(isset($public['mail_hosts'][$manual_host])) $manual_host = $public['mail_hosts'][$manual_host];
+$ports = $public['ports'];
 $app->tpl->setVar(array(
 	'manual_host' => $h($manual_host),
 	'port_imaps' => (int)(isset($ports['imaps']) ? $ports['imaps'] : 993),

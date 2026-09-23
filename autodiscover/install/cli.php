@@ -64,7 +64,8 @@ if($action == 'signing') {
 	}
 	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/profile_signing.inc.php';
 	$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : '/etc/ispconfig-autodiscover/signing';
-	$res = autodiscover_profile_signing::run($cfg['public_host'], $dir);
+	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/installer.php';
+	$res = autodiscover_profile_signing::run($cfg['public_host'], $dir, autodiscover_installer::run_group());
 	echo 'profile signing: '.$res['message']."\n";
 	if(!$res['ok']) exit(1);
 	// update public.json (status on the info page)

@@ -20,6 +20,7 @@ Anfragen ohne Adresse (Thunderbird für Android) bekommen nur die Servereinstell
 |---|---|
 | Gefälschte Einstellungen leiten Passwörter auf fremde Server um | Cache nur in APCu oder in einem Verzeichnis, das dem PHP-User gehört (0700); Eigentümer und Rechte werden bei jedem Zugriff geprüft, gespeichert wird JSON (kein `unserialize`). Gemeinsame Verzeichnisse wie `/tmp`, auf die z. B. Kunden-Websites schreiben können, werden abgelehnt. |
 | Manipulation über unverschlüsseltes HTTP | Port 80 liefert nur Thunderbird-Autoconfig. Outlook wird auf die feste HTTPS-Adresse umgeleitet (Ziel kommt aus der Konfiguration, nie aus der Anfrage), Apple-Profile und Autodiscover v2 nur über HTTPS. Umgesetzt im vhost und zusätzlich im Responder. |
+| Zugriff anderer Anwendungen auf API-Passwort und Signierschlüssel | Der Responder läuft in einem **eigenen PHP-FPM-Pool** als Benutzer `ispautodiscover` (ohne Shell); nur der Webserver darf den Socket ansprechen, `open_basedir` auf Responder, Konfiguration und Cache begrenzt, keine Fehlerausgabe, keine Uploads, kein `allow_url_fopen`. `config.php` und der Signierschlüssel gehören root und dieser Gruppe – weder der gemeinsame Pool `apps` (phpMyAdmin, Roundcube) noch `www-data` können sie lesen. Ohne PHP-FPM (Apache nur mit mod_fcgid) Rückfall auf den Pool `apps`. |
 | Missbrauch des API-Zugangs | Remote-User darf nur `autodiscover_lookup` aufrufen, nur von `127.0.0.1`/`::1`. Die Funktion liest nur. Kunden-Logins der Remote-API werden abgewiesen, weil die Funktion mandantenübergreifend liest. |
 | Last auf Panel und Datenbank | Eine API-Session wird wiederverwendet. Anfragen ohne Adresse kommen pro Domain aus dem Cache; Anfragen mit Adresse gehen immer an die API (Postfach-Prüfung, eine schnelle lokale Abfrage). Unbekannte Domains werden nicht gecacht, der Cache bleibt auf die Zahl der Maildomains begrenzt. |
 | Injection | Adressen und Hostnamen werden streng validiert (inkl. IDN), alle Ausgaben XML-escaped, eingehendes XML wird nicht geparst (kein XXE), SQL nur mit Platzhaltern. |
@@ -43,8 +44,8 @@ korrigiert ihn bei Bedarf. Wer die Ausgabe einschaltet, bekommt den Login-Namen 
 
 - **Kein Rate-Limiting** im Responder. Bei Bedarf im Webserver ergänzen (nginx `limit_req`, Apache
   mod_evasive o. ä.).
-- `config.php` ist für die Gruppe `ispapps` lesbar, in der auch der Webserver-User ist. Der enthaltene
-  Remote-User kann aber nur `autodiscover_lookup` von localhost aufrufen.
+- Nur im Rückfall ohne eigenen Pool (Apache mit mod_fcgid) sind `config.php` und der Signierschlüssel für
+  die Gruppe `ispapps` lesbar, in der auch der Webserver-User ist.
 - Ohne `profile_signing` ist das Apple-Profil **nicht signiert**; iOS/macOS zeigt dann „Nicht überprüft“.
   Das Profil enthält nie ein Passwort – auch nicht auf Wunsch per QR-Code (bewusste Entscheidung: wer den
   Code oder ein Foto davon hätte, bekäme Zugriff aufs Postfach).

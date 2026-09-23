@@ -1,6 +1,5 @@
 <?php
 $wb['page_head_txt'] = 'Autodiscover: Vorschau';
-$wb['page_desc_txt'] = 'Zeigt, was ein Mailprogramm für diese Adresse bekommt. Die Abfrage läuft wie beim Client (über autoconfig.&lt;domain&gt; bzw. den öffentlichen Host), aber lokal auf diesem Server – DNS-Einträge müssen dafür noch nicht gesetzt sein.';
 $wb['show_txt'] = 'Anzeigen';
 $wb['request_head_txt'] = 'Anfrage';
 $wb['answer_head_txt'] = 'Antwort';

@@ -36,7 +36,8 @@ final class AutodiscoverSigner
 
 	public function usable(): bool
 	{
-		return is_readable($this->cert_file) && is_readable($this->key_file) && is_dir($this->tmp_dir);
+		// The unsigned profile is written to tmp_dir: only a directory closed to everyone else
+		return is_readable($this->cert_file) && is_readable($this->key_file) && AutodiscoverStore::isPrivateDir($this->tmp_dir);
 	}
 
 	/** @return string|null DER-encoded signed profile, null when signing failed (then send it unsigned) */

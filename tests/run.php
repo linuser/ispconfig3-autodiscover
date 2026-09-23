@@ -85,7 +85,7 @@ $res = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '',
 $check('apple: 200 + valid plist', $res->status === 200 && $xml($res->body) !== null);
 $check('apple: stable uuid', $res->body === $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true)->body);
 
-echo "-- Fix 7: plain HTTP\n";
+echo "-- Plain HTTP\n";
 $n = count($lookup->calls);
 $res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], $req, 'autodiscover.kunde.de', false);
 $check('http: outlook redirected to fixed https url', $res->status === 302
@@ -161,6 +161,7 @@ $signer = AutodiscoverSigner::fromConfig(['profile_signing' => true, 'signing_di
 $check('sign: signer usable with cert, key and tmp dir', $signer !== null);
 $check('sign: off without profile_signing', AutodiscoverSigner::fromConfig(['signing_dir' => $sd], $sd) === null);
 $check('sign: off without a private tmp dir', AutodiscoverSigner::fromConfig(['profile_signing' => true, 'signing_dir' => $sd], null) === null);
+$check('sign: off with a shared tmp dir like /tmp', AutodiscoverSigner::fromConfig(['profile_signing' => true, 'signing_dir' => $sd], $tmpdir(01777)) === null);
 $rs = new AutodiscoverResponder($lookup, $cfg, $signer);
 $res = $rs->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true);
 $check('sign: DER instead of plain XML', $res->status === 200 && $res->content_type === 'application/x-apple-aspen-config' && !str_starts_with($res->body, '<?xml'));
@@ -171,12 +172,12 @@ $unsigned = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de']
 $check('sign: signed content is the same profile', $verified && file_get_contents($sd . '/content.xml') === $unsigned);
 $check('sign: signer is the leaf certificate', $verified && str_contains((string) file_get_contents($sd . '/signer.pem'), trim(explode("\n", trim($leaf_pem))[1])));
 $check('sign: no temp files left', count(glob($sd . '/plist*')) + count(glob($sd . '/signed*')) === 1);
-$cmds = autodiscover_profile_signing::commands('autodiscover.hoster.tld', '/etc/x/signing');
+$cmds = autodiscover_profile_signing::commands('autodiscover.hoster.tld', '/etc/x/signing', 'ispautodiscover');
 $check('sign: acme.sh RSA certificate, own files, permissions restored on renewal', str_contains($cmds['issue'], '--keylength 2048')
     && !str_contains($cmds['install'], '--ecc') && str_contains($cmds['install'], '--reloadcmd')
-    && str_contains($cmds['install'], 'chgrp ispapps') && str_contains($cmds['install'], 'chmod 640') && str_contains($cmds['install'], "--key-file '/etc/x/signing/profile.key'"));
+    && str_contains($cmds['install'], 'chgrp') && str_contains($cmds['install'], 'ispautodiscover') && str_contains($cmds['install'], 'chmod 640') && str_contains($cmds['install'], "--key-file '/etc/x/signing/profile.key'"));
 
-echo "-- Fix 6: array parameters\n";
+echo "-- Array parameters\n";
 $res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => ['max@kunde.de']], '', 'x', true);
 $check('array emailaddress: 404, no TypeError', $res->status === 404);
 $res = $r->handle('GET', '/email.mobileconfig', ['email' => ['a' => 'b']], '', 'x', true);
@@ -184,7 +185,7 @@ $check('array email: 404', $res->status === 404);
 $res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => ['AutodiscoverV1']], '', 'x', true);
 $check('array Protocol: 400', $res->status === 400);
 
-echo "-- Fix 1: cache store\n";
+echo "-- Cache store\n";
 $shared = $tmpdir(01777);
 $check('store: refuses world-writable dir like /tmp', !(new AutodiscoverStore($shared))->enabled());
 $check('store: refuses /tmp itself', !(new AutodiscoverStore('/tmp'))->enabled());
@@ -219,7 +220,7 @@ $check('cache: unknown domains are not stored', count(glob($private . '/*')) ===
 $acc = $cache->find('custom@kunde.de');
 $check('cache: custom login of an address passes through', $acc?->login === 'c-login');
 
-echo "-- Fix 3 + 5: remote API function\n";
+echo "-- Remote API function\n";
 require __DIR__ . '/stubs/ispconfig.php';
 $api = new remoting_autodiscover();
 $res = $api->autodiscover_lookup('s', 'Custom@Kunde.de');
@@ -308,7 +309,26 @@ $check('tls: nginx block with exact names, no regex', str_contains($blk, 'server
 $check('tls: nginx block serves only the autoconfig path', str_contains($blk, 'config-v1\\.1\\.xml') && !str_contains($blk, 'mobileconfig') && str_contains($blk, 'fastcgi_pass unix:/s.sock;'));
 $blk = autodiscover_autoconfig_tls::vhostBlock('apache', ['autoconfig.a.de', 'autoconfig.b.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r'] + autodiscover_installer::apache_php_handler('fpm', '/s.sock'));
 $check('tls: apache block ServerName + ServerAlias', str_contains($blk, 'ServerName autoconfig.a.de') && str_contains($blk, 'ServerAlias autoconfig.b.de'));
+$blk = autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.a.de', 'x; include /etc/passwd', 'autoconfig.b.de;evil', '*.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r', '{FPM_SOCKET}' => '/s.sock']);
+$check('tls: only valid host names reach the vhost', str_contains($blk, 'server_name autoconfig.a.de;') && !str_contains($blk, 'passwd') && !str_contains($blk, 'evil'));
 $check('tls: no block without names', autodiscover_autoconfig_tls::vhostBlock('nginx', [], '/c', '/k', []) === '');
+
+echo "-- Own PHP-FPM pool\n";
+$pool = autodiscover_installer::pool_config('ispconfig-autodiscover', 'ispautodiscover', '/var/lib/php8.4-fpm/ispconfig-autodiscover.sock', 'www-data',
+    ['/var/www/ispconfig-autodiscover', '/etc/ispconfig-autodiscover', '/var/lib/ispconfig-autodiscover']);
+$check('pool: own user and group', str_contains($pool, "user = ispautodiscover\n") && str_contains($pool, "group = ispautodiscover\n"));
+$check('pool: only the web server may use the socket', str_contains($pool, "listen.owner = ispautodiscover\nlisten.group = www-data\nlisten.mode = 0660"));
+$check('pool: open_basedir limited to the responder paths', str_contains($pool, 'php_admin_value[open_basedir] = /var/www/ispconfig-autodiscover:/etc/ispconfig-autodiscover:/var/lib/ispconfig-autodiscover'));
+$check('pool: no error display, no uploads, no url fopen', str_contains($pool, 'display_errors] = off') && str_contains($pool, 'file_uploads] = off') && str_contains($pool, 'allow_url_fopen] = off'));
+// Syntax check with users that exist here (the real users exist on the server, where the installer runs php-fpm -t)
+$me = posix_getpwuid(posix_geteuid())['name'];
+$grp = posix_getgrgid(posix_getegid())['name'];
+$tmp_pool = $tmpdir(0700) . '/pool.conf';
+file_put_contents($tmp_pool, "[global]\nerror_log = /dev/null\n" . str_replace(["user = ispautodiscover\n", "group = ispautodiscover\n", "listen.owner = ispautodiscover\n", "= www-data\n"],
+    ["user = $me\n", "group = $grp\n", "listen.owner = $me\n", "= $grp\n"],
+    autodiscover_installer::pool_config('ispconfig-autodiscover', 'ispautodiscover', $tmp_pool . '.sock', 'www-data', ['/a'])));
+exec('php-fpm -t -y ' . escapeshellarg($tmp_pool) . ' 2>&1', $o, $rc);
+$check('pool: syntax accepted by php-fpm -t', $rc === 0);
 
 echo "-- DNS check: points to this server?\n";
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';

@@ -24,6 +24,10 @@ class autodiscover_installer extends extension_installer_base {
 	// nginx: matching does not depend on order, so sort last and never become default_server.
 	private $vhost_name = array('apache' => '000-ispconfig-autodiscover.vhost', 'nginx' => '999-ispconfig-autodiscover.vhost');
 	private $remote_user = 'autodiscover';
+	// The responder runs in a PHP-FPM pool of its own, as this user: config.php (API password)
+	// and the signing key must not be readable by other apps of the apps pool or by www-data.
+	const RUN_USER = 'ispautodiscover';
+	const POOL = 'ispconfig-autodiscover';
 	// The responder uses PHP 8.1 syntax (readonly properties, match)
 	const MIN_PHP = '8.1';
 
@@ -41,6 +45,8 @@ class autodiscover_installer extends extension_installer_base {
 		exec('rm -rf '.escapeshellarg($this->web_root));
 		exec('rm -rf '.escapeshellarg($this->cache_dir));
 		@unlink($available);
+		$this->remove_pool();
+		if(posix_getpwnam(self::RUN_USER)) exec('userdel '.escapeshellarg(self::RUN_USER).' 2>&1');
 		$app->log('autodiscover: uninstalled; '.$this->conf_dir.' and remote user "'.$this->remote_user.'" were kept', LOGLEVEL_WARN);
 	}
 
@@ -87,10 +93,12 @@ class autodiscover_installer extends extension_installer_base {
 			return true;
 		}
 
-		$this->deploy_responder();
-		$this->ensure_cache_dir();
+		$pool = $this->setup_pool($web);
+		$this->apply_permissions($pool['user'], $pool['group'], $cfg);
+		$this->deploy_responder($pool['group']);
+		$this->ensure_cache_dir($pool['user']);
 		$this->write_cron(!empty($cfg['autoconfig_tls']));
-		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']));
+		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']), $pool['socket']);
 	}
 
 	public function disable($name = 'autodiscover') {
@@ -98,6 +106,7 @@ class autodiscover_installer extends extension_installer_base {
 
 		$app->extension_installer->disable_files($name);
 		$this->write_cron(false);
+		$this->remove_pool();
 
 		$app->uses('getconf');
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
@@ -160,30 +169,128 @@ class autodiscover_installer extends extension_installer_base {
 		$tpl = self::render_config(file_get_contents($this->extension_basedir.'/autodiscover/conf/config.sample.php'), $hostname, $password, $mail_host);
 
 		$app->system->mkdir($this->conf_dir, false, 0750);
-		chown($this->conf_dir, 'root');
-		chgrp($this->conf_dir, 'ispapps');
 		chmod($this->conf_dir, 0751);
 		file_put_contents($this->conf_dir.'/config.php', $tpl);
-		chown($this->conf_dir.'/config.php', 'root');
-		chgrp($this->conf_dir.'/config.php', 'ispapps');
-		chmod($this->conf_dir.'/config.php', 0640);
+		chmod($this->conf_dir.'/config.php', 0600);
 	}
 
-	/** The extension dir is ispconfig-only, the apps FPM pool runs as ispapps. */
-	private function deploy_responder() {
+	/** The extension dir is ispconfig-only; the responder is readable by its pool group only. */
+	private function deploy_responder($group) {
 		exec('rm -rf '.escapeshellarg($this->web_root));
 		exec('cp -r '.escapeshellarg($this->extension_basedir.'/autodiscover/responder').' '.escapeshellarg($this->web_root));
-		exec('chown -R root:ispapps '.escapeshellarg($this->web_root));
+		exec('chown -R root:'.escapeshellarg($group).' '.escapeshellarg($this->web_root));
 		exec('find '.escapeshellarg($this->web_root).' -type d -exec chmod 750 {} + -o -type f -exec chmod 640 {} +');
 	}
 
 	/** Private to the PHP user; the responder refuses to cache anywhere else. */
-	private function ensure_cache_dir() {
+	private function ensure_cache_dir($user) {
 		if(is_link($this->cache_dir)) unlink($this->cache_dir);
 		if(!is_dir($this->cache_dir)) mkdir($this->cache_dir, 0700);
-		chown($this->cache_dir, 'ispapps');
-		chgrp($this->cache_dir, 'ispapps');
+		// also takes over entries of an earlier pool user
+		exec('chown -R '.escapeshellarg($user.':'.$user).' '.escapeshellarg($this->cache_dir));
 		chmod($this->cache_dir, 0700);
+	}
+
+	/**
+	 * config.php (API password) and the signing key: root plus the pool group, nobody else.
+	 */
+	private function apply_permissions($user, $group, $cfg) {
+		chown($this->conf_dir, 'root');
+		chgrp($this->conf_dir, $group);
+		chmod($this->conf_dir, 0751);
+		chown($this->conf_dir.'/config.php', 'root');
+		chgrp($this->conf_dir.'/config.php', $group);
+		chmod($this->conf_dir.'/config.php', 0640);
+		$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $this->conf_dir.'/signing';
+		if(is_dir($signing)) {
+			exec('chown -R '.escapeshellarg('root:'.$group).' '.escapeshellarg($signing));
+			chmod($signing, 0750);
+			foreach(glob($signing.'/*') as $f) chmod($f, 0640);
+		}
+	}
+
+	/**
+	 * Own PHP-FPM pool for the responder (same PHP version as the ISPConfig pools).
+	 * Falls back to the shared apps pool when there is no PHP-FPM for it (e.g. Apache
+	 * with mod_fcgid only).
+	 * @return array{user: string, group: string, socket: string|null}
+	 */
+	private function setup_pool($web) {
+		global $app;
+
+		$fallback = array('user' => 'ispapps', 'group' => 'ispapps', 'socket' => null);
+		$socket_dir = rtrim((string)$web['php_fpm_socket_dir'], '/');
+		if(!preg_match('#php(\d+\.\d+)-fpm#', $socket_dir, $m)) return $fallback;
+		$version = $m[1];
+		$pool_dir = '/etc/php/'.$version.'/fpm/pool.d';
+		if(!is_dir($pool_dir) || !self::php_version_ok($version)) return $fallback;
+
+		if(!posix_getpwnam(self::RUN_USER)) {
+			exec('useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin '.escapeshellarg(self::RUN_USER).' 2>&1', $out, $ret);
+			if($ret != 0) {
+				$app->log('autodiscover: useradd '.self::RUN_USER.' failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
+				return $fallback;
+			}
+		}
+
+		$socket = $socket_dir.'/'.self::POOL.'.sock';
+		$web_user = posix_getpwnam('www-data') ? 'www-data' : ($web['server_type'] == 'nginx' ? 'nginx' : 'apache');
+		$pool_file = $pool_dir.'/'.self::POOL.'.conf';
+		$content = self::pool_config(self::POOL, self::RUN_USER, $socket, $web_user,
+			array($this->web_root, $this->conf_dir, $this->cache_dir));
+		$old = is_file($pool_file) ? file_get_contents($pool_file) : null;
+		if($old !== $content) {
+			file_put_contents($pool_file, $content);
+			chmod($pool_file, 0644);
+			exec(escapeshellarg('php-fpm'.$version).' -t 2>&1', $out, $ret);
+			if($ret != 0) {
+				if($old === null) unlink($pool_file); else file_put_contents($pool_file, $old);
+				$app->log('autodiscover: php-fpm'.$version.' -t failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
+				return $fallback;
+			}
+			exec('systemctl reload '.escapeshellarg('php'.$version.'-fpm').' 2>&1');
+			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
+		}
+		if(!file_exists($socket)) {
+			$app->log('autodiscover: socket '.$socket.' missing, using the apps pool', LOGLEVEL_ERROR);
+			return $fallback;
+		}
+		return array('user' => self::RUN_USER, 'group' => self::RUN_USER, 'socket' => $socket);
+	}
+
+	/** Removes the pool (disable/uninstall). */
+	private function remove_pool() {
+		foreach(glob('/etc/php/*/fpm/pool.d/'.self::POOL.'.conf') as $pool_file) {
+			unlink($pool_file);
+			if(preg_match('#/etc/php/(\d+\.\d+)/#', $pool_file, $m)) exec('systemctl reload '.escapeshellarg('php'.$m[1].'-fpm').' 2>&1');
+		}
+	}
+
+	/** Group that may read config.php and the signing key (pool of its own, else apps). */
+	public static function run_group() {
+		return (posix_getgrnam(self::RUN_USER) && glob('/etc/php/*/fpm/pool.d/'.self::POOL.'.conf')) ? self::RUN_USER : 'ispapps';
+	}
+
+	/** PHP-FPM pool definition: only the web server may use the socket, PHP limited to the responder's paths. */
+	public static function pool_config($pool, $user, $socket, $web_user, $paths) {
+		return "; Managed by the ISPConfig autodiscover extension - changes are overwritten.\n"
+			."[".$pool."]\n"
+			."user = ".$user."\n"
+			."group = ".$user."\n"
+			."listen = ".$socket."\n"
+			."listen.owner = ".$user."\n"
+			."listen.group = ".$web_user."\n"
+			."listen.mode = 0660\n"
+			."pm = ondemand\n"
+			."pm.max_children = 10\n"
+			."pm.process_idle_timeout = 30s\n"
+			."pm.max_requests = 500\n"
+			."chdir = /\n"
+			."php_admin_value[open_basedir] = ".implode(':', $paths)."\n"
+			."php_admin_flag[display_errors] = off\n"
+			."php_admin_flag[log_errors] = on\n"
+			."php_admin_flag[file_uploads] = off\n"
+			."php_admin_flag[allow_url_fopen] = off\n";
 	}
 
 	/** @return array{0: string, 1: string} vhost file in sites-available and its link in sites-enabled */
@@ -220,7 +327,7 @@ class autodiscover_installer extends extension_installer_base {
 		chmod($file, 0644);
 	}
 
-	private function write_vhost($public_host, $hostname, $web, $autoconfig_tls = false) {
+	private function write_vhost($public_host, $hostname, $web, $autoconfig_tls = false, $pool_socket = null) {
 		global $app;
 
 		// Default: the server's own certificate, which the panel already keeps valid
@@ -234,9 +341,9 @@ class autodiscover_installer extends extension_installer_base {
 			return $this->fail('certificate '.$cert.' missing, vhost not created');
 		}
 
-		// PHP runs as ispapps, like the apps vhost: FPM pool (always with nginx),
-		// on apache otherwise the fcgid starter of the apps vhost
-		$socket = rtrim($web['php_fpm_socket_dir'], '/').'/apps.sock';
+		// PHP runs in the responder's own FPM pool; without it as ispapps like the apps vhost
+		// (FPM pool apps, on apache otherwise the fcgid starter of the apps vhost)
+		$socket = $pool_socket !== null ? $pool_socket : rtrim($web['php_fpm_socket_dir'], '/').'/apps.sock';
 		$starter = rtrim($web['website_basedir'], '/').'/php-fcgi-scripts/apps/.php-fcgi-starter';
 		$vars = array(
 			'{PUBLIC_HOST}' => $public_host,
@@ -248,7 +355,7 @@ class autodiscover_installer extends extension_installer_base {
 
 		$php = self::pool_php_version($web, file_exists($socket));
 		if($php !== null && !self::php_version_ok($php)) {
-			return $this->fail('the responder needs PHP '.self::MIN_PHP.' or newer, the apps pool runs PHP '.$php.'; vhost not created');
+			return $this->fail('the responder needs PHP '.self::MIN_PHP.' or newer, its pool runs PHP '.$php.'; vhost not created');
 		}
 
 		if($web['server_type'] == 'nginx') {
@@ -338,7 +445,7 @@ class autodiscover_installer extends extension_installer_base {
 				"'https://panel.example.com:8080/remote/json.php'",
 				"'change-me'",
 				"// 'api_resolve' => 'panel.example.com:8080:127.0.0.1',",
-				"        // 'server1.example.com' => 'mail.example.com',",
+				"\t\t// 'server1.example.com' => 'mail.example.com',",
 			),
 			array(
 				var_export($hostname, true),
@@ -346,8 +453,8 @@ class autodiscover_installer extends extension_installer_base {
 				var_export($password, true),
 				"'api_resolve' => ".var_export($hostname.':8080:127.0.0.1', true).',',
 				$mail_host
-					? '        '.var_export($hostname, true).' => '.var_export($mail_host, true).', // from the Postfix certificate'
-					: "        // 'server1.example.com' => 'mail.example.com',",
+					? "\t\t".var_export($hostname, true).' => '.var_export($mail_host, true).', // from the Postfix certificate'
+					: "\t\t// 'server1.example.com' => 'mail.example.com',",
 			),
 			$sample
 		);

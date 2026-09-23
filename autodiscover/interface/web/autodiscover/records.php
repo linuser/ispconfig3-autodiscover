@@ -14,23 +14,12 @@
 require_once '../../lib/config.inc.php';
 require_once '../../lib/app.inc.php';
 
-//* Check permissions for module
-$app->auth->check_module_permissions('autodiscover');
-if(!$app->auth->is_admin()) die('only allowed for administrators.');
+require_once 'lib/page.inc.php';
+$wb = autodiscover_page('records');
 
-$app->uses('tpl,getconf');
 require_once 'lib/dns_check.inc.php';
-
 // How long DNS results are reused before they are checked again (button "check DNS again" forces it)
 define('AUTODISCOVER_DNS_TTL', 600);
-
-$app->tpl->newTemplate('listpage.tpl.htm');
-$app->tpl->setInclude('content_tpl', 'templates/records.htm');
-
-$lng_file = 'lib/lang/'.$app->functions->check_language($_SESSION['s']['language']).'_records.lng';
-if(!is_file($lng_file)) $lng_file = 'lib/lang/en_records.lng';
-include $lng_file;
-$app->tpl->setVar($wb);
 
 // Filter and order are kept in the session, like the core lists
 if(!isset($_SESSION['search']['autodiscover_records']) || !is_array($_SESSION['search']['autodiscover_records'])) {
@@ -52,10 +41,9 @@ if(isset($_GET['orderby']) && in_array($_GET['orderby'], array('domain', 'mailho
 	$search['orderby'] = $_GET['orderby'];
 }
 
-// Written by the installer, readable by the panel (the full config holds the API password)
-$public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
-$public_host = is_array($public) && isset($public['public_host']) ? (string)$public['public_host'] : '';
-$mail_hosts = is_array($public) && isset($public['mail_hosts']) && is_array($public['mail_hosts']) ? $public['mail_hosts'] : array();
+$public = autodiscover_public();
+$public_host = $public['public_host'];
+$mail_hosts = $public['mail_hosts'];
 $app->tpl->setVar('configured', $public_host != '' ? 1 : 0);
 
 $rows = array();

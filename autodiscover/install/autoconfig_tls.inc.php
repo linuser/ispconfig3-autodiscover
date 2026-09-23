@@ -94,6 +94,10 @@ class autodiscover_autoconfig_tls {
 	 * @param array $vars {ROOT}, {FPM_SOCKET}, and for apache the PHP handler placeholders
 	 */
 	public static function vhostBlock($type, $names, $cert, $key, $vars) {
+		// The names end up in the web server config: host names only
+		$names = array_values(array_filter($names, function($n) {
+			return (bool)preg_match('/^autoconfig\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $n);
+		}));
 		if(empty($names)) return '';
 		$path = '^/(mail/config-v1\\.1\\.xml|\\.well-known/autoconfig/mail/config-v1\\.1\\.xml)$';
 		if($type == 'nginx') {

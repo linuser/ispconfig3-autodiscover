@@ -13,24 +13,13 @@
 require_once '../../lib/config.inc.php';
 require_once '../../lib/app.inc.php';
 
-//* Check permissions for module
-$app->auth->check_module_permissions('autodiscover');
-if(!$app->auth->is_admin()) die('only allowed for administrators.');
+require_once 'lib/page.inc.php';
+$wb = autodiscover_page('preview');
 
-$app->uses('tpl');
+$h = 'autodiscover_h';
 
-$app->tpl->newTemplate('listpage.tpl.htm');
-$app->tpl->setInclude('content_tpl', 'templates/preview.htm');
-
-$lng_file = 'lib/lang/'.$app->functions->check_language($_SESSION['s']['language']).'_preview.lng';
-if(!is_file($lng_file)) $lng_file = 'lib/lang/en_preview.lng';
-include $lng_file;
-$app->tpl->setVar($wb);
-
-$h = function($s) use ($app) { return $app->functions->htmlentities((string)$s); };
-
-$public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
-$public_host = is_array($public) && isset($public['public_host']) ? (string)$public['public_host'] : '';
+$public = autodiscover_public();
+$public_host = $public['public_host'];
 
 // Input: form (POST) or link from the DNS page (?domain=)
 $email = '';
@@ -55,7 +44,7 @@ foreach(array('thunderbird' => 'Thunderbird', 'android' => 'Android (Thunderbird
 $app->tpl->setVar('client_options', $options);
 $app->tpl->setVar('is_outlook', $client == 'outlook' ? 1 : 0);
 // Signed Apple profiles (cli.php signing)
-$signing = is_array($public) && isset($public['profile_signing']) ? $public['profile_signing'] : array();
+$signing = $public['profile_signing'];
 $app->tpl->setVar('profile_signed', !empty($signing['enabled']) && !empty($signing['subject']) ? 1 : 0);
 $app->tpl->setVar('signed_by', isset($signing['subject']) ? $h($signing['subject']) : '');
 

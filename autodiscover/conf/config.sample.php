@@ -5,57 +5,57 @@
  * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
  */
 
-// Copied to /etc/ispconfig-autodiscover/config.php on install (root:ispapps, 0640).
+// Copied to /etc/ispconfig-autodiscover/config.php on install (root plus the responder's pool group, 0640).
 
 return [
-    // Host clients reach over HTTPS (Outlook SRV target, Autodiscover v2 URL).
-    // Must match the certificate configured in the nginx vhost.
-    'public_host' => 'autodiscover.example.com',
+	// Host clients reach over HTTPS (Outlook SRV target, Autodiscover v2 URL).
+	// Must match the certificate configured in the nginx vhost.
+	'public_host' => 'autodiscover.example.com',
 
-    // ISPConfig remote JSON API. The remote user only needs the function
-    // group "Autodiscover functions" (autodiscover_lookup).
-    'api_url' => 'https://panel.example.com:8080/remote/json.php',
-    'api_user' => 'autodiscover',
-    'api_password' => 'change-me',
-    'api_verify_tls' => true,
-    // Reach the panel locally while still validating its certificate name:
-    // 'api_resolve' => 'panel.example.com:8080:127.0.0.1',
+	// ISPConfig remote JSON API. The remote user only needs the function
+	// group "Autodiscover functions" (autodiscover_lookup).
+	'api_url' => 'https://panel.example.com:8080/remote/json.php',
+	'api_user' => 'autodiscover',
+	'api_password' => 'change-me',
+	'api_verify_tls' => true,
+	// Reach the panel locally while still validating its certificate name:
+	// 'api_resolve' => 'panel.example.com:8080:127.0.0.1',
 
-    // Mail server name for clients, if it differs from the server's hostname in
-    // ISPConfig: the name the IMAP/SMTP certificate is issued for.
-    // Key: hostname from System > Server Config, value: name in the certificate.
-    'mail_hosts' => [
-        // 'server1.example.com' => 'mail.example.com',
-    ],
+	// Mail server name for clients, if it differs from the server's hostname in
+	// ISPConfig: the name the IMAP/SMTP certificate is issued for.
+	// Key: hostname from System > Server Config, value: name in the certificate.
+	'mail_hosts' => [
+		// 'server1.example.com' => 'mail.example.com',
+	],
 
-    'ports' => [
-        'imaps' => 993,
-        'submissions' => 465,
-        'submission' => 587,
-    ],
+	'ports' => [
+		'imaps' => 993,
+		'submissions' => 465,
+		'submission' => 587,
+	],
 
-    'display_name' => 'E-Mail {domain}',
+	'display_name' => 'E-Mail {domain}',
 
-    // Publish custom login names (System > Mail > "Allow custom login name").
-    // Off: clients get the address as user name; with custom logins users then
-    // fix it by hand, but the login name is not revealed to anyone who asks.
-    'expose_custom_login' => false,
+	// Publish custom login names (System > Mail > "Allow custom login name").
+	// Off: clients get the address as user name; with custom logins users then
+	// fix it by hand, but the login name is not revealed to anyone who asks.
+	'expose_custom_login' => false,
 
-    // Cache for lookups and the API session: APCu if loaded, else this directory.
-    // It must belong to the PHP user (ispapps) with mode 0700, otherwise caching
-    // is off. Never point it at a shared directory such as /tmp.
-    'cache_dir' => '/var/lib/ispconfig-autodiscover',
-    'cache_ttl' => 300,
+	// Cache for lookups and the API session: APCu if loaded, else this directory.
+	// It must belong to the responder's PHP user (ispautodiscover) with mode 0700, otherwise caching
+	// is off. Never point it at a shared directory such as /tmp.
+	'cache_dir' => '/var/lib/ispconfig-autodiscover',
+	'cache_ttl' => 300,
 
-    // HTTPS for autoconfig.<domain>: "cli.php certs" (daily cron) gets one Let's
-    // Encrypt certificate for autoconfig.<domain> of all mail domains whose record
-    // points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for
-    // Android marks settings as verified only when they come over HTTPS.
-    'autoconfig_tls' => false,
+	// HTTPS for autoconfig.<domain>: "cli.php certs" (daily cron) gets one Let's
+	// Encrypt certificate for autoconfig.<domain> of all mail domains whose record
+	// points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for
+	// Android marks settings as verified only when they come over HTTPS.
+	'autoconfig_tls' => false,
 
-    // Sign Apple configuration profiles, so iOS/macOS show "Signed by <public_host>"
-    // and "Verified". "cli.php signing" gets a Let's Encrypt certificate of its own
-    // for public_host (RSA key, separate from the TLS key) via acme.sh.
-    'profile_signing' => false,
-    'signing_dir' => '/etc/ispconfig-autodiscover/signing',
+	// Sign Apple configuration profiles, so iOS/macOS show "Signed by <public_host>"
+	// and "Verified". "cli.php signing" gets a Let's Encrypt certificate of its own
+	// for public_host (RSA key, separate from the TLS key) via acme.sh.
+	'profile_signing' => false,
+	'signing_dir' => '/etc/ispconfig-autodiscover/signing',
 ];

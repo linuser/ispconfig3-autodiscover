@@ -66,6 +66,11 @@ pm = static
 pm.max_children = 2
 env[AUTODISCOVER_CONFIG] = $tmp/config.php
 catch_workers_output = yes
+; same limits as the pool the installer creates (autodiscover_installer::pool_config)
+php_admin_value[open_basedir] = $tmp
+php_admin_flag[display_errors] = off
+php_admin_flag[file_uploads] = off
+php_admin_flag[allow_url_fopen] = off
 CONF
 	$PHP_FPM -y "$tmp/fpm.conf"
 

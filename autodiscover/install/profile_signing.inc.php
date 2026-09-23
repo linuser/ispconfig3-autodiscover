@@ -8,7 +8,7 @@
 /*
  * Certificate for signing Apple configuration profiles: a Let's Encrypt certificate
  * for public_host with an RSA key of its own (acme.sh keeps it next to the ECC TLS
- * certificate of the same name). The responder (ispapps) may read this key; the TLS
+ * certificate of the same name). The responder's pool group may read this key; the TLS
  * key stays root-only. acme.sh renews it and runs the reload command, which restores
  * the file permissions.
  */
@@ -19,9 +19,9 @@ class autodiscover_profile_signing {
 	const WEBROOT = '/usr/local/ispconfig/interface/acme';
 
 	/** Commands for acme.sh; RSA so every iOS/macOS version can verify the signature. */
-	public static function commands($host, $dir) {
+	public static function commands($host, $dir, $group) {
 		$key = $dir.'/profile.key';
-		$reload = 'chgrp ispapps '.escapeshellarg($key).' && chmod 640 '.escapeshellarg($key);
+		$reload = 'chgrp '.escapeshellarg($group).' '.escapeshellarg($key).' && chmod 640 '.escapeshellarg($key);
 		return array(
 			'issue' => escapeshellarg(self::ACME).' --issue --server letsencrypt --keylength 2048 -d '.escapeshellarg($host)
 				.' -w '.escapeshellarg(self::WEBROOT).' 2>&1',
@@ -36,15 +36,15 @@ class autodiscover_profile_signing {
 	/**
 	 * @return array{ok: bool, message: string}
 	 */
-	public static function run($host, $dir) {
+	public static function run($host, $dir, $group) {
 		if(!is_executable(self::ACME)) return array('ok' => false, 'message' => 'acme.sh not found at '.self::ACME);
 
 		if(!is_dir($dir)) mkdir($dir, 0750, true);
 		chown($dir, 'root');
-		chgrp($dir, 'ispapps');
+		chgrp($dir, $group);
 		chmod($dir, 0750);
 
-		$cmd = self::commands($host, $dir);
+		$cmd = self::commands($host, $dir, $group);
 		// RSA certificates of acme.sh live in /root/.acme.sh/<host>/ (ECC ones in <host>_ecc/)
 		if(!is_file('/root/.acme.sh/'.$host.'/'.$host.'.cer')) {
 			exec($cmd['issue'], $out, $ret);
@@ -53,7 +53,7 @@ class autodiscover_profile_signing {
 		exec($cmd['install'], $out2, $ret2);
 		if($ret2 != 0) return array('ok' => false, 'message' => 'acme.sh --install-cert failed: '.implode(' ', array_slice($out2, -5)));
 		foreach(array('profile.crt', 'chain.crt') as $f) {
-			chgrp($dir.'/'.$f, 'ispapps');
+			chgrp($dir.'/'.$f, $group);
 			chmod($dir.'/'.$f, 0640);
 		}
 		return array('ok' => true, 'message' => 'signing certificate for '.$host.' installed in '.$dir);

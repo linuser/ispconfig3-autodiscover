@@ -11,7 +11,7 @@ Mailprogramm / Browser
 nginx / Apache  ── vhost 999-/000-ispconfig-autodiscover.vhost
   │  nur die Autodiscover-Pfade, alles andere 404
   ▼
-Responder  /var/www/ispconfig-autodiscover/index.php   (PHP als ispapps)
+Responder  /var/www/ispconfig-autodiscover/index.php   (eigener PHP-FPM-Pool, Benutzer ispautodiscover)
   │  Cache: APCu oder /var/lib/ispconfig-autodiscover
   │  HTTPS 127.0.0.1:8080, Zertifikat gegen Hostnamen geprüft
   ▼
@@ -51,13 +51,15 @@ für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuf
 |---|---|---|
 | `/usr/local/ispconfig/extensions/autodiscover/` | ispconfig, 0750 | entfernt |
 | `/usr/local/ispconfig/interface/web/autodiscover` (Kopie) | ispconfig | entfernt |
-| `/var/www/ispconfig-autodiscover/` | root:ispapps, 0750/0640 | entfernt |
-| `/var/lib/ispconfig-autodiscover/` (Cache) | ispapps, 0700 | entfernt |
+| `/var/www/ispconfig-autodiscover/` | root:ispautodiscover, 0750/0640 | entfernt |
+| `/var/lib/ispconfig-autodiscover/` (Cache) | ispautodiscover, 0700 | entfernt |
+| PHP-FPM-Pool `/etc/php/<version>/fpm/pool.d/ispconfig-autodiscover.conf` | root, 0644 | entfernt (auch beim Deaktivieren) |
+| Systembenutzer `ispautodiscover` (ohne Shell/Home) | | entfernt |
 | vhost in `sites-available`/`sites-enabled` | root | entfernt |
-| `/etc/ispconfig-autodiscover/config.php` | root:ispapps, 0640 | **bleibt** |
+| `/etc/ispconfig-autodiscover/config.php` | root:ispautodiscover, 0640 | **bleibt** |
 | `/etc/ispconfig-autodiscover/public.json` (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus – für die Panel-Seiten, die `config.php` nicht lesen dürfen) | root, 0644 | **bleibt** |
 | `/etc/ispconfig-autodiscover/ssl/` (Zertifikate für eigenen `public_host` und `autoconfig.<domain>`) | root, 0700 | **bleibt** |
-| `/etc/ispconfig-autodiscover/signing/` (Zertifikat und Schlüssel zum Signieren der Apple-Profile) | root:ispapps, 0750/0640 | **bleibt** |
+| `/etc/ispconfig-autodiscover/signing/` (Zertifikat und Schlüssel zum Signieren der Apple-Profile) | root:ispautodiscover, 0750/0640 | **bleibt** |
 | `/etc/cron.d/ispconfig-autodiscover` (nur mit `autoconfig_tls`) | root, 0644 | entfernt (auch beim Deaktivieren) |
 | Einträge in acme.sh (`/root/.acme.sh`) für die Zertifikate | root | **bleiben** (`acme.sh --remove -d …`) |
 | Remote-User `autodiscover` (Tabelle `remote_user`) | | **bleibt** |
