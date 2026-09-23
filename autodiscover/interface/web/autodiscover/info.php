@@ -30,7 +30,8 @@ $app->tpl->setVar(array(
 	'version' => $h($version != '' ? $version : '?'),
 	'author' => $h($about['author']),
 	'email' => $h($about['email']),
-	'url' => $h($about['url']),
+	// Only http(s) links; the value ends up in an href
+	'url' => preg_match('#^https?://#i', (string)$about['url']) ? $h($about['url']) : '',
 	'license' => $h($about['license']),
 ));
 

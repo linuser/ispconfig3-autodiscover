@@ -22,6 +22,7 @@ und – in der Standardeinstellung – kein eigener Login-Name.
 | Last auf Panel und Datenbank | Eine API-Session wird wiederverwendet; bekannte Domains kommen aus dem Cache. Unbekannte Domains werden nicht gecacht, der Cache bleibt so auf die Zahl der Maildomains begrenzt. |
 | Injection | Adressen und Hostnamen werden streng validiert (inkl. IDN), alle Ausgaben XML-escaped, eingehendes XML wird nicht geparst (kein XXE), SQL nur mit Platzhaltern. |
 | Unerwartete Eingaben | Nur Strings werden als Parameter akzeptiert, Request-Body auf 64 KB begrenzt, nur die Autodiscover-Pfade erreichen PHP. |
+| Panel-Seiten | Nur für Administratoren (`is_admin()` zusätzlich zur Modul-Freigabe). Alle Ausgaben escaped, Such- und Sortierparameter über Whitelists, keine schreibenden Aktionen (daher kein CSRF-Risiko). *Vorschau* und *Info* stellen Anfragen vom Server aus, aber nur an `127.0.0.1` (per `CURLOPT_RESOLVE`) mit einem Hostnamen aus einer validierten Adresse bzw. `public_host`, ohne Weiterleitungen – kein SSRF auf beliebige Ziele. Werte aus fremdem DNS (z. B. ein falscher SRV-Eintrag eines Kunden) werden nur escaped angezeigt. |
 | Kaputte Webserver-Konfiguration | vhost wird erst nach erfolgreichem `nginx -t` / `apache2ctl -t` aktiviert. |
 
 ## Eigene Login-Namen

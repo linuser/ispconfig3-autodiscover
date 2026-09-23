@@ -33,6 +33,7 @@ ISPConfig-Tabellen liest.
 | Kommandozeile | `autodiscover/install/cli.php` | |
 | Panel-Modul | `autodiscover/interface/web/autodiscover/` | Kopie in `/usr/local/ispconfig/interface/web/autodiscover` |
 | Remote-API-Funktion | `…/lib/classes/remote.d/autodiscover.inc.php` | wird von ISPConfig automatisch geladen |
+| Panel-Seiten | `records.php` (DNS-Einträge), `preview.php` (Vorschau), `info.php` (Info), `lib/dns_check.inc.php` | im Panel unter *Autodiscover* |
 | Responder | `autodiscover/responder/` | Kopie in `/var/www/ispconfig-autodiscover/` |
 | vhost-Vorlagen | `autodiscover/nginx/`, `autodiscover/apache/` | `sites-available` + Link in `sites-enabled` |
 | Konfigurationsvorlage | `autodiscover/conf/config.sample.php` | `/etc/ispconfig-autodiscover/config.php` |
