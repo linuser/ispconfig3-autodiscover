@@ -12,6 +12,7 @@
 			<tr>
 				<th data-column="domain"<tmpl_if name="ordered_domain"> data-ordered="{tmpl_var name='ordered_domain'}"</tmpl_if>>{tmpl_var name='domain_txt'}</th>
 				<th data-column="mailhost"<tmpl_if name="ordered_mailhost"> data-ordered="{tmpl_var name='ordered_mailhost'}"</tmpl_if>>{tmpl_var name='mailhost_txt'}</th>
+				<th data-column="mailboxes"<tmpl_if name="ordered_mailboxes"> data-ordered="{tmpl_var name='ordered_mailboxes'}"</tmpl_if>>{tmpl_var name='mailboxes_txt'}</th>
 				<th>{tmpl_var name='records_txt'}</th>
 				<th data-column="status"<tmpl_if name="ordered_status"> data-ordered="{tmpl_var name='ordered_status'}"</tmpl_if>>{tmpl_var name='status_txt'}</th>
 				<th class="small-col text-right"></th>
@@ -19,6 +20,7 @@
 			<tr>
 				<td><input class="form-control" type="text" name="search_domain" value="{tmpl_var name='search_domain'}" /></td>
 				<td></td>
+				<td><select class="form-control" name="search_mailboxes">{tmpl_var name='search_mailboxes'}</select></td>
 				<td></td>
 				<td><select class="form-control" name="search_status">{tmpl_var name='search_status'}</select></td>
 				<td class="text-right">
@@ -31,6 +33,7 @@
 			<tr>
 				<td>{tmpl_var name="domain"}</td>
 				<td>{tmpl_var name="mailhost"}</td>
+				<td>{tmpl_var name="mailboxes"}<tmpl_if name="alias_target"><br><small>{tmpl_var name='alias_of_txt'} {tmpl_var name="alias_target"}</small></tmpl_if></td>
 				<td>
 					<small>{tmpl_var name="checks"}</small>
 					<tmpl_if name="zone_rows">
@@ -44,7 +47,7 @@
 			</tmpl_loop>
 			<tmpl_unless name="records">
 			<tr class="tbl_row_noresults">
-				<td colspan="5">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
+				<td colspan="6">{tmpl_var name='globalsearch_noresults_text_txt'}</td>
 			</tr>
 			</tmpl_unless>
 		</tbody>

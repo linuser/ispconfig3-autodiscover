@@ -33,15 +33,19 @@ class remoting_autodiscover extends remoting {
 		list($local, $domain) = explode('@', $email);
 		if(!preg_match('/^[a-z0-9.-]{1,253}$/', $domain)) return array('active' => false);
 
-		$rec = $app->db->queryOneRecord("SELECT domain, server_id FROM mail_domain WHERE domain = ? AND active = 'y'", $domain);
+		// Alias domains (@alias.tld -> @real.tld) log in with the real address.
+		// Checked first: ISPConfig keeps an alias domain as a mail domain of its own too.
+		$alias = $app->db->queryOneRecord("SELECT destination FROM mail_forwarding WHERE source = ? AND type = 'aliasdomain' AND active = 'y'", '@'.$domain);
+		if($alias) $domain = strtolower(ltrim($alias['destination'], '@'));
 
-		// Alias domains (@alias.tld -> @real.tld) log in with the real address
-		if(!$rec) {
-			$alias = $app->db->queryOneRecord("SELECT destination FROM mail_forwarding WHERE source = ? AND type = 'aliasdomain' AND active = 'y'", '@'.$domain);
-			if(!$alias) return array('active' => false);
-			$rec = $app->db->queryOneRecord("SELECT domain, server_id FROM mail_domain WHERE domain = ? AND active = 'y'", ltrim($alias['destination'], '@'));
-			if(!$rec) return array('active' => false);
-		}
+		$rec = $app->db->queryOneRecord("SELECT domain, server_id FROM mail_domain WHERE domain = ? AND active = 'y'", $domain);
+		if(!$rec) return array('active' => false);
+
+		// Only domains with at least one mailbox; without one nobody can log in.
+		// Checked per domain, not per address, so the answer does not reveal
+		// whether a particular mailbox exists.
+		$mailboxes = $app->db->queryOneRecord("SELECT COUNT(*) AS cnt FROM mail_user WHERE email LIKE ?", '%@'.addcslashes($rec['domain'], '%_\\'));
+		if(!$mailboxes || $mailboxes['cnt'] == 0) return array('active' => false);
 
 		$app->uses('getconf');
 		$server = $app->getconf->get_server_config($rec['server_id'], 'server');

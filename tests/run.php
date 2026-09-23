@@ -153,6 +153,9 @@ $res = $api->autodiscover_lookup('s', 'max@alias.de');
 $check('api: alias domain resolved to real domain', $res['active'] && $res['domain'] === 'kunde.de');
 $check('api: host from server config', $res['host'] === 'mx.hoster.tld');
 $check('api: unknown domain inactive', $api->autodiscover_lookup('s', 'x@fremd.de') === ['active' => false]);
+$check('api: mail domain without mailboxes inactive', $api->autodiscover_lookup('s', 'x@nurweiterleitung.de') === ['active' => false]);
+$res = $api->autodiscover_lookup('s', 'gibtsnicht@kunde.de');
+$check('api: unknown mailbox of a domain with mailboxes still answered (no enumeration)', $res['active'] === true && $res['custom_login'] === '');
 $_SESSION['client_login'] = 1;
 try {
     $api->autodiscover_lookup('s', 'max@kunde.de');

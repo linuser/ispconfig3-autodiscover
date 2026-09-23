@@ -31,7 +31,7 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
 | Antwort | Bedeutung |
 |---|---|
 | 200 mit XML | alles in Ordnung |
-| 404 `Unknown mail domain` | Domain ist keine aktive Maildomain (oder Alias-Domain) in ISPConfig |
+| 404 `Unknown mail domain` | Domain ist keine aktive Maildomain (oder Alias-Domain) in ISPConfig oder hat kein Postfach |
 | Outlook: `<ErrorCode>600</ErrorCode>` | dasselbe für Outlook |
 | 404 ohne Text | Pfad oder Hostname wird nicht bedient (z. B. Apple-Profil über HTTP) |
 | 302 auf `https://HOST/…` | Outlook über HTTP, wird bewusst auf HTTPS umgeleitet |

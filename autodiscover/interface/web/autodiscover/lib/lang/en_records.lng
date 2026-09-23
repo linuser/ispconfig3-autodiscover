@@ -9,8 +9,11 @@ $wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-auto
 $wb['mailhost_txt'] = 'Mail server';
 $wb['all_txt'] = 'All';
 $wb['filter_txt'] = 'Filter';
-$wb['summary_txt'] = '%d of %d mail domains complete';
+$wb['summary_txt'] = '%d of %d mail domains with mailboxes complete';
 $wb['records_txt'] = 'Missing records (zone file format)';
 $wb['copy_txt'] = 'Copy';
 $wb['copied_txt'] = 'Copied';
 $wb['zone_hint_txt'] = 'The blocks only contain records that are still missing, with names relative to the zone. For the Hetzner DNS Robot (robot.hetzner.com → DNS → edit zone) append them to the zone file and increase the SOA serial. ✘ = required, – = optional. If autoconfig already has another record, change that one instead of adding the CNAME.';
+$wb['mailboxes_txt'] = 'Mailboxes';
+$wb['with_mailboxes_txt'] = 'with mailbox';
+$wb['alias_of_txt'] = 'alias of';

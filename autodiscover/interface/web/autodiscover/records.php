@@ -27,6 +27,7 @@ $app->tpl->setVar($wb);
 if(!isset($_SESSION['search']['autodiscover_records']) || !is_array($_SESSION['search']['autodiscover_records'])) {
 	$_SESSION['search']['autodiscover_records'] = array('domain' => '', 'status' => '', 'orderby' => 'domain', 'dir' => 'asc');
 }
+if(!isset($_SESSION['search']['autodiscover_records']['mailboxes'])) $_SESSION['search']['autodiscover_records']['mailboxes'] = 'with';
 $search = &$_SESSION['search']['autodiscover_records'];
 if(isset($_POST['search_domain']) && is_string($_POST['search_domain'])) {
 	$search['domain'] = substr(trim($_POST['search_domain']), 0, 255);
@@ -34,7 +35,10 @@ if(isset($_POST['search_domain']) && is_string($_POST['search_domain'])) {
 if(isset($_POST['search_status']) && in_array($_POST['search_status'], array('', 'ok', 'missing'), true)) {
 	$search['status'] = $_POST['search_status'];
 }
-if(isset($_GET['orderby']) && in_array($_GET['orderby'], array('domain', 'mailhost', 'status'), true)) {
+if(isset($_POST['search_mailboxes']) && in_array($_POST['search_mailboxes'], array('with', 'all'), true)) {
+	$search['mailboxes'] = $_POST['search_mailboxes'];
+}
+if(isset($_GET['orderby']) && in_array($_GET['orderby'], array('domain', 'mailhost', 'mailboxes', 'status'), true)) {
 	$search['dir'] = ($search['orderby'] == $_GET['orderby'] && $search['dir'] == 'asc') ? 'desc' : 'asc';
 	$search['orderby'] = $_GET['orderby'];
 }
@@ -51,9 +55,23 @@ $complete = 0;
 if($public_host != '') {
 	$public_ips = autodiscover_ips($public_host);
 	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y'");
+
+	// Mailboxes per domain; alias domains (@alias -> @real) count those of their target
+	$mailbox_count = array();
+	foreach($app->db->queryAllRecords("SELECT SUBSTRING_INDEX(email, '@', -1) AS domain, COUNT(*) AS cnt FROM mail_user GROUP BY 1") as $r) {
+		$mailbox_count[strtolower($r['domain'])] = (int)$r['cnt'];
+	}
+	$alias_of = array();
+	foreach($app->db->queryAllRecords("SELECT source, destination FROM mail_forwarding WHERE type = 'aliasdomain' AND active = 'y'") as $r) {
+		$alias_of[strtolower(ltrim($r['source'], '@'))] = strtolower(ltrim($r['destination'], '@'));
+	}
 	$hosts = array();
 
 	foreach($domains as $d) {
+		$lc = strtolower($d['domain']);
+		$alias_target = isset($alias_of[$lc]) ? $alias_of[$lc] : '';
+		$mailboxes = isset($mailbox_count[$alias_target != '' ? $alias_target : $lc]) ? $mailbox_count[$alias_target != '' ? $alias_target : $lc] : 0;
+
 		$sid = $d['server_id'];
 		if(!isset($hosts[$sid])) {
 			$server = $app->getconf->get_server_config($sid, 'server');
@@ -67,8 +85,13 @@ if($public_host != '') {
 		$ac_ok = !empty($ac_ips) && !array_diff($ac_ips, $public_ips);
 		$ok = $srv_ok && $ac_ok;
 
-		$total++;
-		if($ok) $complete++;
+		// The summary always counts the domains that need autodiscover: those with mailboxes
+		if($mailboxes > 0) {
+			$total++;
+			if($ok) $complete++;
+		}
+		// Autodiscover only helps where someone can log in
+		if($search['mailboxes'] == 'with' && $mailboxes == 0) continue;
 		if($search['domain'] != '' && stripos($domain, $search['domain']) === false) continue;
 		if($search['status'] == 'ok' && !$ok) continue;
 		if($search['status'] == 'missing' && $ok) continue;
@@ -92,12 +115,15 @@ if($public_host != '') {
 		$rows[] = array(
 			'domain' => $app->functions->htmlentities($domain),
 			'mailhost' => $app->functions->htmlentities($mailhost),
+			'mailboxes' => $mailboxes,
+			'alias_target' => $app->functions->htmlentities($alias_target),
 			'checks' => implode(' &nbsp; ', $checks),
 			'zone' => $app->functions->htmlentities(implode("\n", $missing)),
 			'zone_rows' => count($missing),
 			'ok' => $ok ? 1 : 0,
 			'_domain' => $domain,
 			'_mailhost' => $mailhost,
+			'_mailboxes' => $mailboxes,
 		);
 	}
 
@@ -105,6 +131,7 @@ if($public_host != '') {
 	usort($rows, function($a, $b) use ($key) {
 		if($key == 'status' && $a['ok'] != $b['ok']) return $a['ok'] - $b['ok'];
 		if($key == 'mailhost' && ($c = strcasecmp($a['_mailhost'], $b['_mailhost'])) != 0) return $c;
+		if($key == 'mailboxes' && $a['_mailboxes'] != $b['_mailboxes']) return $a['_mailboxes'] - $b['_mailboxes'];
 		return strcasecmp($a['_domain'], $b['_domain']);
 	});
 	if($search['dir'] == 'desc') $rows = array_reverse($rows);
@@ -118,6 +145,11 @@ foreach(array('' => $wb['all_txt'], 'ok' => $wb['ok_txt'], 'missing' => $wb['mis
 	$options .= '<option value="'.$value.'"'.($search['status'] === $value ? ' selected="selected"' : '').'>'.$app->functions->htmlentities($label).'</option>';
 }
 $app->tpl->setVar('search_status', $options);
+$options = '';
+foreach(array('with' => $wb['with_mailboxes_txt'], 'all' => $wb['all_txt']) as $value => $label) {
+	$options .= '<option value="'.$value.'"'.($search['mailboxes'] === $value ? ' selected="selected"' : '').'>'.$app->functions->htmlentities($label).'</option>';
+}
+$app->tpl->setVar('search_mailboxes', $options);
 $app->tpl->setVar('summary_txt', sprintf($wb['summary_txt'], $complete, $total));
 $app->tpl->setVar('ordered_'.$search['orderby'], $search['dir']);
 

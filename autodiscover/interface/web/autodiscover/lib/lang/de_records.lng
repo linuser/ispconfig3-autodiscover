@@ -9,8 +9,11 @@ $wb['no_config_txt'] = 'Die Erweiterung ist noch nicht konfiguriert: /etc/ispcon
 $wb['mailhost_txt'] = 'Mailserver';
 $wb['all_txt'] = 'Alle';
 $wb['filter_txt'] = 'Filtern';
-$wb['summary_txt'] = '%d von %d Maildomains vollständig';
+$wb['summary_txt'] = '%d von %d Maildomains mit Postfach vollständig';
 $wb['records_txt'] = 'Fehlende Einträge (Zonendatei-Format)';
 $wb['copy_txt'] = 'Kopieren';
 $wb['copied_txt'] = 'Kopiert';
 $wb['zone_hint_txt'] = 'Die Blöcke enthalten nur Einträge, die noch fehlen, mit Namen relativ zur Zone. Beim Hetzner DNS Robot (robot.hetzner.com → DNS → Zone bearbeiten) ans Ende der Zonendatei einfügen und die Seriennummer im SOA erhöhen. ✘ = nötig, – = optional. Gibt es für autoconfig schon einen anderen Eintrag, diesen statt des CNAME anpassen.';
+$wb['mailboxes_txt'] = 'Postfächer';
+$wb['with_mailboxes_txt'] = 'mit Postfach';
+$wb['alias_of_txt'] = 'Alias von';

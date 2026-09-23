@@ -5,7 +5,8 @@
 Der Responder ist absichtlich ohne Anmeldung erreichbar (so funktioniert Autodiscover). Jeder kann
 erfahren:
 
-- ob eine Domain auf diesem Server als Maildomain gehostet wird,
+- ob eine Domain auf diesem Server als Maildomain **mit mindestens einem Postfach** gehostet wird
+  (Maildomains ohne Postfach, z. B. reine Weiterleitungsdomains, werden nicht beantwortet),
 - welcher Mailserver-Hostname und welche Ports dafür gelten.
 
 Nicht preisgegeben wird, ob ein **Postfach** existiert (die Antwort ist für jede Adresse einer Domain gleich)

@@ -26,10 +26,17 @@ ist, sonst warnen die Clients. Die Extension nimmt den Hostnamen aus der ISPConf
 wenn das Zertifikat auf einen anderen Namen lautet, die Zuordnung aus `mail_hosts`
 (siehe [Konfiguration](konfiguration.md)). Die Panel-Seite zeigt bereits den richtigen Namen.
 
+## Welche Domains?
+
+Nur Maildomains **mit mindestens einem Postfach** brauchen die Einträge – ohne Postfach kann sich niemand
+anmelden. Der Responder antwortet auch nur für diese Domains. Die Panel-Seite zeigt standardmäßig nur sie
+an (Filter *Postfächer: mit Postfach / Alle*).
+
 ## Alias-Domains
 
-Für eine Alias-Domain (`@alias.de` → `@kunde.de`) dieselben Einträge anlegen. Der Responder erkennt die
-Alias-Domain und gibt als Benutzername die Adresse der echten Domain aus (`max@kunde.de`).
+Für eine Alias-Domain (`@alias.de` → `@kunde.de`) dieselben Einträge anlegen, sofern die Ziel-Domain
+Postfächer hat. Der Responder erkennt die Alias-Domain und gibt als Benutzername die Adresse der echten
+Domain aus (`max@kunde.de`). Die Panel-Seite zeigt bei Alias-Domains „Alias von …“ und die Postfächer des Ziels.
 
 ## Stolperfalle nginx: Website mit `*.kunde.de`
 

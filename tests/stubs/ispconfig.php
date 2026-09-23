@@ -15,6 +15,9 @@ final class StubDb
 {
     private array $mail_domain = [
         'kunde.de' => ['domain' => 'kunde.de', 'server_id' => 1],
+        'nurweiterleitung.de' => ['domain' => 'nurweiterleitung.de', 'server_id' => 1],
+        // ISPConfig keeps alias domains as mail domains too (without mailboxes)
+        'alias.de' => ['domain' => 'alias.de', 'server_id' => 1],
     ];
     private array $aliasdomain = ['@alias.de' => ['destination' => '@kunde.de']];
     private array $mail_user = [
@@ -27,6 +30,10 @@ final class StubDb
         return match (true) {
             str_contains($sql, 'FROM mail_domain') => $this->mail_domain[$p[0]] ?? null,
             str_contains($sql, 'FROM mail_forwarding') => $this->aliasdomain[$p[0]] ?? null,
+            str_contains($sql, 'COUNT(*) AS cnt FROM mail_user') => ['cnt' => count(array_filter(
+                array_keys($this->mail_user),
+                fn($e) => str_ends_with($e, substr(stripcslashes($p[0]), 1)),
+            ))],
             str_contains($sql, 'FROM mail_user') => $this->mail_user[$p[0]] ?? null,
             str_contains($sql, 'FROM server') => ['server_name' => 'server1'],
             default => throw new LogicException('unexpected query: ' . $sql),

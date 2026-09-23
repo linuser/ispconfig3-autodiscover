@@ -69,9 +69,11 @@ Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS records*
   zur Zone und einem Button *Kopieren* – passend für den Hetzner DNS Robot
   (robot.hetzner.com → DNS → Zone bearbeiten: ans Ende einfügen, Seriennummer im SOA erhöhen) und andere
   Zonen-Editoren,
-- lässt sich nach Domain durchsuchen, nach Status (alle / OK / fehlt) filtern und nach Domain, Mailserver
-  oder Status sortieren (Spaltenkopf anklicken, erneuter Klick kehrt die Reihenfolge um),
-- zeigt oben, wie viele Maildomains vollständig sind.
+- zeigt standardmäßig nur Maildomains mit Postfach (inkl. Alias-Domains, deren Ziel Postfächer hat) mit der
+  Anzahl der Postfächer; Filter *Alle* zeigt alle aktiven Maildomains,
+- lässt sich nach Domain durchsuchen, nach Status (alle / OK / fehlt) filtern und nach Domain, Mailserver,
+  Postfächern oder Status sortieren (Spaltenkopf anklicken, erneuter Klick kehrt die Reihenfolge um),
+- zeigt oben, wie viele Maildomains mit Postfach vollständig sind.
 
 Existiert für `autoconfig` bereits ein anderer Eintrag (z. B. ein A-Record auf eine andere IP), diesen
 anpassen statt den CNAME zusätzlich anzulegen – CNAME und andere Einträge mit demselben Namen schließen
