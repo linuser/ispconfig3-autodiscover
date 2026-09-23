@@ -23,3 +23,7 @@ $wb['endpoints_head_txt'] = 'Endpunkte';
 $wb['outlook_hint_txt'] = '(über SRV-Eintrag _autodiscover._tcp)';
 $wb['apple_hint_txt'] = '(Link auf iPhone/Mac öffnen, um das Profil zu installieren)';
 $wb['no_config_txt'] = 'Die Erweiterung ist noch nicht konfiguriert: /etc/ispconfig-autodiscover/public.json fehlt.';
+$wb['responder_txt'] = 'Erreichbarkeit';
+$wb['answers_txt'] = 'Responder antwortet';
+$wb['not_answers_txt'] = 'anderer vhost antwortet';
+$wb['probe_hint_txt'] = 'Ein anderer vhost beansprucht diesen Host auf Port 443 (Website oder Datei in /etc/nginx/conf.d). Outlook und Apple funktionieren so nicht – den anderen vhost anpassen oder einen eigenen public_host verwenden.';

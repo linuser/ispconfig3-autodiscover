@@ -59,5 +59,28 @@ $app->tpl->setVar(array(
 ));
 $app->tpl->setLoop('mail_hosts', $mail_hosts);
 
+// Does the responder really answer? Another vhost (a website, a file in conf.d)
+// can claim the same host name and win, then the vhost file alone says nothing.
+if($public_host != '') {
+	$probes = array(
+		'http' => array('http://autoconfig.invalid/mail/config-v1.1.xml', 'autoconfig.invalid:80:127.0.0.1'),
+		'https' => array('https://'.$public_host.'/autodiscover/autodiscover.json', $public_host.':443:127.0.0.1'),
+	);
+	foreach($probes as $scheme => $p) {
+		$ours = false;
+		$ch = curl_init($p[0]);
+		curl_setopt_array($ch, array(
+			CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_RESOLVE => array($p[1]),
+			CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$ours) {
+				if(stripos($line, 'X-Autodiscover: responder') === 0) $ours = true;
+				return strlen($line);
+			},
+		));
+		curl_exec($ch);
+		curl_close($ch);
+		$app->tpl->setVar('probe_'.$scheme, $ours ? 1 : 0);
+	}
+}
+
 $app->tpl_defaults();
 $app->tpl->pparse();

@@ -23,3 +23,7 @@ $wb['endpoints_head_txt'] = 'Endpoints';
 $wb['outlook_hint_txt'] = '(via SRV record _autodiscover._tcp)';
 $wb['apple_hint_txt'] = '(open the link on the iPhone/Mac to install the profile)';
 $wb['no_config_txt'] = 'The extension is not configured yet: /etc/ispconfig-autodiscover/public.json is missing.';
+$wb['responder_txt'] = 'Reachability';
+$wb['answers_txt'] = 'responder answers';
+$wb['not_answers_txt'] = 'another vhost answers';
+$wb['probe_hint_txt'] = 'Another vhost claims this host on port 443 (a website or a file in /etc/nginx/conf.d). Outlook and Apple do not work like this – change that vhost or use a public_host of its own.';

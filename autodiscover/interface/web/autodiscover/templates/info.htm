@@ -35,6 +35,11 @@
 			<tmpl_if name="vhost_active"><span class="label label-success"><tmpl_var name="active_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="inactive_txt"></span></tmpl_if>
 			<small class="text-muted">{tmpl_var name="vhost"}</small>
 		</td></tr>
+		<tr><th><tmpl_var name="responder_txt"></th><td>
+			HTTP (autoconfig.*) <tmpl_if name="probe_http"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
+			&nbsp; HTTPS ({tmpl_var name="public_host"}) <tmpl_if name="probe_https"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
+			<tmpl_unless name="probe_https"><br><small class="text-danger"><tmpl_var name="probe_hint_txt"></small></tmpl_unless>
+		</td></tr>
 		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
 	</tbody>
 </table>
