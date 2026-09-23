@@ -262,6 +262,13 @@ $mkcert = function (string $cn, array $sans): string {
     unlink($conf);
     return $pem;
 };
+$check('self-signed: panel cert of the autoinstaller', autodiscover_installer::is_self_signed($mkcert('panel.hoster.tld', ['panel.hoster.tld'])));
+$ca_key = openssl_pkey_new(['private_key_bits' => 2048]);
+$ca_crt = openssl_csr_sign(openssl_csr_new(['commonName' => 'Test CA'], $ca_key), null, $ca_key, 1);
+$leaf_key = openssl_pkey_new(['private_key_bits' => 2048]);
+openssl_x509_export(openssl_csr_sign(openssl_csr_new(['commonName' => 'panel.hoster.tld'], $leaf_key), $ca_crt, $ca_key, 1), $leaf_pem);
+$check('self-signed: CA-issued cert is not', !autodiscover_installer::is_self_signed($leaf_pem));
+$check('self-signed: garbage is not', !autodiscover_installer::is_self_signed('nope'));
 $check('cert: hostname in SAN -> no mapping', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('server.hoster.tld', ['server.hoster.tld'])) === null);
 $check('cert: other name -> mapped (nix -> mail)', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('mail.hoster.tld', ['mail.hoster.tld'])) === 'mail.hoster.tld');
 $check('cert: wildcard covers hostname', autodiscover_installer::mail_host_from_cert('server.hoster.tld', $mkcert('*.hoster.tld', ['*.hoster.tld'])) === null);
@@ -334,6 +341,15 @@ echo "-- Removal (cli.php purge)\n";
 require_once __DIR__ . '/../autodiscover/install/remove.inc.php';
 $types = fn(array $steps) => array_map(fn($st) => $st[0] . ':' . $st[1] . ($st[2] ? ':' . $st[2] : ''), $steps);
 $cd = '/etc/ispconfig-autodiscover';
+$ours = "Le_Domain='x.de'\nLe_RealKeyPath='/etc/ispconfig-autodiscover/signing/profile.key'\n";
+$panel = "Le_Domain='server.hoster.tld'\nLe_RealKeyPath='/usr/local/ispconfig/interface/ssl/ispserver.key'\n";
+$dirs = ['/etc/ispconfig-autodiscover', '/etc/ispconfig-autodiscover/signing'];
+$check('acme: entry with key in our dir is ours', autodiscover_acme::owner($ours, $dirs) === 'ours');
+$check('acme: panel certificate (RSA, older acme.sh) is foreign', autodiscover_acme::owner($panel, $dirs) === 'foreign');
+$check('acme: not installed anywhere is foreign', autodiscover_acme::owner("Le_Domain='x.de'\nLe_RealKeyPath=''\n", $dirs) === 'foreign');
+$check('acme: prefix trick and .. are foreign', autodiscover_acme::owner("Le_RealKeyPath='/etc/ispconfig-autodiscover-evil/k'\n", $dirs) === 'foreign'
+    && autodiscover_acme::owner("Le_RealKeyPath='/etc/ispconfig-autodiscover/../ssl/k'\n", $dirs) === 'foreign');
+$check('acme: missing conf is none', autodiscover_acme::owner(false, $dirs) === 'none');
 $plan = autodiscover_remove::plan(['public_host' => 'server.hoster.tld'], 'server.hoster.tld', $cd, fn($p) => true);
 $check('purge: panel certificate never removed (public_host = hostname)', !in_array('acme:server.hoster.tld:ecc', $types($plan), true));
 $plan = autodiscover_remove::plan(['public_host' => 'autodiscover.hoster.tld', 'profile_signing' => true], 'server.hoster.tld', $cd,

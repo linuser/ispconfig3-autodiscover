@@ -19,6 +19,7 @@ Alle anderen Werte wirken sofort.
 | `api_user` | `autodiscover` | Remote-User, braucht nur *Autodiscover functions*. |
 | `api_password` | zufällig | Passwort des Remote-Users. |
 | `api_verify_tls` | `true` | Zertifikat des Panels prüfen. Nicht abschalten. |
+| `api_ca` | `/etc/ispconfig-autodiscover/api-ca.crt` | Vertrauensanker für die API-Verbindung, wenn die Datei existiert. Der Installer legt dort ein selbstsigniertes Panel-Zertifikat ab (und entfernt die Datei wieder, sobald das Panel ein richtiges Zertifikat hat). |
 | `api_resolve` | `<hostname>:8080:127.0.0.1` | Verbindet lokal, prüft das Zertifikat aber gegen den Hostnamen (curl `--resolve`). |
 | `mail_hosts` | automatisch | Mail-Hostname für die Clients, wenn er vom Server-Hostnamen abweicht: `['server.hoster.tld' => 'mail.hoster.tld']`. Muss der Name im IMAP/SMTP-Zertifikat sein. Beim ersten Aktivieren liest der Installer das Postfix-Zertifikat (`smtpd_tls_cert_file`) und trägt die Zuordnung ein, wenn der Server-Hostname nicht darin steht. Änderungen wirken im Responder sofort (nach Ablauf von `cache_ttl`), für die Panel-Seite nach erneutem `enable`. |
 | `ports` | 993 / 465 / 587 | IMAPS, SMTP mit TLS (submissions), SMTP mit STARTTLS (submission). |

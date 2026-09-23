@@ -13,6 +13,8 @@
  * the file permissions.
  */
 
+require_once __DIR__.'/acme.inc.php';
+
 class autodiscover_profile_signing {
 
 	const ACME = '/root/.acme.sh/acme.sh';
@@ -38,6 +40,10 @@ class autodiscover_profile_signing {
 	 */
 	public static function run($host, $dir, $group) {
 		if(!is_executable(self::ACME)) return array('ok' => false, 'message' => 'acme.sh not found at '.self::ACME);
+		// ISPConfig keeps panel and website certificates in acme.sh, as RSA with older acme.sh versions
+		if(autodiscover_acme::ownerOf($host, false, array($dir)) == 'foreign') {
+			return array('ok' => false, 'message' => 'acme.sh already has an RSA certificate for '.$host.' that is used elsewhere (e.g. the panel); use a public_host of its own');
+		}
 
 		if(!is_dir($dir)) mkdir($dir, 0750, true);
 		chown($dir, 'root');

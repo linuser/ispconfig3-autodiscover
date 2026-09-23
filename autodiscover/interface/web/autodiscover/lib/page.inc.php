@@ -28,6 +28,15 @@ function autodiscover_page($page) {
 	return $wb;
 }
 
+/**
+ * curl options for requests to the own vhost: a self-signed panel certificate pinned by the
+ * installer is trusted in addition to the system CAs (the vhost may use the panel certificate).
+ */
+function autodiscover_curl_tls() {
+	$pin = '/etc/ispconfig-autodiscover/api-ca.crt';
+	return is_readable($pin) ? array(CURLOPT_CAINFO => $pin, CURLOPT_CAPATH => '/etc/ssl/certs') : array();
+}
+
 /** Escaping for template values. */
 function autodiscover_h($s) {
 	global $app;

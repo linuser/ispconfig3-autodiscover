@@ -51,7 +51,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.6.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.6.3 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |
@@ -62,10 +62,10 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | Apache-Vorlage mit PHP-FPM inkl. HTTPS für `autoconfig.<domain>` | E2E mit echtem Apache (macOS) |
 | Installer, `cli.php` (inkl. `certs`), Remote-API im echten ISPConfig | produktiv (nginx) |
 | Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
-| Installer mit Apache in echtem ISPConfig, Apache mit mod_fcgid | **nur Code-Review** |
+| Installer, Clients, Panel-Seiten, Signieren, `autoconfig`-HTTPS und `purge` mit Apache in echtem ISPConfig | ✔ Test-Installation ISPConfig 3.3.2p1 / Debian 13 / Apache (Autoinstaller, selbstsigniertes Panel-Zertifikat), eigener Pool und Rückfall auf mod_fcgid |
 | Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |
 | Signierte Apple-Profile | ✔ macOS `security cms`: GoodSignature, Kette bis zur System-CA gültig |
 | Hinweisseite für Firefox/Chrome auf iOS | nur mit nachgeahmter Browser-Kennung getestet |
 | Thunderbird für Android auf einem echten Gerät | **nicht getestet** (Verhalten aus dem Quellcode der App abgeleitet) |
 
-Auf Apache-Servern vor dem produktiven Einsatz auf einer Test-Installation ausprobieren.
+Let's Encrypt (`certs`, `signing`) auf Apache nur mit lokalen Zertifikaten getestet (Test-Installation ohne öffentliches DNS).

@@ -58,13 +58,18 @@ Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.
    - `config.php` mit Server-Hostname, API-URL und Passwort schreiben
    - Mail-Hostname aus dem Postfix-Zertifikat erkennen (`mail_hosts`), falls es nicht auf den
      Server-Hostnamen lautet
-3. Systembenutzer `ispautodiscover` und PHP-FPM-Pool anlegen (`php-fpm -t`, dann Reload), Rechte von
-   Konfiguration, Signierschlüssel und Cache auf diesen Benutzer setzen.
-4. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
-5. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
+3. Ein selbstsigniertes Panel-Zertifikat (Autoinstaller ohne Let's Encrypt) nach
+   `/etc/ispconfig-autodiscover/api-ca.crt` kopieren: der Responder vertraut für die API-Verbindung genau
+   diesem Zertifikat, die Prüfung bleibt an.
+4. Systembenutzer `ispautodiscover` und PHP-FPM-Pool anlegen (fehlt das Socket-Verzeichnis, weil noch keine
+   Website PHP-FPM nutzt, wird es angelegt; `php-fpm -t`, dann Reload). Entsteht der Socket nicht, wird der
+   Pool wieder entfernt, PHP-FPM neu gestartet und der Pool `apps` genutzt. Rechte von Konfiguration,
+   Signierschlüssel und Cache auf diesen Benutzer setzen.
+5. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
+6. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
    `/var/lib/ispconfig-autodiscover` anlegen; mit `autoconfig_tls` den täglichen Cron-Job
    `/etc/cron.d/ispconfig-autodiscover` anlegen.
-6. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
+7. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
 
 Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`).

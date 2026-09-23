@@ -208,6 +208,11 @@ final class AutodiscoverRemoteApiLookup implements AutodiscoverLookup
 			CURLOPT_SSL_VERIFYPEER => (bool) ($this->cfg['api_verify_tls'] ?? true),
 			CURLOPT_SSL_VERIFYHOST => ($this->cfg['api_verify_tls'] ?? true) ? 2 : 0,
 		];
+		// Self-signed panel certificate: pinned by the installer (only this certificate is trusted)
+		$ca = (string) ($this->cfg['api_ca'] ?? '/etc/ispconfig-autodiscover/api-ca.crt');
+		if ($ca !== '' && is_readable($ca)) {
+			$opts[CURLOPT_CAINFO] = $ca;
+		}
 		// Talk to the local panel while validating its certificate by name.
 		if (!empty($this->cfg['api_resolve'])) {
 			$opts[CURLOPT_RESOLVE] = [$this->cfg['api_resolve']];

@@ -91,17 +91,17 @@ if($action == 'purge') {
 		echo "\nQuestion 1/2: Remove all of this? Type 'yes': ";
 		if(trim((string)fgets(STDIN)) !== 'yes') {
 			echo "Nothing changed.\n";
-			exit(0);
+			exit(1);
 		}
 		echo "Question 2/2: Type the hostname of this server (".$hostname.") to confirm: ";
 		if(trim((string)fgets(STDIN)) !== $hostname) {
 			echo "Hostname does not match. Nothing changed.\n";
-			exit(0);
+			exit(1);
 		}
 	}
 	$master_local = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host']
 		&& $conf['dbmaster_database'] == $conf['db_database'] && $conf['dbmaster_port'] == $conf['db_port']);
-	foreach(autodiscover_remove::run($app, $steps, $conf_dir, $master_local) as $line) echo 'done: '.$line."\n";
+	foreach(autodiscover_remove::run($app, $steps, $conf_dir, $master_local, !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : null) as $line) echo 'done: '.$line."\n";
 	$errors = $app->extension_installer->getErrors();
 	foreach($errors as $error) fwrite(STDERR, $error."\n");
 	exit(empty($errors) ? 0 : 1);

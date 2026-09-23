@@ -107,7 +107,7 @@ function autodiscover_preview_request($client, $email, $domain, $public_host) {
 		$request = 'GET '.$url;
 	}
 	$opts[CURLOPT_URL] = $url;
-	curl_setopt_array($ch, $opts);
+	curl_setopt_array($ch, $opts + autodiscover_curl_tls());
 	$body = curl_exec($ch);
 	$result = array(
 		'request' => $request,

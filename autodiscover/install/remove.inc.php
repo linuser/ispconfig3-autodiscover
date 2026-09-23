@@ -12,6 +12,8 @@
  * was used as certificate for public_host.
  */
 
+require_once __DIR__.'/acme.inc.php';
+
 class autodiscover_remove {
 
 	const ACME = '/root/.acme.sh/acme.sh';
@@ -54,7 +56,7 @@ class autodiscover_remove {
 		switch($type) {
 			case 'acme':
 				$name = $target == 'autoconfig.main' ? 'autoconfig.<domain> ('.trim((string)@file_get_contents($conf_dir.'/ssl/autoconfig.main')).')' : $target;
-				return 'acme.sh: stop renewing and delete the certificate '.$name.' ('.strtoupper($extra).')';
+				return 'acme.sh: stop renewing and delete the certificate '.$name.' ('.strtoupper($extra).'), if it is installed for this extension only';
 			case 'remote_user': return 'ISPConfig: delete the remote user "'.$target.'" and its sessions';
 			case 'modules': return 'ISPConfig: remove the module "'.$target.'" from the panel users';
 			case 'uninstall': return 'Extension: uninstall (vhost, PHP-FPM pool, user ispautodiscover, responder, cache, cron, panel module, extension dir)';
@@ -72,14 +74,21 @@ class autodiscover_remove {
 	 * Runs the plan. Returns the log lines.
 	 * @param object $app ISPConfig server app (db, dbmaster, extension_installer)
 	 */
-	public static function run($app, $steps, $conf_dir, $master_local) {
+	public static function run($app, $steps, $conf_dir, $master_local, $signing_dir = null) {
 		$log = array();
+		if($signing_dir === null) $signing_dir = $conf_dir.'/signing';
 		foreach($steps as $step) {
 			list($type, $target, $extra) = $step;
 			switch($type) {
 				case 'acme':
 					$domain = $target == 'autoconfig.main' ? trim((string)@file_get_contents($conf_dir.'/ssl/autoconfig.main')) : $target;
 					if($domain == '' || !is_executable(self::ACME)) break;
+					// Only entries installed into our directories: the panel or a website may use the same name
+					$owner = autodiscover_acme::ownerOf($domain, $extra == 'ecc', array($conf_dir, $signing_dir));
+					if($owner != 'ours') {
+						if($owner == 'foreign') $log[] = 'certificate '.$domain.' ('.$extra.') kept: acme.sh installs it elsewhere';
+						break;
+					}
 					exec(self::acmeRemoveCommand($domain, $extra));
 					$dir = '/root/.acme.sh/'.$domain.($extra == 'ecc' ? '_ecc' : '');
 					if(preg_match('#^/root/\.acme\.sh/[a-z0-9.-]+(_ecc)?$#', $dir) && is_dir($dir)) exec('rm -rf '.escapeshellarg($dir));

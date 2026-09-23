@@ -18,6 +18,8 @@ return [
 	'api_user' => 'autodiscover',
 	'api_password' => 'change-me',
 	'api_verify_tls' => true,
+	// Self-signed panel certificate: the installer pins it here (only this certificate is trusted)
+	// 'api_ca' => '/etc/ispconfig-autodiscover/api-ca.crt',
 	// Reach the panel locally while still validating its certificate name:
 	// 'api_resolve' => 'panel.example.com:8080:127.0.0.1',
 

@@ -23,8 +23,9 @@
 | Fremdcode | `qrcode-generator` 2.0.4 (MIT, unverändert, `interface/web/autodiscover/js/`) |
 | PHP-Anforderung klar, Installer prüft sie | ✔ PHP 8.1+ (Debian 11/Ubuntu 20.04 mit PHP 7.4 werden abgewiesen) |
 | nginx | ✔ E2E und produktiv (server.hoster.tld) |
-| Apache mit PHP-FPM | ✔ E2E (macOS-Apache) |
-| **Apache in einer echten ISPConfig-Installation, mod_fcgid** | ✘ offen |
+| Apache mit PHP-FPM | ✔ E2E (macOS-Apache) und echte ISPConfig-Installation (3.3.2p1, Debian 13, Autoinstaller) |
+| Apache mit mod_fcgid (Rückfall ohne eigenen Pool) | ✔ echte ISPConfig-Installation |
+| Abgrenzung zum Core | ISPConfig bringt unter `interface/web/mail/autoconfig/` nur eine statische Outlook-Antwort auf dem Panel-Port mit (ohne Postfach-Prüfung, ohne Thunderbird/Apple); die Extension ersetzt oder ändert sie nicht |
 | **Multiserver** (Responder auf Server ohne Master-DB) | ⚠ funktioniert, Zugangsdaten aber von Hand |
 | Sprachen | de, en (Fallback en); Einrichtungsseite nach Browsersprache |
 | Zertifikate für Kundendomains nur auf Wunsch | ✔ `autoconfig_tls` standardmäßig aus |
@@ -60,9 +61,9 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 >   Tabellen; läuft über `install_extension()`.
 > - Eigene, rein lesende Remote-API-Funktion `autodiscover_lookup` für einen Remote-User, der nur diese
 >   Funktion und nur von localhost aufrufen darf.
-> - Öffentlicher Responder als eigener vhost (nginx und Apache), PHP im `apps`-Pool, PHP 8.1+.
+> - Öffentlicher Responder als eigener vhost (nginx und Apache), PHP in einem eigenen PHP-FPM-Pool, PHP 8.1+.
 > - Codestil nach `CONTRIBUTING.md`, Lizenz BSD 3-Clause.
-> - Unit- und End-to-End-Tests (nginx, Apache); produktiv im Einsatz auf ISPConfig 3.3.2p1 / Debian 13 / nginx.
+> - Unit- und End-to-End-Tests (nginx, Apache); produktiv im Einsatz auf ISPConfig 3.3.2p1 / Debian 13 / nginx, getestet auf einer ISPConfig-Installation mit Apache.
 >
 > Ich würde die Extension gern über das offizielle Repository anbieten, kostenlos und ohne
 > Einschränkungen. Welche Voraussetzungen gibt es dafür, wie läuft die Prüfung ab, und kann ich einen

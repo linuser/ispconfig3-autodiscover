@@ -108,7 +108,7 @@ geprüft.
 | Was | Wo |
 |---|---|
 | Fehler beim Aktivieren (Zertifikat, PHP, Konfigurationstest, Reload) | Ausgabe von `cli.php` und `/var/log/ispconfig/ispconfig.log`, Zeilen mit `autodiscover:` |
-| Fehler des Responders (API, Login) | Error-Log des PHP-Pools `apps` bzw. des Webservers, Zeilen mit `autodiscover:` |
+| Fehler des Responders (API, Login) | Error-Log des Webservers (Apache) bzw. von PHP-FPM (nginx), Zeilen mit `autodiscover:` |
 
 ISPConfig schreibt standardmäßig nur Fehler ins Log (`log_priority = 2`). Hinweise der Stufe *Warning*,
 z. B. abgewiesene API-Aufrufe (`REMOTE-LIB DENY`), erscheinen erst mit `log_priority = 1` in
@@ -118,6 +118,7 @@ z. B. abgewiesene API-Aufrufe (`REMOTE-LIB DENY`), erscheinen erst mit `log_prio
 
 **503 bei jeder Anfrage**
 - `api_url`, `api_user`, `api_password` in `config.php` prüfen.
+- `SSL certificate problem` im Log: Panel-Zertifikat ungültig oder nach einem Wechsel noch nicht gepinnt – Extension neu aktivieren (`cli.php enable`).
 - *System → Entfernte Benutzer → autodiscover*: Zugriff aktiv, Funktion *Autodiscover functions*,
   IP `127.0.0.1,::1`.
 - Zu viele Fehlversuche sperren die IP `127.0.0.1` für 5 Minuten für **alle** lokalen API-Nutzer
@@ -180,8 +181,9 @@ aus Versehen oder auf dem falschen Server passiert: erst `yes` ausschreiben (`y`
 dann den **Hostnamen des Servers** eintippen. Erst danach wird entfernt:
 
 - die eigenen Zertifikate aus acme.sh (TLS für einen eigenen `public_host`, Signier-Zertifikat,
-  Zertifikat für `autoconfig.<domain>`) – sie werden dann nicht mehr verlängert. Das Panel-Zertifikat von
-  ISPConfig wird nie angefasst, auch wenn es als Zertifikat für `public_host` diente.
+  Zertifikat für `autoconfig.<domain>`) – sie werden dann nicht mehr verlängert. Gelöscht wird nur, was
+  acme.sh in die Verzeichnisse der Extension installiert; das Panel-Zertifikat und Website-Zertifikate von
+  ISPConfig bleiben immer, auch wenn sie denselben Namen tragen.
 - den Remote-User `autodiscover` samt Sitzungen
 - das Modul `autodiscover` aus den Einstellungen der Panel-Benutzer
 - die Extension selbst: vhost, PHP-FPM-Pool, Benutzer `ispautodiscover`, Responder, Cache, Cron-Job,

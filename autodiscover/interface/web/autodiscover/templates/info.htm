@@ -38,7 +38,7 @@
 		<tr><th><tmpl_var name="responder_txt"></th><td>
 			HTTP (autoconfig.*) <tmpl_if name="probe_http"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
 			&nbsp; HTTPS ({tmpl_var name="public_host"}) <tmpl_if name="probe_https"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
-			<tmpl_unless name="probe_https"><br><small class="text-danger"><tmpl_var name="probe_hint_txt"></small></tmpl_unless>
+			<tmpl_unless name="probe_https"><br><small class="text-danger"><tmpl_if name="probe_https_tls"><tmpl_var name="probe_tls_txt">: <tmpl_var name="probe_https_tls"><tmpl_else><tmpl_var name="probe_hint_txt"></tmpl_if></small></tmpl_unless>
 		</td></tr>
 		<tr><th><tmpl_var name="tls_txt"></th><td>
 			<tmpl_if name="tls_enabled">

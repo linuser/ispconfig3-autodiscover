@@ -18,6 +18,8 @@
  * (called by "cli.php certs" and a daily cron job).
  */
 
+require_once __DIR__.'/acme.inc.php';
+
 class autodiscover_autoconfig_tls {
 
 	const ACME = '/root/.acme.sh/acme.sh';
@@ -194,10 +196,14 @@ class autodiscover_autoconfig_tls {
 
 		// acme.sh keys the certificate by its first name; drop the old entry if that one is gone
 		$old_main = is_file($main_file) ? trim(file_get_contents($main_file)) : '';
-		if($old_main != '' && !in_array($old_main, $names, true)) {
+		$main = in_array($old_main, $names, true) ? $old_main : $names[0];
+		// An autoconfig.<domain> website in ISPConfig has an acme.sh entry of the same name
+		if(autodiscover_acme::ownerOf($main, true, array($ssl_dir)) == 'foreign') {
+			return array('changed' => false, 'names' => $current, 'message' => 'acme.sh already has a certificate for '.$main.' that is used elsewhere (a website?), not issued');
+		}
+		if($old_main != '' && !in_array($old_main, $names, true) && autodiscover_acme::ownerOf($old_main, true, array($ssl_dir)) == 'ours') {
 			exec(escapeshellarg(self::ACME).' --remove --ecc -d '.escapeshellarg($old_main).' 2>&1');
 		}
-		$main = in_array($old_main, $names, true) ? $old_main : $names[0];
 		$ordered = array_merge(array($main), array_values(array_diff($names, array($main))));
 
 		exec(self::issueCommand($ordered), $out, $ret);

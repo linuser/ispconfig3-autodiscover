@@ -31,7 +31,10 @@ Anfragen ohne Adresse (Thunderbird für Android) bekommen nur die Servereinstell
 | Signieren der Apple-Profile | Eigener Schlüssel nur fürs Signieren (RSA, eigenes Let's-Encrypt-Zertifikat), lesbar für den Responder; der TLS-Schlüssel des vhosts bleibt nur für root lesbar. Temporäre Dateien beim Signieren nur im privaten Cache-Verzeichnis (0700), danach gelöscht. |
 | Apple-Profil aus anderen Browsern auf iOS | Firefox, Chrome u. a. auf iPhone/iPad bekommen statt der Datei eine Hinweisseite (In Safari öffnen, Link kopieren, Trotzdem herunterladen). Strikte CSP; das kleine Kopier-Skript ist nur per Nonce erlaubt, alle Werte escaped. |
 | QR-Codes | Werden im Browser aus dem Link erzeugt, der auch als Text daneben steht; Bibliothek unverändert mitgeliefert, keine externen Aufrufe. |
-| Kaputte Webserver-Konfiguration | vhost wird erst nach erfolgreichem `nginx -t` / `apache2ctl -t` aktiviert. |
+| Kaputte Webserver-Konfiguration | vhost wird erst nach erfolgreichem `nginx -t` / `apache2ctl -t` aktiviert. Der eigene PHP-FPM-Pool wird wieder entfernt und PHP-FPM neu gestartet, wenn sein Socket nicht entsteht – `php-fpm -t` erkennt z. B. ein fehlendes Verzeichnis nicht, und ein Pool, der nicht startet, legt sonst alle PHP-FPM-Websites lahm. |
+| Selbstsigniertes Panel-Zertifikat | TLS-Prüfung bleibt an: der Installer pinnt genau dieses Zertifikat (`api-ca.crt`) statt `api_verify_tls` abzuschalten. |
+| Zertifikate von ISPConfig in acme.sh | ISPConfig nutzt dasselbe acme.sh für Panel und Websites (mit älteren acme.sh-Versionen als RSA unter demselben Namen). `signing`, `certs` und `purge` stellen nur Einträge aus bzw. löschen nur Einträge, deren Schlüssel in ein Verzeichnis der Extension installiert wird; fremde Einträge werden nie übernommen oder gelöscht. |
+| Web-Root unter Apache | `0751`: Apache darf `index.php` finden (vor der Übergabe an PHP-FPM), aber weder das Verzeichnis auflisten noch Dateien lesen. |
 
 ## Eigene Login-Namen
 

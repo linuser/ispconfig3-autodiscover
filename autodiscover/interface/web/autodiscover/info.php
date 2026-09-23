@@ -96,10 +96,13 @@ if($public_host != '') {
 				if(stripos($line, 'X-Autodiscover: responder') === 0) $ours = true;
 				return strlen($line);
 			},
-		));
+		) + autodiscover_curl_tls());
 		curl_exec($ch);
+		// A certificate problem is no foreign vhost: show it as such
+		$tls_error = in_array(curl_errno($ch), array(35, 51, 58, 60, 77, 83, 90, 91), true) ? curl_error($ch) : '';
 		curl_close($ch);
 		$app->tpl->setVar('probe_'.$scheme, $ours ? 1 : 0);
+		$app->tpl->setVar('probe_'.$scheme.'_tls', autodiscover_h($tls_error));
 	}
 }
 

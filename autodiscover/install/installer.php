@@ -93,6 +93,7 @@ class autodiscover_installer extends extension_installer_base {
 			return true;
 		}
 
+		$this->pin_panel_cert();
 		$pool = $this->setup_pool($web);
 		$this->apply_permissions($pool['user'], $pool['group'], $cfg);
 		$this->deploy_responder($pool['group']);
@@ -174,12 +175,38 @@ class autodiscover_installer extends extension_installer_base {
 		chmod($this->conf_dir.'/config.php', 0600);
 	}
 
+	/**
+	 * A self-signed panel certificate (autoinstaller without Let's Encrypt) is trusted by the
+	 * responder for the API connection only: pinned in api-ca.crt instead of switching the check off.
+	 */
+	private function pin_panel_cert() {
+		$pin = $this->conf_dir.'/api-ca.crt';
+		$pem = @file_get_contents('/usr/local/ispconfig/interface/ssl/ispserver.crt');
+		if($pem !== false && self::is_self_signed($pem)) {
+			if(!is_file($pin) || file_get_contents($pin) !== $pem) file_put_contents($pin, $pem);
+			chmod($pin, 0644);
+		} elseif(is_file($pin)) {
+			unlink($pin);
+		}
+	}
+
+	/** Certificate signed by its own key (the first one in the PEM). */
+	public static function is_self_signed($pem) {
+		$cert = @openssl_x509_read($pem);
+		if(!$cert) return false;
+		$info = openssl_x509_parse($cert);
+		$key = openssl_pkey_get_public($cert);
+		return $info && $key && $info['subject'] == $info['issuer'] && openssl_x509_verify($cert, $key) === 1;
+	}
+
 	/** The extension dir is ispconfig-only; the responder is readable by its pool group only. */
 	private function deploy_responder($group) {
 		exec('rm -rf '.escapeshellarg($this->web_root));
 		exec('cp -r '.escapeshellarg($this->extension_basedir.'/autodiscover/responder').' '.escapeshellarg($this->web_root));
 		exec('chown -R root:'.escapeshellarg($group).' '.escapeshellarg($this->web_root));
 		exec('find '.escapeshellarg($this->web_root).' -type d -exec chmod 750 {} + -o -type f -exec chmod 640 {} +');
+		// Apache checks that index.php exists before handing it to FPM: search, no listing, no reading
+		chmod($this->web_root, 0751);
 	}
 
 	/** Private to the PHP user; the responder refuses to cache anywhere else. */
@@ -233,6 +260,8 @@ class autodiscover_installer extends extension_installer_base {
 			}
 		}
 
+		// ISPConfig creates the socket dir only with the first PHP-FPM website; without it FPM does not start
+		if(!is_dir($socket_dir) && !mkdir($socket_dir, 0755, true)) return $fallback;
 		$socket = $socket_dir.'/'.self::POOL.'.sock';
 		$web_user = posix_getpwnam('www-data') ? 'www-data' : ($web['server_type'] == 'nginx' ? 'nginx' : 'apache');
 		$pool_file = $pool_dir.'/'.self::POOL.'.conf';
@@ -248,11 +277,14 @@ class autodiscover_installer extends extension_installer_base {
 				$app->log('autodiscover: php-fpm'.$version.' -t failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
 				return $fallback;
 			}
-			exec('systemctl reload '.escapeshellarg('php'.$version.'-fpm').' 2>&1');
+			self::reload_fpm($version);
 			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
 		}
 		if(!file_exists($socket)) {
-			$app->log('autodiscover: socket '.$socket.' missing, using the apps pool', LOGLEVEL_ERROR);
+			// php-fpm -t does not bind the socket: drop the pool so FPM (and every website on it) comes back
+			unlink($pool_file);
+			self::reload_fpm($version);
+			$app->log('autodiscover: socket '.$socket.' missing, pool removed, using the apps pool', LOGLEVEL_ERROR);
 			return $fallback;
 		}
 		return array('user' => self::RUN_USER, 'group' => self::RUN_USER, 'socket' => $socket);
@@ -262,8 +294,14 @@ class autodiscover_installer extends extension_installer_base {
 	private function remove_pool() {
 		foreach(glob('/etc/php/*/fpm/pool.d/'.self::POOL.'.conf') as $pool_file) {
 			unlink($pool_file);
-			if(preg_match('#/etc/php/(\d+\.\d+)/#', $pool_file, $m)) exec('systemctl reload '.escapeshellarg('php'.$m[1].'-fpm').' 2>&1');
+			if(preg_match('#/etc/php/(\d+\.\d+)/#', $pool_file, $m)) self::reload_fpm($m[1]);
 		}
+	}
+
+	/** Reload, or start again when FPM is down (e.g. after a failed start). */
+	private static function reload_fpm($version) {
+		$unit = escapeshellarg('php'.$version.'-fpm');
+		exec('systemctl reset-failed '.$unit.' 2>&1; systemctl reload-or-restart '.$unit.' 2>&1');
 	}
 
 	/** Group that may read config.php and the signing key (pool of its own, else apps). */
