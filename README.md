@@ -61,6 +61,7 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | Installer, `cli.php` (inkl. `certs`), Remote-API im echten ISPConfig | produktiv (nginx) |
 | Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
 | Installer mit Apache in echtem ISPConfig, Apache mit mod_fcgid | **nur Code-Review** |
+| Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |
 | Thunderbird für Android auf einem echten Gerät | **nicht getestet** (Verhalten aus dem Quellcode der App abgeleitet) |
 
 Auf Apache-Servern vor dem produktiven Einsatz auf einer Test-Installation ausprobieren.

@@ -24,3 +24,4 @@ $wb['change_txt'] = 'change, currently';
 $wb['preview_txt'] = 'Preview';
 $wb['checked_at_txt'] = 'DNS checked at %s';
 $wb['refresh_txt'] = 'Check DNS again';
+$wb['show_records_txt'] = 'Show records to copy';

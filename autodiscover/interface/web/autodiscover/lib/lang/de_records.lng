@@ -24,3 +24,4 @@ $wb['change_txt'] = 'ändern, aktuell';
 $wb['preview_txt'] = 'Vorschau';
 $wb['checked_at_txt'] = 'DNS geprüft um %s';
 $wb['refresh_txt'] = 'DNS neu prüfen';
+$wb['show_records_txt'] = 'Einträge zum Kopieren anzeigen';

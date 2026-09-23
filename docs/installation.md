@@ -88,8 +88,8 @@ Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS-Einträge*
   `public_host`. ✔ grün = richtig, ⚠ orange = vorhanden, zeigt aber woandershin (aktueller Wert wird
   angezeigt), ✘ rot = nötig und fehlt, – grau = optional und fehlt. Status der Domain: *OK*,
   *zeigt woandershin* oder *fehlt*,
-- zeigt pro Domain einen Block mit **nur den fehlenden oder falschen Einträgen** im Zonendatei-Format mit
-  Namen relativ zur Zone und einem Button *Kopieren*; bei falschen steht der aktuelle Wert als Kommentar
+- zeigt pro Domain einen zugeklappten Block *Einträge zum Kopieren anzeigen* mit **nur den fehlenden oder
+  falschen Einträgen** im Zonendatei-Format mit Namen relativ zur Zone und einem Button *Kopieren*; bei falschen steht der aktuelle Wert als Kommentar
   (`; ändern, aktuell …`) davor – den alten Eintrag ändern oder löschen. Passend für den Hetzner DNS Robot
   (robot.hetzner.com → DNS → Zone bearbeiten: ans Ende einfügen, Seriennummer im SOA erhöhen) und andere
   Zonen-Editoren,
