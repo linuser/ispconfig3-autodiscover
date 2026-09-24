@@ -20,10 +20,11 @@
 	</tbody>
 </table>
 
-<div class="alert alert-info"><tmpl_var name="thanks_txt"></div>
+<tmpl_if name="is_admin"><div class="alert alert-info"><tmpl_var name="thanks_txt"></div></tmpl_if>
 
-<h3 style="margin-top: 28px;"><tmpl_var name="status_head_txt"></h3>
+<tmpl_if name="is_admin"><h3 style="margin-top: 28px;"><tmpl_var name="status_head_txt"></h3></tmpl_if>
 <tmpl_if name="configured">
+<tmpl_if name="is_admin">
 <table class="table">
 	<tbody>
 		<tr><th style="width: 25%;"><tmpl_var name="public_host_txt"></th><td>{tmpl_var name="public_host"}</td></tr>
@@ -56,7 +57,9 @@
 		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
 	</tbody>
 </table>
+</tmpl_if>
 
+<tmpl_if name="is_admin">
 <h3 style="margin-top: 28px;"><tmpl_var name="check_head_txt"></h3>
 <tmpl_if name="check_done">
 <p><span class="label label-{tmpl_var name='check_class'}">{tmpl_var name="check_state_txt"}</span>
@@ -71,6 +74,8 @@
 <p><small class="text-muted"><tmpl_var name="check_hint_txt"></small></p>
 <tmpl_else>
 <p><tmpl_var name="check_none_txt"></p>
+</tmpl_if>
+
 </tmpl_if>
 
 <tmpl_if name="has_servers">

@@ -139,8 +139,21 @@ Der Webserver bleibt dabei immer mit gültiger Konfiguration.
 ## Panel-Modul freischalten
 
 *System → ISPConfig Benutzer → admin → Module*: **autodiscover** anhaken, speichern, ab- und wieder anmelden.
-Im Menü erscheint *Autodiscover* mit den Seiten *DNS-Einträge*, *Vorschau* und *Info* (nur für
-Administratoren).
+Im Menü erscheint *Autodiscover* mit den Seiten *DNS-Einträge*, *Vorschau* und *Info*.
+
+**Für Kunden und Wiederverkäufer** (optional): Sie sehen nur ihre eigenen Maildomains bzw. die ihrer Kunden
+(dieselbe Rechteprüfung wie die Mail-Seiten von ISPConfig) – auf der DNS-Seite die Einträge zum Kopieren für
+ihren DNS-Anbieter, in der Vorschau QR-Code und Link für ihre Postfächer, auf der Info-Seite nur Endpunkte und
+Werte für die manuelle Einrichtung, keine Serverinterna. Freischalten für alle vorhandenen Kunden auf einmal:
+
+```sh
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php client-access on    # off nimmt es wieder weg
+```
+
+oder einzeln unter *System → CP-Benutzer → <Kunde> → Module*. Neue Kunden bekommen die Module aus
+`$conf['interface_modules_enabled']` in `/usr/local/ispconfig/interface/lib/config.inc.php` – dort
+`,autodiscover` anhängen oder den Befehl später noch einmal ausführen. Anmeldungen mit einem Postfach
+(Mailuser-Login) kommen nie an das Modul.
 
 - *Vorschau*: was ein Client für eine Adresse bekommt (Thunderbird, Android, Outlook, Apple), mit
   QR-Code und Link zum Weitergeben für das Apple-Profil und die Android-Einrichtungsseite, siehe

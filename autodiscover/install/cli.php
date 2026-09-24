@@ -9,6 +9,9 @@
  * Command line for this extension:
  *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing|purge
  *
+ * client-access on|off gives the panel module to all clients and resellers, or
+ * takes it away; they see only their own mail domains.
+ *
  * check tests what the extension relies on in ISPConfig and on this server (runs
  * before and after install and daily by cron; --quiet prints only problems).
  *
@@ -44,8 +47,8 @@ if(posix_getuid() != 0) {
 
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
-if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'check', 'certs', 'signing', 'purge'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|check|certs|signing|purge [--confirm-host=<hostname>] [--no-backup] [--skip-check] [--quiet]\n");
+if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'check', 'certs', 'signing', 'purge', 'client-access'), true)) {
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|check|certs|signing|purge|client-access on|off [--confirm-host=<hostname>] [--no-backup] [--skip-check] [--quiet]\n");
 	exit(1);
 }
 
@@ -78,6 +81,35 @@ $check = function($print_quiet) {
 	autodiscover_journal::write('check: '.$worst);
 	return $worst;
 };
+
+// Panel module for all clients and resellers (they see only their own mail domains)
+if($action == 'client-access') {
+	$mode = isset($argv[2]) ? $argv[2] : '';
+	if(!in_array($mode, array('on', 'off'), true)) {
+		fwrite(STDERR, "Usage: php ".$argv[0]." client-access on|off\n");
+		exit(1);
+	}
+	$master = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host'] && $conf['dbmaster_database'] == $conf['db_database']);
+	if(!$master) {
+		fwrite(STDERR, "Run this on the master server (panel users live in its database).\n");
+		exit(1);
+	}
+	$changed = 0;
+	foreach((array)$app->db->queryAllRecords("SELECT userid, username, modules FROM sys_user WHERE typ = 'user'") as $u) {
+		$mods = array_values(array_filter(explode(',', (string)$u['modules']), 'strlen'));
+		$has = in_array($name, $mods, true);
+		if($mode == 'on' && !$has) $mods[] = $name;
+		elseif($mode == 'off' && $has) $mods = array_values(array_diff($mods, array($name)));
+		else continue;
+		$app->db->query('UPDATE sys_user SET modules = ? WHERE userid = ?', implode(',', $mods), $u['userid']);
+		$changed++;
+	}
+	$msg = 'client access '.$mode.': module '.($mode == 'on' ? 'added for' : 'removed from').' '.$changed.' client/reseller login(s)';
+	autodiscover_journal::write($msg);
+	echo $msg."\n";
+	if($mode == 'on') echo "They see it after their next login. New clients get it only if it is in \$conf['interface_modules_enabled'] (interface/lib/config.inc.php) or after running this again.\n";
+	exit(0);
+}
 
 if($action == 'check') {
 	exit($check($quiet) == 'fail' ? 1 : 0);

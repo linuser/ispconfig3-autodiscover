@@ -67,8 +67,11 @@ $app->tpl->setVar(array(
 	'tls_expires' => isset($tls['expires']) ? $h($tls['expires']) : '',
 ));
 
+// Server internals below (check, other servers, probes) only for admins
+$admin = $app->auth->is_admin();
+
 // Compatibility check: run as root by cli.php (install, daily cron), only shown here
-$chk = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/check.json'), true);
+$chk = $admin ? json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/check.json'), true) : null;
 if(is_array($chk) && isset($chk['results']) && is_array($chk['results'])) {
 	$items = array();
 	$ok = 0;
@@ -95,7 +98,7 @@ if(is_array($chk) && isset($chk['results']) && is_array($chk['results'])) {
 // Multiserver: which other web servers took over their API credentials from this master
 require_once 'lib/servers.inc.php';
 $servers = array();
-$others = $app->db->queryAllRecords("SELECT server_id, server_name FROM server WHERE web_server = 1 AND active = 1 AND server_id != ? ORDER BY server_name", $conf['server_id']);
+$others = !$admin ? array() : $app->db->queryAllRecords("SELECT server_id, server_name FROM server WHERE web_server = 1 AND active = 1 AND server_id != ? ORDER BY server_name", $conf['server_id']);
 if(!empty($others)) {
 	$has_table = $app->db->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'autodiscover_provision'");
 	foreach($others as $srv) {
@@ -132,7 +135,7 @@ $app->tpl->setVar(array(
 
 // Does the responder really answer? Another vhost (a website, a file in conf.d)
 // can claim the same host name and win, then the vhost file alone says nothing.
-if($public_host != '') {
+if($public_host != '' && $admin) {
 	$probes = array(
 		'http' => array('http://autoconfig.invalid/mail/config-v1.1.xml', 'autoconfig.invalid:80:127.0.0.1'),
 		'https' => array('https://'.$public_host.'/autodiscover/autodiscover.json', $public_host.':443:127.0.0.1'),

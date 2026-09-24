@@ -61,7 +61,8 @@ if($public_host != '') {
 		$public_ips = autodiscover_ips($public_host);
 		$dns_cache['_public'][$public_host] = array('t' => time(), 'ips' => $public_ips);
 	}
-	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y'");
+	// Clients and resellers: only their own mail domains
+	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y' AND ".autodiscover_scope());
 
 	// Mailboxes per domain; alias domains (@alias -> @real) count those of their target
 	$mailbox_count = array();

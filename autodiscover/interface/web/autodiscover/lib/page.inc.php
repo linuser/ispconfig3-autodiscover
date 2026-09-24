@@ -6,8 +6,12 @@
  */
 
 /*
- * Shared start of the panel pages: permission check (admins only), template and
- * wordbook, plus the non-secret settings the installer writes to public.json.
+ * Shared start of the panel pages: permission check, template and wordbook, plus
+ * the non-secret settings the installer writes to public.json.
+ *
+ * Admins see everything. Clients and resellers with the module see only their own
+ * mail domains (ISPConfig's getAuthSQL, like the core mail pages) and no server
+ * internals. Mailbox logins to the panel never get in.
  */
 
 /** @return array wordbook of the page */
@@ -15,9 +19,10 @@ function autodiscover_page($page) {
 	global $app;
 
 	$app->auth->check_module_permissions('autodiscover');
-	if(!$app->auth->is_admin()) die('only allowed for administrators.');
+	// getAuthSQL() lets mailbox logins read everything; they have no business here
+	if(!empty($_SESSION['s']['user']['mailuser_id'])) die('not allowed.');
 
-	$app->uses('tpl,getconf');
+	$app->uses('tpl,getconf,tform');
 	$app->tpl->newTemplate('listpage.tpl.htm');
 	$app->tpl->setInclude('content_tpl', 'templates/'.$page.'.htm');
 
@@ -25,7 +30,25 @@ function autodiscover_page($page) {
 	if(!is_file($lng_file)) $lng_file = 'lib/lang/en_'.$page.'.lng';
 	include $lng_file;
 	$app->tpl->setVar($wb);
+	$app->tpl->setVar('is_admin', $app->auth->is_admin() ? 1 : 0);
 	return $wb;
+}
+
+/**
+ * SQL condition: rows of $alias (e.g. mail_domain) the logged-in user may read.
+ * '1' for admins; clients and resellers get their own and their clients' records.
+ */
+function autodiscover_scope($alias = '') {
+	global $app;
+
+	return $app->auth->is_admin() ? '1' : $app->tform->getAuthSQL('r', $alias);
+}
+
+/** Mail domain (also an alias domain, which is a mail domain of its own) the user may see. */
+function autodiscover_own_domain($domain) {
+	global $app;
+
+	return (bool)$app->db->queryOneRecord('SELECT domain_id FROM mail_domain WHERE domain = ? AND '.autodiscover_scope(), strtolower($domain));
 }
 
 /**

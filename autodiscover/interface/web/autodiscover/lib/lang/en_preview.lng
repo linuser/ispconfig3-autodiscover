@@ -24,3 +24,4 @@ $wb['apple_qr_txt'] = 'Scan the QR code with the iPhone/iPad camera – the prof
 $wb['setup_qr_txt'] = 'Scan the QR code with the Android phone – the setup page with all values opens.';
 $wb['page_desc_txt'] = 'Shows what a mail client gets for this address – only for mailboxes that exist. The request is made like the client does it (via autoconfig.&lt;domain&gt; or the public host), but locally on this server – DNS records do not have to be set for this.';
 $wb['apple_signed_txt'] = 'The password is asked for during installation and is not part of the profile. The profile is signed; iOS/macOS shows "Verified" and "Signed by"';
+$wb['not_own_domain_txt'] = 'This domain is not one of your mail domains.';

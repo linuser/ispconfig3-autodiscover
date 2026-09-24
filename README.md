@@ -29,6 +29,7 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
   fehlenden zum Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Filter und
   Sortierung; *Vorschau* zeigt, was ein Client bekommt, mit QR-Code und Link zum Weitergeben; *Info* zeigt
   Status, Zertifikat, Werte für die manuelle Einrichtung und im Multiserver-Setup den Stand der anderen Server
+- optional auch für **Kunden und Wiederverkäufer** – nur mit ihren eigenen Maildomains (`cli.php client-access on`)
 
 ## Danke
 
@@ -61,7 +62,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.9.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.10.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |

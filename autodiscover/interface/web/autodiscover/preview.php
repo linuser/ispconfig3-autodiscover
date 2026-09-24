@@ -29,10 +29,13 @@ if(isset($_POST['email']) && is_string($_POST['email'])) {
 	// Link from the DNS page: use a mailbox that exists (the responder only answers for those);
 	// for an alias domain one of the target domain, with the alias domain as address
 	$domain = strtolower($_GET['domain']);
-	$alias = $app->db->queryOneRecord("SELECT destination FROM mail_forwarding WHERE source = ? AND type = 'aliasdomain' AND active = 'y'", '@'.$domain);
-	$target = $alias ? strtolower(ltrim($alias['destination'], '@')) : $domain;
-	$mailbox = $app->db->queryOneRecord("SELECT email FROM mail_user WHERE email LIKE ? ORDER BY email LIMIT 1", '%@'.addcslashes($target, '%_\\'));
-	if($mailbox) $email = substr($mailbox['email'], 0, strrpos($mailbox['email'], '@')).'@'.$domain;
+	// clients: only their own domains
+	if(autodiscover_own_domain($domain)) {
+		$alias = $app->db->queryOneRecord("SELECT destination FROM mail_forwarding WHERE source = ? AND type = 'aliasdomain' AND active = 'y'", '@'.$domain);
+		$target = $alias ? strtolower(ltrim($alias['destination'], '@')) : $domain;
+		$mailbox = $app->db->queryOneRecord("SELECT email FROM mail_user WHERE email LIKE ? ORDER BY email LIMIT 1", '%@'.addcslashes($target, '%_\\'));
+		if($mailbox) $email = substr($mailbox['email'], 0, strrpos($mailbox['email'], '@')).'@'.$domain;
+	}
 }
 $client = isset($_POST['client']) && in_array($_POST['client'], array('thunderbird', 'android', 'outlook', 'apple'), true) ? $_POST['client'] : 'thunderbird';
 
@@ -52,6 +55,9 @@ if($email != '' && $public_host != '') {
 	// Same validation idea as the responder: one @, host name characters only
 	if(!preg_match('/^[a-z0-9.!#$%&\'*+\/=?^_`{|}~-]{1,64}@([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i', $email)) {
 		$app->tpl->setVar('error', $h($wb['invalid_email_txt']));
+	} elseif(!autodiscover_own_domain(substr($email, strpos($email, '@') + 1))) {
+		// clients only for their own domains (the same answer as for a domain that does not exist)
+		$app->tpl->setVar('error', $h($wb['not_own_domain_txt']));
 	} else {
 		$domain = strtolower(substr($email, strpos($email, '@') + 1));
 		$res = autodiscover_preview_request($client, $email, $domain, $public_host);
