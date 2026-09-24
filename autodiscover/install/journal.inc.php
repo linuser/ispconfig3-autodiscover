@@ -19,7 +19,29 @@ class autodiscover_journal {
 	public static $action = '';
 
 	public static function line($msg, $action = '', $time = null) {
-		return date('Y-m-d H:i:s', $time === null ? time() : $time).($action != '' ? ' ['.$action.']' : '').' '.str_replace(array("\r", "\n"), ' ', $msg)."\n";
+		return self::date('Y-m-d H:i:s', $time).($action != '' ? ' ['.$action.']' : '').' '.str_replace(array("\r", "\n"), ' ', $msg)."\n";
+	}
+
+	/**
+	 * Local time of the server. PHP on the command line often has no timezone set and
+	 * falls back to UTC, while logs and file times of the system use local time.
+	 */
+	public static function date($format, $time = null) {
+		$d = new DateTime('@'.($time === null ? time() : (int)$time));
+		$tz = self::systemTimezone();
+		if($tz !== null) $d->setTimezone(new DateTimeZone($tz));
+		return $d->format($format);
+	}
+
+	/** Timezone of the system (/etc/timezone, else the target of /etc/localtime), null if unknown. */
+	public static function systemTimezone($etc_timezone = '/etc/timezone', $localtime = '/etc/localtime') {
+		$candidates = array(trim((string)@file_get_contents($etc_timezone)));
+		$link = @readlink($localtime);
+		if($link !== false && preg_match('#zoneinfo/(.+)$#', $link, $m)) $candidates[] = $m[1];
+		foreach($candidates as $tz) {
+			if($tz != '' && in_array($tz, DateTimeZone::listIdentifiers(), true)) return $tz;
+		}
+		return null;
 	}
 
 	public static function write($msg) {

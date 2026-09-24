@@ -36,6 +36,7 @@ class autodiscover_installer extends extension_installer_base {
 	const POOL = 'ispconfig-autodiscover';
 	// The responder uses PHP 8.1 syntax (readonly properties, match)
 	const MIN_PHP = '8.1';
+	const LOGROTATE = '/etc/logrotate.d/ispconfig-autodiscover';
 
 	public function install() {
 	}
@@ -53,6 +54,7 @@ class autodiscover_installer extends extension_installer_base {
 		@unlink($available);
 		$this->remove_pool();
 		if(posix_getpwnam(self::RUN_USER)) exec('userdel '.escapeshellarg(self::RUN_USER).' 2>&1');
+		@unlink(self::LOGROTATE);
 		$this->note('uninstalled: '.$this->web_root.', '.$this->cache_dir.', vhost, PHP-FPM pool and user '.self::RUN_USER.' removed; '.$this->conf_dir.' and remote user kept');
 		$app->log('autodiscover: uninstalled; '.$this->conf_dir.' and remote user "'.$this->remote_user.'" were kept', LOGLEVEL_WARN);
 	}
@@ -118,6 +120,7 @@ class autodiscover_installer extends extension_installer_base {
 		$this->ensure_cache_dir($pool['user']);
 		$this->note('responder copied to '.$this->web_root.', cache '.$this->cache_dir);
 		$this->write_cron(true, !empty($cfg['autoconfig_tls']));
+		$this->write_logrotate();
 		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']), $pool['socket']);
 	}
 
@@ -296,17 +299,52 @@ class autodiscover_installer extends extension_installer_base {
 	 * responder for the API connection only: pinned in api-ca.crt instead of switching the check off.
 	 */
 	private function pin_panel_cert() {
-		$pin = $this->conf_dir.'/api-ca.crt';
+		$msg = self::sync_panel_pin($this->conf_dir);
+		if($msg != '') $this->note($msg);
+	}
+
+	/**
+	 * Master: keeps api-ca.crt equal to a self-signed panel certificate (removed once the
+	 * panel has a real one) and passes a change on to the other servers' rows.
+	 * @return string what changed, '' when nothing did
+	 */
+	public static function sync_panel_pin($conf_dir) {
+		global $app;
+
+		$pin = $conf_dir.'/api-ca.crt';
 		$pem = @file_get_contents('/usr/local/ispconfig/interface/ssl/ispserver.crt');
-		if($pem !== false && self::is_self_signed($pem)) {
-			if(!is_file($pin) || file_get_contents($pin) !== $pem) {
-				file_put_contents($pin, $pem);
-				$this->note('self-signed panel certificate pinned in '.$pin);
-			}
+		$want = $pem !== false && self::is_self_signed($pem) ? $pem : '';
+		$have = is_file($pin) ? (string)file_get_contents($pin) : '';
+		if($want === $have) return '';
+		if($want !== '') {
+			file_put_contents($pin, $want);
 			chmod($pin, 0644);
-		} elseif(is_file($pin)) {
+		} else {
 			unlink($pin);
 		}
+		// the other servers take it over with their daily check
+		$table = $app->db->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'autodiscover_provision'");
+		if(!empty($table['n'])) $app->db->query('UPDATE autodiscover_provision SET api_ca = ?', $want);
+		return $want !== '' ? 'self-signed panel certificate pinned in '.$pin : 'panel has a trusted certificate now, pin '.$pin.' removed';
+	}
+
+	/**
+	 * Other server: the panel certificate of the master as the master last passed it on.
+	 * @return string what changed, '' when nothing did
+	 */
+	public static function sync_master_pin($conf_dir, $row) {
+		if(!$row) return '';
+		$pin = $conf_dir.'/api-ca.crt';
+		$want = (string)$row['api_ca'];
+		$have = is_file($pin) ? (string)file_get_contents($pin) : '';
+		if($want === $have) return '';
+		if($want !== '') {
+			file_put_contents($pin, $want);
+			chmod($pin, 0644);
+			return 'panel certificate of the master updated in '.$pin;
+		}
+		unlink($pin);
+		return 'master panel has a trusted certificate now, pin '.$pin.' removed';
 	}
 
 	/** Certificate signed by its own key (the first one in the PEM). */
@@ -531,6 +569,22 @@ class autodiscover_installer extends extension_installer_base {
 			$status['expires'] = date('Y-m-d', $cert['validTo_time_t']);
 		}
 		return $status;
+	}
+
+	/** Rotation of the install log (journal.inc.php): monthly, a year kept. */
+	private function write_logrotate() {
+		if(!is_dir(dirname(self::LOGROTATE))) return;
+		$content = self::logrotate_config(autodiscover_journal::FILE);
+		if(!is_file(self::LOGROTATE) || file_get_contents(self::LOGROTATE) !== $content) {
+			file_put_contents(self::LOGROTATE, $content);
+			chmod(self::LOGROTATE, 0644);
+			$this->note('log rotation '.self::LOGROTATE.' written');
+		}
+	}
+
+	public static function logrotate_config($log) {
+		return "# Managed by the ISPConfig autodiscover extension\n"
+			.$log." {\n\tmonthly\n\trotate 12\n\tcompress\n\tdelaycompress\n\tmissingok\n\tnotifempty\n\tcreate 0600 root root\n}\n";
 	}
 
 	/**

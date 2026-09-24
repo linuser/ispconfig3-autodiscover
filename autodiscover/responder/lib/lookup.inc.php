@@ -221,17 +221,23 @@ final class AutodiscoverRemoteApiLookup implements AutodiscoverLookup
 			CURLOPT_SSL_VERIFYPEER => (bool) ($this->cfg['api_verify_tls'] ?? true),
 			CURLOPT_SSL_VERIFYHOST => ($this->cfg['api_verify_tls'] ?? true) ? 2 : 0,
 		];
-		// Self-signed panel certificate: pinned by the installer (only this certificate is trusted)
-		$ca = (string) ($this->cfg['api_ca'] ?? '/etc/ispconfig-autodiscover/api-ca.crt');
-		if ($ca !== '' && is_readable($ca)) {
-			$opts[CURLOPT_CAINFO] = $ca;
-		}
 		// Talk to the local panel while validating its certificate by name.
 		if (!empty($this->cfg['api_resolve'])) {
 			$opts[CURLOPT_RESOLVE] = [$this->cfg['api_resolve']];
 		}
-		curl_setopt_array($ch, $opts);
+		// Self-signed panel certificate: pinned by the installer (only this certificate is trusted)
+		$ca = (string) ($this->cfg['api_ca'] ?? '/etc/ispconfig-autodiscover/api-ca.crt');
+		$pinned = $ca !== '' && is_readable($ca);
+		curl_setopt_array($ch, $opts + ($pinned ? [CURLOPT_CAINFO => $ca] : []));
 		$raw = curl_exec($ch);
+		// The panel may have a trusted certificate by now (the daily check updates the pin):
+		// once more with the system CAs, the certificate is still verified
+		if ($raw === false && $pinned && in_array(curl_errno($ch), [35, 51, 58, 60, 77, 83, 90, 91], true)) {
+			curl_close($ch);
+			$ch = curl_init(rtrim($this->cfg['api_url'], '?') . '?' . $method);
+			curl_setopt_array($ch, $opts);
+			$raw = curl_exec($ch);
+		}
 		$err = curl_error($ch);
 		curl_close($ch);
 

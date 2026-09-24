@@ -430,6 +430,14 @@ $check('check: module for new clients read from interface config', autodiscover_
     && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'dashboard,mail,sites';") === false
     && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'autodiscoverx';") === false
     && autodiscover_check::newClientsGetModule('nothing') === null);
+$now = 1800000000;
+$k = openssl_pkey_new(['private_key_bits' => 2048]);
+$crt = openssl_csr_sign(openssl_csr_new(['commonName' => 'x.test'], $k), null, $k, 30);
+openssl_x509_export($crt, $pem30);
+$exp = autodiscover_check::certExpiry($pem30);
+$check('cert: 30 days left ok, 10 days warn, expired warn, garbage null', $exp['level'] === 'ok' && $exp['days'] >= 29
+    && autodiscover_check::certExpiry($pem30, time() + 20 * 86400)['level'] === 'warn'
+    && autodiscover_check::certExpiry($pem30, time() + 40 * 86400)['days'] < 0 && autodiscover_check::certExpiry('nope') === null);
 $check('check: complete schema -> nothing missing', autodiscover_check::missingColumns($full) === []);
 $less = $full; $less['mail_user'] = ['email']; unset($less['server_ip']);
 $check('check: dropped column and table reported', autodiscover_check::missingColumns($less) === ['mail_user.login', 'server_ip.server_id', 'server_ip.ip_address']);
@@ -439,7 +447,21 @@ $check('check: worst level and quiet output', autodiscover_check::worst($res) ==
     && autodiscover_check::format($res, true) === "  WARN  hmm\n" && str_contains(autodiscover_check::format($res), '  OK    fine'));
 require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
 echo "-- Backup and install log\n";
-$check('journal: time, action, one line', autodiscover_journal::line("vhost written\nsecond", 'install', 1790000000) === date('Y-m-d H:i:s', 1790000000) . " [install] vhost written second\n");
+$tzd = $tmpdir(0700);
+file_put_contents("$tzd/timezone", "Europe/Berlin\n");
+symlink('/usr/share/zoneinfo/America/New_York', "$tzd/localtime");
+$check('journal: system timezone from /etc/timezone, else /etc/localtime', autodiscover_journal::systemTimezone("$tzd/timezone", "$tzd/localtime") === 'Europe/Berlin'
+    && autodiscover_journal::systemTimezone("$tzd/none", "$tzd/localtime") === 'America/New_York'
+    && autodiscover_journal::systemTimezone("$tzd/none", "$tzd/none") === null);
+$lr = autodiscover_installer::logrotate_config('/var/log/ispconfig-autodiscover.log');
+$check('logrotate: monthly, a year, compressed, root only', str_starts_with(explode("\n", $lr)[1], '/var/log/ispconfig-autodiscover.log {')
+    && str_contains($lr, "\tmonthly\n") && str_contains($lr, "\trotate 12\n") && str_contains($lr, "\tcreate 0600 root root\n"));
+$pd2 = $tmpdir(0700);
+$check('pin: other server takes over the master certificate, removes it when empty', autodiscover_installer::sync_master_pin($pd2, ['api_ca' => 'PEM1']) !== '' && file_get_contents("$pd2/api-ca.crt") === 'PEM1'
+    && autodiscover_installer::sync_master_pin($pd2, ['api_ca' => 'PEM1']) === ''
+    && autodiscover_installer::sync_master_pin($pd2, ['api_ca' => '']) !== '' && !is_file("$pd2/api-ca.crt")
+    && autodiscover_installer::sync_master_pin($pd2, false) === '');
+$check('journal: time, action, one line', autodiscover_journal::line("vhost written\nsecond", 'install', 1790000000) === autodiscover_journal::date('Y-m-d H:i:s', 1790000000) . " [install] vhost written second\n");
 $check('backup: keeps the newest 5, ignores other dirs', autodiscover_backup::expired(['/b/20260101-000000', '/b/20260103-000000', '/b/x', '/b/20260102-000000',
     '/b/20260104-000000', '/b/20260105-000000', '/b/20260106-000000', '/b/20260107-000000'], 5) === ['/b/20260101-000000', '/b/20260102-000000']);
 $check('backup: nothing to delete below the limit', autodiscover_backup::expired(['/b/20260101-000000'], 5) === []);

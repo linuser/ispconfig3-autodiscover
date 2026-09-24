@@ -62,7 +62,12 @@ Spalten (`mail_domain`, `mail_user`, `remote_user`, `server`, …), die Remote-A
 Remote-Funktionen aus `web/<modul>/lib/classes/remote.d` lädt, das Extension-Framework und die
 PHP-FPM-Werte der Server-Konfiguration. `cli.php check` prüft das, dazu PHP-Version und -Erweiterungen des
 Responders, Webserver, Werkzeuge für die Sicherung, freien Platz, SELinux, einen konkurrierenden vhost für
-`public_host`, das Rate-Limiting und im Multiserver-Setup die MySQL-Root-Zugangsdaten des Masters:
+`public_host`, das Rate-Limiting, die **Ablaufdaten der Zertifikate** (Warnung ab 14 Tagen vorher – acme.sh
+verlängert still, ein Fehler fiele sonst erst bei den Clients auf) und im Multiserver-Setup die
+MySQL-Root-Zugangsdaten des Masters. Außerdem gleicht er ein **selbstsigniertes Panel-Zertifikat** ab: bekommt
+das Panel ein neues, wird es neu gepinnt (auf dem Master sofort, auf den anderen Servern bei deren nächstem
+Check); hat das Panel inzwischen ein vertrauenswürdiges Zertifikat, fällt der Responder sofort auf die
+System-CAs zurück:
 
 ```
 $ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php check
@@ -97,7 +102,9 @@ nach `/var/backups/ispconfig-autodiscover/<Datum-Uhrzeit>/` (nur root, enthält 
 Dauer: wenige Sekunden. Reicht der Platz nicht oder schlägt die Sicherung fehl, bricht der Befehl ab, ohne
 etwas zu ändern; `--no-backup` überspringt sie.
 
-Jeder Schritt der Extension steht mit Zeitstempel in **`/var/log/ispconfig-autodiscover.log`** (nur root):
+Jeder Schritt der Extension steht mit Zeitstempel (Ortszeit des Servers) in
+**`/var/log/ispconfig-autodiscover.log`** (nur root, monatlich rotiert, ein Jahr aufbewahrt,
+`/etc/logrotate.d/ispconfig-autodiscover`):
 Sicherung, kopierte Dateien, Konfiguration, Remote-User, PHP-Pool, vhost, Zertifikate, Multiserver,
 Purge-Schritte, Warnungen und Fehler. Beispiel:
 

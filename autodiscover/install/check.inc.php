@@ -18,6 +18,7 @@
 
 require_once __DIR__.'/installer.php';
 require_once __DIR__.'/provision.inc.php';
+require_once __DIR__.'/journal.inc.php';
 
 class autodiscover_check {
 
@@ -73,6 +74,17 @@ class autodiscover_check {
 	public static function newClientsGetModule($config_text) {
 		if(!preg_match('/^\s*\$conf\[[\'"]interface_modules_enabled[\'"]\]\s*=\s*[\'"]([^\'"]*)[\'"]/m', (string)$config_text, $m)) return null;
 		return in_array('autodiscover', array_map('trim', explode(',', $m[1])), true);
+	}
+
+	/**
+	 * Expiry of a certificate: ok, warn (less than 14 days left or expired), null if unreadable.
+	 * @return array{level: string, days: int}|null
+	 */
+	public static function certExpiry($pem, $now = null) {
+		$cert = @openssl_x509_parse((string)$pem);
+		if(!$cert || empty($cert['validTo_time_t'])) return null;
+		$days = (int)floor(($cert['validTo_time_t'] - ($now === null ? time() : $now)) / 86400);
+		return array('level' => $days < 14 ? 'warn' : 'ok', 'days' => $days);
 	}
 
 	/** Worst level of all results. */
@@ -213,6 +225,39 @@ class autodiscover_check {
 			self::add($results, 'client_modules', $new === false ? 'warn' : 'ok', $new === false
 				? 'clients have the module, but new clients do not get it: add ",autodiscover" to $conf[\'interface_modules_enabled\'] in /usr/local/ispconfig/interface/lib/config.inc.php (an ISPConfig update rewrites that file)'
 				: 'module for clients: new clients get it too');
+		}
+
+		// Certificates renewed by acme.sh (the cron job keeps quiet): warn before they run out
+		if(!empty($cfg['public_host'])) {
+			$dir = '/etc/ispconfig-autodiscover';
+			$certs = array('HTTPS '.$cfg['public_host'] => is_file($dir.'/ssl/'.$cfg['public_host'].'.crt') ? $dir.'/ssl/'.$cfg['public_host'].'.crt' : '/usr/local/ispconfig/interface/ssl/ispserver.crt');
+			if(!empty($cfg['autoconfig_tls']) && is_file($dir.'/ssl/autoconfig.crt')) $certs['HTTPS autoconfig.<domain>'] = $dir.'/ssl/autoconfig.crt';
+			$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $dir.'/signing';
+			if(!empty($cfg['profile_signing']) && is_file($signing.'/profile.crt')) $certs['signing of Apple profiles'] = $signing.'/profile.crt';
+			foreach($certs as $what => $file) {
+				$exp = self::certExpiry(@file_get_contents($file));
+				if($exp === null) {
+					self::add($results, 'cert', 'warn', 'certificate for '.$what.' not readable ('.$file.')');
+				} else {
+					self::add($results, 'cert', $exp['level'], 'certificate for '.$what.': '.($exp['days'] < 0 ? 'expired '.(-$exp['days']).' days ago' : $exp['days'].' days left')
+						.($exp['level'] == 'warn' ? ' – renewal failed? see /root/.acme.sh and "acme.sh --cron"' : ''));
+				}
+			}
+		}
+
+		// Self-signed panel certificate pinned for the API connection: keep it current, else
+		// the responder cannot reach the API after the panel got a new certificate
+		if(is_dir('/etc/ispconfig-autodiscover')) {
+			if($master) {
+				$msg = autodiscover_installer::sync_panel_pin('/etc/ispconfig-autodiscover');
+			} else {
+				$row = $app->dbmaster->queryOneRecord('SELECT api_ca FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
+				$msg = autodiscover_installer::sync_master_pin('/etc/ispconfig-autodiscover', $row);
+			}
+			if($msg != '') {
+				autodiscover_journal::write($msg);
+				self::add($results, 'pin', 'ok', $msg);
+			}
 		}
 
 		// Multiserver: the master needs MySQL root for the credentials of the other servers

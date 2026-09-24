@@ -12,6 +12,8 @@
  * (root only, it holds passwords), the newest KEEP are kept.
  */
 
+require_once __DIR__.'/journal.inc.php';
+
 class autodiscover_backup {
 
 	const DIR = '/var/backups/ispconfig-autodiscover';
@@ -60,10 +62,10 @@ class autodiscover_backup {
 			return array('ok' => false, 'dir' => '', 'message' => 'not enough space in '.self::DIR.' ('.round($free / 1048576).' MB free, about '.round(($need + 200 * 1048576) / 1048576).' MB needed)');
 		}
 
-		$dir = self::DIR.'/'.date('Ymd-His');
+		$dir = self::DIR.'/'.autodiscover_journal::date('Ymd-His');
 		if(is_dir($dir)) {
 			sleep(1);
-			$dir = self::DIR.'/'.date('Ymd-His');
+			$dir = self::DIR.'/'.autodiscover_journal::date('Ymd-His');
 		}
 		mkdir($dir, 0700);
 
@@ -74,7 +76,7 @@ class autodiscover_backup {
 		$db = self::dumpDatabase($conf, $dir.'/'.$conf['db_database'].'.sql.gz');
 		if($db !== true) return array('ok' => false, 'dir' => $dir, 'message' => $db);
 
-		file_put_contents($dir.'/README.txt', "Backup of the autodiscover extension, ".date('Y-m-d H:i:s')."\n\n"
+		file_put_contents($dir.'/README.txt', "Backup of the autodiscover extension, ".autodiscover_journal::date('Y-m-d H:i:s')."\n\n"
 			."files.tar.gz        ".implode(', ', $paths)."\n"
 			.$conf['db_database'].".sql.gz  dump of the local ISPConfig database\n\n"
 			."Restore (as root):\n"

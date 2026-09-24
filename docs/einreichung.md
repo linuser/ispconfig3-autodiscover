@@ -63,21 +63,35 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 >
 > ich habe für ISPConfig 3.3 eine Extension entwickelt, die Mailprogramme für alle Postfächer automatisch
 > einrichtet: Thunderbird und Thunderbird für Android (Mozilla Autoconfig), Outlook (Autodiscover inkl. v2)
-> und Apple Mail (Konfigurationsprofil, auch als QR-Code – der Benutzer gibt nur noch sein Passwort ein).
-> Für Gmail, Samsung E-Mail und andere Apps gibt es eine Einrichtungsseite mit allen Werten.
-> Im Panel gibt es eine Seite, die pro Maildomain die nötigen DNS-Einträge live prüft (zeigen sie auf
-> diesen Server?) und die fehlenden im Zonendatei-Format zum Kopieren anbietet, eine Vorschau der
-> Client-Antworten und eine Info-Seite. Optional holt die Extension ein Let's-Encrypt-Zertifikat für alle
-> `autoconfig.<domain>` und hält es aktuell, und sie signiert die Apple-Profile („Überprüft“ auf iOS).
+> und Apple Mail (Konfigurationsprofil, optional signiert, auch als QR-Code – der Benutzer gibt nur noch sein
+> Passwort ein). Für Gmail, Samsung E-Mail und andere Apps gibt es eine Einrichtungsseite mit allen Werten.
+> Einstellungen gibt es nur für Postfächer, die in ISPConfig existieren.
+>
+> Im Panel prüft eine Seite pro Maildomain live, ob die nötigen DNS-Einträge auf den Server zeigen, und
+> bietet die fehlenden im Zonendatei-Format zum Kopieren an; dazu eine Vorschau der Client-Antworten mit
+> QR-Code und eine Info-Seite. Die Seiten stehen optional auch Kunden und Wiederverkäufern zur Verfügung –
+> mit derselben Rechteprüfung wie die Mail-Seiten des Kerns, also nur für ihre eigenen Domains.
 >
 > Umsetzung:
-> - Paket nach `docs/extensions` (Installer-Klasse, `file.list`), keine Änderungen am Core, keine eigenen
->   Tabellen; läuft über `install_extension()`.
+> - Paket nach `docs/extensions` (Installer-Klasse, `file.list`), keine Änderungen am Core; läuft über
+>   `install_extension()`.
 > - Eigene, rein lesende Remote-API-Funktion `autodiscover_lookup` für einen Remote-User, der nur diese
->   Funktion und nur von localhost aufrufen darf.
-> - Öffentlicher Responder als eigener vhost (nginx und Apache), PHP in einem eigenen PHP-FPM-Pool, PHP 8.1+.
-> - Codestil nach `CONTRIBUTING.md`, Lizenz BSD 3-Clause.
-> - Unit- und End-to-End-Tests (nginx, Apache); produktiv im Einsatz auf ISPConfig 3.3.2p1 / Debian 13 / nginx, getestet auf einer ISPConfig-Installation mit Apache.
+>   Funktion und nur von localhost aufrufen darf; Kunden-Logins werden abgewiesen.
+> - Öffentlicher Responder als eigener vhost (nginx und Apache) in einem eigenen PHP-FPM-Pool mit eigenem
+>   Benutzer und `open_basedir`, PHP 8.1+, Rate-Limiting pro Client-Adresse.
+> - Multiserver: der Master richtet für jeden weiteren Webserver einen eigenen Remote-User ein (nur von
+>   dessen IP-Adressen), der andere Server übernimmt die Zugangsdaten selbst.
+> - Vor Installation, Deinstallation und Entfernen eine Sicherung von ISPConfig und Datenbank, ein Protokoll
+>   jedes Schritts und ein Kompatibilitätscheck (ISPConfig-Version, Tabellen, Remote-API, Framework,
+>   Zertifikate), der auch täglich läuft und auf der Info-Seite steht.
+> - Getestet mit ISPConfig 3.3.2p1 auf Debian 13 (Apache und nginx, auch als Master/Slave), Ubuntu 24.04 und
+>   AlmaLinux 10; produktiv im Einsatz auf Debian 13 mit nginx. Unit- und End-to-End-Tests (nginx, Apache)
+>   laufen bei jedem Push in der CI.
+> - Codestil nach `CONTRIBUTING.md`, Lizenz BSD 3-Clause, deutsch und englisch.
+>
+> Beim Multiserver-Teil bin ich auf drei Fehler im Extension-Framework von 3.3.2p1 gestoßen (Install-SQL
+> ohne `CREATE`-Recht, `LOGLEVEL_INFO` im Server-Kontext, `include`-Vorrang in `apply_master_grants()`);
+> den Bericht dazu lege ich als Issue an.
 >
 > Ich würde die Extension gern über das offizielle Repository anbieten, kostenlos und ohne
 > Einschränkungen. Welche Voraussetzungen gibt es dafür, wie läuft die Prüfung ab, und kann ich einen
@@ -86,3 +100,34 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > Viele Grüße
 > Alexander Fox
 > https://www.planetfox.biz
+
+## Fehlerbericht an ISPConfig (Entwurf, als Issue auf git.ispconfig.org)
+
+> **Title:** Extension framework (3.3.2p1): install SQL cannot create tables, LOGLEVEL_INFO undefined in server context, include precedence in apply_master_grants()
+>
+> Found while adding a table with master grants to an extension on a fresh ISPConfig 3.3.2p1 installation
+> (autoinstaller, Debian 13). Each of them breaks the documented way (`docs/extensions/sql_files.md`,
+> `master_grants.md`).
+>
+> **1. The install SQL runs as a user without CREATE.**
+> `extension_installer::exec_sql_file()` runs `install_node.sql` / `install_master.sql` as `$conf['db_user']`.
+> `docs/extensions/sql_files.md` says this user "has all privileges on the local ISPConfig database", but
+> `install/lib/installer_base.lib.php:468` grants only `SELECT, INSERT, UPDATE, DELETE`. Any `CREATE TABLE`
+> (also `CREATE TABLE IF NOT EXISTS` on an existing table) fails with "CREATE command denied", and
+> `install_extension()` stops.
+>
+> **2. `LOGLEVEL_INFO` is not defined in the server context.**
+> `server/lib/classes/extension_installer.inc.php` logs with `LOGLEVEL_INFO` in lines 728, 770, 988, 1045
+> and 1087; `server/lib/config.inc.php:176-178` defines only `LOGLEVEL_DEBUG`, `LOGLEVEL_WARN` and
+> `LOGLEVEL_ERROR`. Result: "Uncaught Error: Undefined constant LOGLEVEL_INFO" after every successful
+> install SQL, after migrations and when registering master grants – and also when uninstalling as soon as
+> `sys_extension_grant` has a row for the extension.
+>
+> **3. `include` precedence in `apply_master_grants()`** (line 1044):
+> `!include(ISPC_LIB_PATH.'/mysql_clientdb.conf') || $clientdb_user == ''` – `include` is a language
+> construct, so PHP includes the value of the whole expression (`include "1"`); the root credentials are
+> never read and the grants are never applied directly.
+>
+> Suggested fixes: grant the ISPConfig database user `CREATE, ALTER, DROP, INDEX` on its own database (or run
+> the extension SQL with the root credentials from `mysql_clientdb.conf`), define `LOGLEVEL_INFO` (or use
+> `LOGLEVEL_DEBUG`), and include the file on a line of its own before testing `$clientdb_user`.

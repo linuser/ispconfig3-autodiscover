@@ -63,6 +63,7 @@ für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuf
 | `/etc/cron.d/ispconfig-autodiscover` (täglich `check`, mit `autoconfig_tls` auch `certs`) | root, 0644 | entfernt (auch beim Deaktivieren) |
 | `/etc/ispconfig-autodiscover/check.json` (Ergebnis des Kompatibilitätschecks für die Info-Seite) | root, 0644 | mit dem Verzeichnis entfernt |
 | `/var/backups/ispconfig-autodiscover/`, `/var/log/ispconfig-autodiscover.log` | root, 0700/0600 | bleiben (auch nach `purge`) |
+| `/etc/logrotate.d/ispconfig-autodiscover` | root, 0644 | entfernt beim Deinstallieren |
 | Einträge in acme.sh (`/root/.acme.sh`) für die Zertifikate | root | **bleiben** (`acme.sh --remove -d …`) |
 | Remote-User `autodiscover` (Tabelle `remote_user`) | | **bleibt** |
 
