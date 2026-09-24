@@ -30,10 +30,10 @@ cat > "$dist/$name-$version.json" <<JSON
 	"dependencies": "",
 	"license": "n",
 	"trial": 0,
-	"description": "Automatic mail client setup for all mail domains: Thunderbird (autoconfig), Outlook (autodiscover) and Apple Mail (configuration profile). Panel pages to check the DNS records per domain and to preview what clients get.",
-	"postinstall_info": "Enable the module <b>autodiscover</b> for the admin user under <b><i>System > CP Users</i></b>, log in again and open <b><i>Autodiscover</i></b>. Requires PHP 8.1 or newer in the apps pool.",
+	"description": "Automatic mail client setup for every mailbox: Thunderbird and Thunderbird for Android / K-9 (autoconfig), Outlook (autodiscover, also v2), Apple Mail / iOS (configuration profile, optionally signed, also as QR code) and a setup page for other Android apps. Panel pages check the DNS records per mail domain (with copy-ready zone lines), preview what each client gets and show the status; optionally for clients and resellers with their own domains. Own PHP-FPM pool, rate limiting, multiserver, backup before install, daily compatibility check.",
+	"postinstall_info": "Enable the module <b>autodiscover</b> for the admin user under <b><i>System > CP Users</i></b>, log in again and open <b><i>Autodiscover</i></b>: the DNS page lists the records each mail domain needs. Requires PHP 8.1 or newer (PHP-FPM). Multiserver: enable on the master first, then on the other web servers. Everything else is documented in the docs folder of the source.",
 	"free_limits": "Completely free, no limitations.",
-	"link": "",
+	"link": "https://git.fox1.de/planet_fox/ispconfig3-autodiscover-extension",
 	"sha256": "$sha"
 }
 JSON
