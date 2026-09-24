@@ -142,15 +142,13 @@ if($public_host != '' && $admin) {
 	);
 	foreach($probes as $scheme => $p) {
 		$ours = false;
-		$ch = curl_init($p[0]);
-		curl_setopt_array($ch, array(
-			CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_RESOLVE => array($p[1]),
+		list($ch) = autodiscover_curl_run(array(
+			CURLOPT_URL => $p[0], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_RESOLVE => array($p[1]),
 			CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$ours) {
 				if(stripos($line, 'X-Autodiscover: responder') === 0) $ours = true;
 				return strlen($line);
 			},
-		) + autodiscover_curl_tls());
-		curl_exec($ch);
+		));
 		// A certificate problem is no foreign vhost: show it as such
 		$tls_error = in_array(curl_errno($ch), array(35, 51, 58, 60, 77, 83, 90, 91), true) ? curl_error($ch) : '';
 		curl_close($ch);

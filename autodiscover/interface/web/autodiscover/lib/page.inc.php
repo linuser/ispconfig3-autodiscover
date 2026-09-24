@@ -52,12 +52,22 @@ function autodiscover_own_domain($domain) {
 }
 
 /**
- * curl options for requests to the own vhost: a self-signed panel certificate pinned by the
- * installer is trusted in addition to the system CAs (the vhost may use the panel certificate).
+ * Runs a request to the own vhost. A self-signed panel certificate pinned by the installer
+ * (api-ca.crt) is tried first, as the vhost may use it; fails that on TLS, once more with the
+ * system CAs (the panel may have a trusted certificate by now). Same as the responder does.
+ * @return array{0: CurlHandle, 1: string|false} handle (for curl_getinfo/errno, close it) and body
  */
-function autodiscover_curl_tls() {
+function autodiscover_curl_run($opts) {
 	$pin = '/etc/ispconfig-autodiscover/api-ca.crt';
-	return is_readable($pin) ? array(CURLOPT_CAINFO => $pin, CURLOPT_CAPATH => '/etc/ssl/certs') : array();
+	$ch = curl_init();
+	curl_setopt_array($ch, $opts + (is_readable($pin) ? array(CURLOPT_CAINFO => $pin) : array()));
+	$body = curl_exec($ch);
+	if($body === false && is_readable($pin) && in_array(curl_errno($ch), array(35, 51, 58, 60, 77, 83, 90, 91), true)) {
+		curl_reset($ch);
+		curl_setopt_array($ch, $opts);
+		$body = curl_exec($ch);
+	}
+	return array($ch, $body);
 }
 
 /** Escaping for template values. */

@@ -83,8 +83,12 @@ class autodiscover_provision {
 		include $file;
 		if($clientdb_user == '') return null;
 
-		mysqli_report(MYSQLI_REPORT_OFF);
-		$link = @new mysqli($clientdb_host, $clientdb_user, $clientdb_password, $conf['db_database']);
+		// no exceptions here, and ISPConfig's own db class keeps its report mode
+		$driver = new mysqli_driver();
+		$mode = $driver->report_mode;
+		$driver->report_mode = MYSQLI_REPORT_OFF;
+		$link = @new mysqli($clientdb_host, $clientdb_user, $clientdb_password, $conf['db_database'], !empty($conf['db_port']) ? (int)$conf['db_port'] : 3306);
+		$driver->report_mode = $mode;
 		return $link->connect_error ? false : $link;
 	}
 

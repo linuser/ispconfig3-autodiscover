@@ -26,6 +26,14 @@ $responder = new AutodiscoverResponder($lookup, $cfg, $signer);
 
 // Before any lookup: too many requests from one address get no answer about mailboxes
 $limit = AutodiscoverRateLimit::fromConfig($cfg, $store);
+if ($limit === null && !empty($cfg['rate_limit'] ?? [60 => 30])) {
+	// wanted but no store (cache dir wrong owner/mode, no APCu): once per process, not per request
+	static $warned = false;
+	if (!$warned) {
+		$warned = true;
+		error_log('autodiscover: rate limit configured but without effect: no APCu and no usable cache_dir');
+	}
+}
 $wait = $limit ? $limit->hit((string) ($_SERVER['REMOTE_ADDR'] ?? '')) : 0;
 $res = $wait > 0
 	? new AutodiscoverResponse(429, 'text/plain; charset=utf-8', "Too many requests\n", ['Retry-After' => (string) $wait])

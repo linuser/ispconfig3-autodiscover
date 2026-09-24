@@ -22,11 +22,15 @@ final class AutodiscoverRateLimit
 	 * @param array<int,int> $limits window in seconds => maximum requests
 	 * @param list<string> $exempt addresses that are never limited
 	 */
+	/** @var list<string> exempt addresses as store keys (so ::ffff:127.0.0.1 matches 127.0.0.1) */
+	private readonly array $exempt_keys;
+
 	public function __construct(
 		private readonly AutodiscoverStore $store,
 		private readonly array $limits,
-		private readonly array $exempt = [],
+		array $exempt = [],
 	) {
+		$this->exempt_keys = array_values(array_filter(array_map([self::class, 'clientKey'], $exempt)));
 	}
 
 	/** Null when switched off (rate_limit => []) or without a store. */
@@ -68,7 +72,7 @@ final class AutodiscoverRateLimit
 	public function hit(string $ip, ?int $now = null): int
 	{
 		$key = self::clientKey($ip);
-		if ($key === null || in_array($ip, $this->exempt, true)) {
+		if ($key === null || in_array($key, $this->exempt_keys, true)) {
 			return 0;
 		}
 		$now ??= time();
@@ -76,9 +80,8 @@ final class AutodiscoverRateLimit
 		foreach ($this->limits as $seconds => $max) {
 			$window = intdiv($now, $seconds);
 			$until = ($window + 1) * $seconds;
-			$entry = $this->store->get($key . '_' . $seconds);
-			$count = is_array($entry) && ($entry['w'] ?? null) === $window ? (int) $entry['n'] + 1 : 1;
-			$this->store->set($key . '_' . $seconds, ['w' => $window, 'n' => $count], $until - $now);
+			// one counter per window, incremented atomically (parallel requests cannot slip past)
+			$count = $this->store->increment($key . '_' . $seconds . '_' . $window, $until - $now);
 			if ($count > $max) {
 				if ($count === $max + 1) {
 					error_log('autodiscover: rate limit reached for ' . $ip . ' (' . $max . ' requests in ' . $seconds . 's)');
@@ -88,7 +91,7 @@ final class AutodiscoverRateLimit
 		}
 		// Counters of past windows would pile up in the cache dir (APCu expires them itself)
 		if (random_int(1, 100) === 1) {
-			$this->store->purgeExpired('rl_');
+			$this->store->purgeExpired('rl_', max(array_keys($this->limits)));
 		}
 		return $wait;
 	}

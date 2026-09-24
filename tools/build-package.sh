@@ -15,7 +15,8 @@ rm -f "$pkg"
 # The installer accepts a nested directory named like the extension
 (cd "$here" && zip -qr -X "$pkg" "$name" -x "$name/active" "$name/license" "$name/dbversion" '*.DS_Store')
 
-sha=$(shasum -a 256 "$pkg" 2>/dev/null | cut -d' ' -f1 || sha256sum "$pkg" | cut -d' ' -f1)
+if command -v shasum >/dev/null 2>&1; then sha=$(shasum -a 256 "$pkg" | cut -d' ' -f1); else sha=$(sha256sum "$pkg" | cut -d' ' -f1); fi
+[ -n "$sha" ] || { echo "sha256 failed" >&2; exit 1; }
 echo "$sha  $name-$version.pkg" > "$dist/$name-$version.sha256"
 
 cat > "$dist/$name-$version.json" <<JSON

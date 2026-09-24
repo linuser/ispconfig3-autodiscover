@@ -158,11 +158,23 @@ $check('rate: default on, [] turns it off, needs a store', AutodiscoverRateLimit
     && AutodiscoverRateLimit::fromConfig([], new AutodiscoverStore(null)) === null);
 $pd = $tmpdir(0700);
 $ps = new AutodiscoverStore($pd);
-$ps->set('rl_old_60', ['w' => 1, 'n' => 1], -1);
+$ps->set('rl_old_60', ['w' => 1, 'n' => 1], 60);
+touch("$pd/rl_old_60", time() - 7200);
 $ps->set('rl_new_60', ['w' => 1, 'n' => 1], 60);
 $ps->set('session', 'x', -1);
-$ps->purgeExpired('rl_');
-$check('store: purgeExpired removes only expired entries with the prefix', !is_file("$pd/rl_old_60") && is_file("$pd/rl_new_60") && is_file("$pd/session"));
+touch("$pd/session", time() - 7200);
+$ps->purgeExpired('rl_', 3600);
+$check('store: purgeExpired removes only stale entries with the prefix (by mtime)', !is_file("$pd/rl_old_60") && is_file("$pd/rl_new_60") && is_file("$pd/session"));
+$check('store: increment counts atomically and restarts after expiry', $ps->increment('rl_c', 60) === 1 && $ps->increment('rl_c', 60) === 2 && $ps->increment('rl_c', 60) === 3
+    && (function () use ($ps, $pd) { file_put_contents("$pd/rl_c", json_encode(['expires' => time() - 1, 'value' => 9])); return $ps->increment('rl_c', 60) === 1; })());
+// 20 processes hitting one counter at once: the total must be exact (flock)
+$cmd = 'php -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../autodiscover/responder/lib/lookup.inc.php', true) . '; $s = new AutodiscoverStore(' . var_export($pd, true) . '); for ($i = 0; $i < 50; $i++) $s->increment("rl_par", 60);');
+$procs = [];
+for ($i = 0; $i < 20; $i++) $procs[] = proc_open($cmd, [], $pipes);
+foreach ($procs as $pr) proc_close($pr);
+$check('store: 20 parallel processes x 50 increments = exactly 1000', $ps->increment('rl_par', 60) === 1001);
+$rl_mapped = new AutodiscoverRateLimit($rl_store, [60 => 1], ['127.0.0.1']);
+$check('rate: exempt matches the IPv4-mapped form too', $rl_mapped->hit('::ffff:127.0.0.1', $t0) === 0 && $rl_mapped->hit('::ffff:127.0.0.1', $t0) === 0);
 
 require_once __DIR__ . '/../autodiscover/install/profile_signing.inc.php';
 $sd = $tmpdir(0700);
@@ -356,7 +368,7 @@ $dns = ['autoconfig.alias.de' => ['203.0.113.10'], 'autoconfig.b.de' => ['198.51
 $here = autodiscover_autoconfig_tls::pointingHere($names, fn($n) => $dns[$n] ?? [], ['2001:db8::10', '203.0.113.10']);
 $check('tls: only names pointing to this server', $here === ['autoconfig.kunde.de']);
 $check('tls: unresolvable name left out', autodiscover_autoconfig_tls::pointingHere(['autoconfig.x.de'], fn($n) => [], ['203.0.113.10']) === []);
-$check('tls: cert names from SAN, sorted', autodiscover_installer::class && autodiscover_autoconfig_tls::certNames($mkcert('a', ['autoconfig.b.de', 'autoconfig.A.de'])) === ['autoconfig.a.de', 'autoconfig.b.de']);
+$check('tls: cert names from SAN, sorted', autodiscover_autoconfig_tls::certNames($mkcert('a', ['autoconfig.b.de', 'autoconfig.A.de'])) === ['autoconfig.a.de', 'autoconfig.b.de']);
 $cmd = autodiscover_autoconfig_tls::issueCommand(['autoconfig.kunde.de', "autoconfig.x'y.de"]);
 $check('tls: acme.sh arguments quoted', str_contains($cmd, "-d 'autoconfig.kunde.de'") && str_contains($cmd, "'autoconfig.x'\\''y.de'"));
 $blk = autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.a.de', 'autoconfig.b.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r', '{FPM_SOCKET}' => '/s.sock']);
@@ -401,7 +413,18 @@ $check('acme: prefix trick and .. are foreign', autodiscover_acme::owner("Le_Rea
     && autodiscover_acme::owner("Le_RealKeyPath='/etc/ispconfig-autodiscover/../ssl/k'\n", $dirs) === 'foreign');
 $check('acme: missing conf is none', autodiscover_acme::owner(false, $dirs) === 'none');
 $plan = autodiscover_remove::plan(['public_host' => 'server.hoster.tld'], 'server.hoster.tld', $cd, fn($p) => true);
-$check('purge: panel certificate never removed (public_host = hostname)', !in_array('acme:server.hoster.tld:ecc', $types($plan), true));
+$check('purge: panel TLS certificate (ecc) never in the plan when public_host = hostname', !in_array('acme:server.hoster.tld:ecc', $types($plan), true));
+$plan_ext = autodiscover_remove::plan(['signing_dir' => '/etc/ssl'], 'server.hoster.tld', $cd, fn($p) => true);
+$check('purge: a signing_dir outside the config dir is never planned for deletion', !in_array('dir:/etc/ssl', $types($plan_ext), true));
+$check('signing_dir: only below the config dir', autodiscover_installer::signing_dir(['signing_dir' => '/etc/ispconfig-autodiscover/signing/']) === '/etc/ispconfig-autodiscover/signing'
+    && autodiscover_installer::signing_dir([]) === '/etc/ispconfig-autodiscover/signing'
+    && autodiscover_installer::signing_dir(['signing_dir' => '/etc/ispconfig-autodiscover']) === null
+    && autodiscover_installer::signing_dir(['signing_dir' => '/etc/ssl']) === null
+    && autodiscover_installer::signing_dir(['signing_dir' => '/etc/ispconfig-autodiscover/../ssl']) === null
+    && autodiscover_installer::signing_dir(['signing_dir' => '/etc/ispconfig-autodiscover-x/s']) === null);
+$check('master db local: same rule everywhere (port counts)', autodiscover_installer::is_master_db_local(['dbmaster_host' => '']) === true
+    && autodiscover_installer::is_master_db_local(['dbmaster_host' => 'h', 'db_host' => 'h', 'dbmaster_database' => 'd', 'db_database' => 'd', 'dbmaster_port' => 3306, 'db_port' => 3306]) === true
+    && autodiscover_installer::is_master_db_local(['dbmaster_host' => 'h', 'db_host' => 'h', 'dbmaster_database' => 'd', 'db_database' => 'd', 'dbmaster_port' => 3307, 'db_port' => 3306]) === false);
 $plan = autodiscover_remove::plan(['public_host' => 'autodiscover.hoster.tld', 'profile_signing' => true], 'server.hoster.tld', $cd,
     fn($p) => in_array($p, ["$cd/ssl/autodiscover.hoster.tld.crt", "$cd/signing/profile.crt", "$cd/ssl/autoconfig.main"], true));
 $check('purge: own certificates (TLS ecc, signing rsa, autoconfig) removed from acme.sh',
@@ -437,7 +460,8 @@ openssl_x509_export($crt, $pem30);
 $exp = autodiscover_check::certExpiry($pem30);
 $check('cert: 30 days left ok, 10 days warn, expired warn, garbage null', $exp['level'] === 'ok' && $exp['days'] >= 29
     && autodiscover_check::certExpiry($pem30, time() + 20 * 86400)['level'] === 'warn'
-    && autodiscover_check::certExpiry($pem30, time() + 40 * 86400)['days'] < 0 && autodiscover_check::certExpiry('nope') === null);
+    && autodiscover_check::certExpiry($pem30, time() + 40 * 86400)['days'] < 0 && autodiscover_check::certExpiry($pem30, time() + 40 * 86400)['level'] === 'warn'
+    && autodiscover_check::certExpiry('nope') === null);
 $check('check: complete schema -> nothing missing', autodiscover_check::missingColumns($full) === []);
 $less = $full; $less['mail_user'] = ['email']; unset($less['server_ip']);
 $check('check: dropped column and table reported', autodiscover_check::missingColumns($less) === ['mail_user.login', 'server_ip.server_id', 'server_ip.ip_address']);
@@ -454,6 +478,10 @@ $check('journal: system timezone from /etc/timezone, else /etc/localtime', autod
     && autodiscover_journal::systemTimezone("$tzd/none", "$tzd/localtime") === 'America/New_York'
     && autodiscover_journal::systemTimezone("$tzd/none", "$tzd/none") === null);
 $lr = autodiscover_installer::logrotate_config('/var/log/ispconfig-autodiscover.log');
+$cron_pd = $tmpdir(0700);
+$check('check: private dir only with right owner and 0700', autodiscover_check::privateDirOf($cron_pd, posix_getpwuid(posix_geteuid())['name']) === true
+    && autodiscover_check::privateDirOf($tmpdir(0755), posix_getpwuid(posix_geteuid())['name']) === false
+    && autodiscover_check::privateDirOf($cron_pd, 'nobody') === false && autodiscover_check::privateDirOf('/nonexistent', 'root') === false);
 $check('logrotate: monthly, a year, compressed, root only', str_starts_with(explode("\n", $lr)[1], '/var/log/ispconfig-autodiscover.log {')
     && str_contains($lr, "\tmonthly\n") && str_contains($lr, "\trotate 12\n") && str_contains($lr, "\tcreate 0600 root root\n"));
 $pd2 = $tmpdir(0700);
@@ -470,7 +498,7 @@ $check('backup: tar relative to /, paths quoted, panel temp left out', str_conta
     && str_contains($tc, '--exclude=usr/local/ispconfig/interface/temp'));
 $check('backup: covers ISPConfig, web server and PHP-FPM config of Debian and EL', !array_diff(['/usr/local/ispconfig', '/etc/apache2', '/etc/httpd', '/etc/nginx', '/etc/php', '/etc/php-fpm.d'], autodiscover_backup::candidates()));
 
-$check('purge: provision table dropped after uninstall (grants revoked first)', (function () use ($cd) {
+$check('purge: provision table step comes right after uninstall', (function () use ($cd) {
     $t = array_map(fn($s) => $s[0], autodiscover_remove::plan([], 'server.hoster.tld', $cd, fn($p) => false));
     return array_search('table', $t) === array_search('uninstall', $t) + 1;
 })());

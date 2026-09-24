@@ -101,15 +101,58 @@ final class AutodiscoverStore
 		}
 	}
 
-	/** Deletes expired entries with this key prefix (dir store only; APCu expires them itself). */
-	public function purgeExpired(string $prefix): void
+	/**
+	 * Adds one to a counter and returns the new value; atomic, so parallel requests
+	 * cannot slip past a limit (APCu: apcu_inc, dir: flock on the counter file).
+	 * A counter that does not exist yet starts at 1 and lives $ttl seconds.
+	 */
+	public function increment(string $key, int $ttl): int
+	{
+		if ($this->apcu) {
+			apcu_add('autodiscover_' . $key, 0, $ttl);
+			$n = apcu_inc('autodiscover_' . $key);
+			return $n === false ? 1 : (int) $n;
+		}
+		if ($this->dir === null) {
+			return 1;
+		}
+		$file = $this->dir . '/' . $key;
+		$fh = @fopen($file, 'c+');
+		if ($fh === false) {
+			return 1;
+		}
+		try {
+			if (!flock($fh, LOCK_EX)) {
+				return 1;
+			}
+			@chmod($file, 0600);
+			$data = json_decode((string) stream_get_contents($fh), true);
+			$n = is_array($data) && ($data['expires'] ?? 0) >= time() ? (int) $data['value'] + 1 : 1;
+			ftruncate($fh, 0);
+			rewind($fh);
+			fwrite($fh, json_encode(['expires' => time() + $ttl, 'value' => $n]));
+			fflush($fh);
+			flock($fh, LOCK_UN);
+			return $n;
+		} finally {
+			fclose($fh);
+		}
+	}
+
+	/**
+	 * Deletes entries with this key prefix that were not touched for $max_age seconds
+	 * (dir store only; APCu expires them itself). Judged by mtime, not by content, so a
+	 * counter that is renewed between look and unlink is not lost.
+	 */
+	public function purgeExpired(string $prefix, int $max_age): void
 	{
 		if ($this->dir === null) {
 			return;
 		}
+		$cutoff = time() - $max_age;
 		foreach (glob($this->dir . '/' . $prefix . '*') ?: [] as $file) {
-			$data = json_decode((string) @file_get_contents($file), true);
-			if (!is_array($data) || ($data['expires'] ?? 0) < time()) {
+			$mtime = @filemtime($file);
+			if ($mtime !== false && $mtime < $cutoff) {
 				@unlink($file);
 			}
 		}

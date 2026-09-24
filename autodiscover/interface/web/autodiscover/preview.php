@@ -83,7 +83,6 @@ $app->tpl->pparse();
 
 /** Requests the responder like the client, but connects to 127.0.0.1. */
 function autodiscover_preview_request($client, $email, $domain, $public_host) {
-	$ch = curl_init();
 	$from_responder = false;
 	$opts = array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
 		CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$from_responder) {
@@ -110,8 +109,7 @@ function autodiscover_preview_request($client, $email, $domain, $public_host) {
 		$request = 'GET '.$url;
 	}
 	$opts[CURLOPT_URL] = $url;
-	curl_setopt_array($ch, $opts + autodiscover_curl_tls());
-	$body = curl_exec($ch);
+	list($ch, $body) = autodiscover_curl_run($opts);
 	$result = array(
 		'request' => $request,
 		'status' => (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE),

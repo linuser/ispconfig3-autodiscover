@@ -16,6 +16,7 @@
  */
 
 require_once __DIR__.'/journal.inc.php';
+require_once __DIR__.'/provision.inc.php';
 
 class autodiscover_installer extends extension_installer_base {
 
@@ -37,6 +38,8 @@ class autodiscover_installer extends extension_installer_base {
 	// The responder uses PHP 8.1 syntax (readonly properties, match)
 	const MIN_PHP = '8.1';
 	const LOGROTATE = '/etc/logrotate.d/ispconfig-autodiscover';
+	// cron.d jobs run with PATH=/usr/bin:/bin; nginx, apache2ctl, php-fpm, useradd live in /usr/sbin
+	const PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 
 	public function install() {
 	}
@@ -48,10 +51,15 @@ class autodiscover_installer extends extension_installer_base {
 		global $app, $conf;
 
 		$app->uses('getconf');
-		list($available) = $this->vhost_paths($app->getconf->get_server_config($conf['server_id'], 'web'));
+		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
+		list($available, $enabled) = $this->vhost_paths($web);
 		exec('rm -rf '.escapeshellarg($this->web_root));
 		exec('rm -rf '.escapeshellarg($this->cache_dir));
+		$reload = is_link($enabled) || is_file($enabled);
+		@unlink($enabled);
 		@unlink($available);
+		if($reload && isset($web['server_type'])) $this->reload_webserver($web['server_type']);
+		$this->write_cron(false);
 		$this->remove_pool();
 		if(posix_getpwnam(self::RUN_USER)) exec('userdel '.escapeshellarg(self::RUN_USER).' 2>&1');
 		@unlink(self::LOGROTATE);
@@ -85,7 +93,7 @@ class autodiscover_installer extends extension_installer_base {
 			$cfg = include $this->conf_dir.'/config.php';
 			$this->provision_servers($cfg['api_url']);
 		} else {
-			$this->fetch_credentials();
+			if(!$this->fetch_credentials()) return false;
 		}
 		$cfg = include $this->conf_dir.'/config.php';
 		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
@@ -161,9 +169,8 @@ class autodiscover_installer extends extension_installer_base {
 
 	// Same logic as extension_installer::is_master_db_local() in ISPConfig
 	// (Copyright (c) 2025 Till Brehm, ISPConfig UG, BSD 3-Clause), which is private there.
-	private function is_master_db_local() {
-		global $conf;
-
+	public static function is_master_db_local($conf = null) {
+		if($conf === null) $conf = $GLOBALS['conf'];
 		if(empty($conf['dbmaster_host'])) return true;
 		return $conf['dbmaster_host'] == $conf['db_host']
 			&& $conf['dbmaster_database'] == $conf['db_database']
@@ -175,7 +182,7 @@ class autodiscover_installer extends extension_installer_base {
 		global $app;
 
 		$password = bin2hex(random_bytes(24));
-		$hash = crypt($password, '$6$rounds=5000$'.substr(str_replace('+', '.', base64_encode(random_bytes(12))), 0, 16).'$');
+		$hash = autodiscover_provision::hash($password);
 
 		$rec = $app->dbmaster->queryOneRecord('SELECT remote_userid FROM remote_user WHERE remote_username = ?', $this->remote_user);
 		if($rec) {
@@ -200,7 +207,9 @@ class autodiscover_installer extends extension_installer_base {
 
 		$app->system->mkdir($this->conf_dir, false, 0750);
 		chmod($this->conf_dir, 0751);
+		$umask = umask(077);
 		file_put_contents($this->conf_dir.'/config.php', $tpl);
+		umask($umask);
 		chmod($this->conf_dir.'/config.php', 0600);
 	}
 
@@ -265,6 +274,14 @@ class autodiscover_installer extends extension_installer_base {
 		$cfg = include $file;
 		$row = $app->dbmaster->queryOneRecord('SELECT * FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
 		if($row && $row['api_password'] !== '') {
+			// hand-made credentials (own remote user in config.php) stay; the master's offer is discarded
+			$manual = isset($cfg['api_password'], $cfg['api_user']) && $cfg['api_password'] !== 'change-me'
+				&& strpos((string)$cfg['api_user'], autodiscover_provision::USER_PREFIX) !== 0;
+			if($manual) {
+				$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
+				$this->note('multiserver: credentials offered by the master discarded, config.php keeps its own api_user "'.$cfg['api_user'].'"');
+				return true;
+			}
 			$text = autodiscover_provision::setApiValues(file_get_contents($file), $row['api_url'], $row['api_user'], $row['api_password']);
 			if($text === null) {
 				return $this->fail('config.php lacks the api_url/api_user/api_password lines, credentials from the master not taken over');
@@ -279,7 +296,7 @@ class autodiscover_installer extends extension_installer_base {
 			}
 			$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
 			$this->reload_pool = true;
-			$this->note('multiserver: API credentials of '.$row['api_user'].' taken over from the master ('.$row['api_url'].')');
+			$this->note('multiserver: API credentials of '.$row['api_user'].' taken over from the master ('.$row['api_url'].'), replacing api_user "'.(isset($cfg['api_user']) ? $cfg['api_user'] : '').'"');
 			$app->log('autodiscover: API credentials taken over from the master', LOGLEVEL_ERROR);
 			return true;
 		}
@@ -385,8 +402,10 @@ class autodiscover_installer extends extension_installer_base {
 		chown($this->conf_dir.'/config.php', 'root');
 		chgrp($this->conf_dir.'/config.php', $group);
 		chmod($this->conf_dir.'/config.php', 0640);
-		$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $this->conf_dir.'/signing';
-		if(is_dir($signing)) {
+		$signing = self::signing_dir($cfg, $this->conf_dir);
+		if($signing === null) {
+			$this->fail('signing_dir in config.php must be a directory below '.$this->conf_dir.', permissions not changed');
+		} elseif(is_dir($signing)) {
 			exec('chown -R '.escapeshellarg('root:'.$group).' '.escapeshellarg($signing));
 			chmod($signing, 0750);
 			foreach(glob($signing.'/*') as $f) chmod($f, 0640);
@@ -571,6 +590,15 @@ class autodiscover_installer extends extension_installer_base {
 		return $status;
 	}
 
+	/**
+	 * signing_dir from config.php, only below the config dir (chown -R / chmod -R / rm -rf run
+	 * on it): null when it points elsewhere.
+	 */
+	public static function signing_dir($cfg, $conf_dir = '/etc/ispconfig-autodiscover') {
+		$dir = !empty($cfg['signing_dir']) ? rtrim((string)$cfg['signing_dir'], '/') : $conf_dir.'/signing';
+		return preg_match('#^'.preg_quote($conf_dir, '#').'(/[a-zA-Z0-9_.-]+)+$#', $dir) && strpos($dir, '/..') === false ? $dir : null;
+	}
+
 	/** Rotation of the install log (journal.inc.php): monthly, a year kept. */
 	private function write_logrotate() {
 		if(!is_dir(dirname(self::LOGROTATE))) return;
@@ -602,6 +630,7 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		$cli = $this->extension_basedir.'/autodiscover/install/cli.php';
 		$content = "# Managed by the ISPConfig autodiscover extension\n"
+			."SHELL=/bin/sh\nPATH=".self::PATH."\n"
 			."7 5 * * * root /usr/bin/php ".$cli." check --quiet >/dev/null 2>&1\n"
 			.($certs ? "17 5 * * * root /usr/bin/php ".$cli." certs >/dev/null 2>&1\n" : '');
 		if(!is_file($file) || file_get_contents($file) !== $content) {
@@ -673,10 +702,16 @@ class autodiscover_installer extends extension_installer_base {
 
 		list($available, $enabled) = $this->vhost_paths($web);
 		file_put_contents($available, $vhost);
-		if(!is_link($enabled)) symlink($available, $enabled);
+		$was_enabled = is_link($enabled);
+		if(!$was_enabled) symlink($available, $enabled);
 
 		// Never leave the web server with a broken config
 		exec($test, $out, $ret);
+		if($ret == 127) {
+			// the test tool itself is missing (PATH?): that says nothing about the config, keep the vhost as it was
+			if(!$was_enabled) unlink($enabled);
+			return $this->fail('config test tool not found ('.$test.'), vhost '.($was_enabled ? 'left as it was' : 'not enabled'));
+		}
 		if($ret != 0) {
 			unlink($enabled);
 			return $this->fail('config test failed, vhost disabled: '.implode(' ', $out));

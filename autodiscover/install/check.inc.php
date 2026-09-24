@@ -87,6 +87,32 @@ class autodiscover_check {
 		return array('level' => $days < 14 ? 'warn' : 'ok', 'days' => $days);
 	}
 
+	/** Is $dir owned by $user with mode 0700 (what AutodiscoverStore demands)? */
+	public static function privateDirOf($dir, $user) {
+		$st = @stat($dir);
+		$pw = posix_getpwnam($user);
+		return $st !== false && is_dir($dir) && $pw && $st['uid'] === $pw['uid'] && ($st['mode'] & 0077) === 0;
+	}
+
+	/**
+	 * The one thing the daily run changes: keeps a pinned self-signed panel certificate
+	 * current (master: from the panel, other servers: from the master's row). Called by
+	 * cli.php check, not by run(), which stays a pure check.
+	 * @return string what changed, '' when nothing did
+	 */
+	public static function syncPin() {
+		global $app, $conf;
+
+		if(!is_dir('/etc/ispconfig-autodiscover')) return '';
+		if(autodiscover_installer::is_master_db_local($conf)) {
+			return autodiscover_installer::sync_panel_pin('/etc/ispconfig-autodiscover');
+		}
+		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'autodiscover_provision'");
+		if(empty($has['n'])) return '';
+		$row = $app->dbmaster->queryOneRecord('SELECT api_ca FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
+		return autodiscover_installer::sync_master_pin('/etc/ispconfig-autodiscover', $row);
+	}
+
 	/** Worst level of all results. */
 	public static function worst($results) {
 		$worst = 'ok';
@@ -144,7 +170,7 @@ class autodiscover_check {
 
 		// Remote API (only where the master database is: other servers use the master's panel).
 		// ISPConfig loads the remote functions of modules from web/<module>/lib/classes/remote.d
-		$master = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host'] && $conf['dbmaster_database'] == $conf['db_database']);
+		$master = autodiscover_installer::is_master_db_local($conf);
 		if($master) {
 			$handler = '/usr/local/ispconfig/interface/lib/classes/remoting_handler_base.inc.php';
 			$ok = is_file($handler) && strpos((string)file_get_contents($handler), '/../../web/*/lib/classes/remote.d/') !== false;
@@ -165,8 +191,10 @@ class autodiscover_check {
 			$bin = $fpm['binary'];
 			self::add($results, 'php_pool', 'ok', 'PHP-FPM '.($php ?: '?').': own pool in '.$fpm['pool_dir'].' (service '.$fpm['service'].')');
 		} else {
-			$php = autodiscover_installer::pool_php_version($web, false);
-			$bin = !empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : 'php';
+			// like write_vhost(): the apps FPM pool when its socket exists, else the fcgid binary
+			$apps_sock = rtrim((string)(isset($web['php_fpm_socket_dir']) ? $web['php_fpm_socket_dir'] : ''), '/').'/apps.sock';
+			$php = autodiscover_installer::pool_php_version($web, file_exists($apps_sock));
+			$bin = file_exists($apps_sock) ? 'php' : (!empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : 'php');
 			self::add($results, 'php_pool', 'warn', 'PHP-FPM not usable as ISPConfig configured it: responder runs in the apps pool (weaker separation)');
 		}
 		self::add($results, 'php_version', $php !== null && autodiscover_installer::php_version_ok($php) ? 'ok' : 'fail',
@@ -214,8 +242,8 @@ class autodiscover_check {
 
 		// Rate limit needs a store: APCu in the pool or the private cache dir
 		if(!empty($cfg) && (!isset($cfg['rate_limit']) || !empty($cfg['rate_limit']))) {
-			$store = in_array('apcu', $mods, true) || is_dir('/var/lib/ispconfig-autodiscover');
-			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: no APCu and no cache dir'));
+			$store = in_array('apcu', $mods, true) || self::privateDirOf('/var/lib/ispconfig-autodiscover', autodiscover_installer::run_group());
+			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: no APCu and the cache dir is not private to the pool user (owner and mode 0700)'));
 		}
 
 		// Clients have the module (client-access on), but new ones would not get it: an ISPConfig
@@ -242,21 +270,6 @@ class autodiscover_check {
 					self::add($results, 'cert', $exp['level'], 'certificate for '.$what.': '.($exp['days'] < 0 ? 'expired '.(-$exp['days']).' days ago' : $exp['days'].' days left')
 						.($exp['level'] == 'warn' ? ' – renewal failed? see /root/.acme.sh and "acme.sh --cron"' : ''));
 				}
-			}
-		}
-
-		// Self-signed panel certificate pinned for the API connection: keep it current, else
-		// the responder cannot reach the API after the panel got a new certificate
-		if(is_dir('/etc/ispconfig-autodiscover')) {
-			if($master) {
-				$msg = autodiscover_installer::sync_panel_pin('/etc/ispconfig-autodiscover');
-			} else {
-				$row = $app->dbmaster->queryOneRecord('SELECT api_ca FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
-				$msg = autodiscover_installer::sync_master_pin('/etc/ispconfig-autodiscover', $row);
-			}
-			if($msg != '') {
-				autodiscover_journal::write($msg);
-				self::add($results, 'pin', 'ok', $msg);
 			}
 		}
 

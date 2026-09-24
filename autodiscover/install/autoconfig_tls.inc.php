@@ -150,11 +150,11 @@ class autodiscover_autoconfig_tls {
 
 	/**
 	 * Brings the certificate in line with the mail domains.
-	 * @return array{changed: bool, names: array, message: string}
+	 * @return array{changed: bool, ok: bool, names: array, message: string} ok = nothing went wrong (unchanged is fine)
 	 */
 	public static function run($db, $public_host, $ssl_dir, $reload_cmd) {
 		if(!is_executable(self::ACME)) {
-			return array('changed' => false, 'names' => array(), 'message' => 'acme.sh not found at '.self::ACME);
+			return array('changed' => false, 'ok' => false, 'names' => array(), 'message' => 'acme.sh not found at '.self::ACME);
 		}
 
 		$domains = array();
@@ -182,10 +182,10 @@ class autodiscover_autoconfig_tls {
 		$current = is_file($cert) ? self::certNames(file_get_contents($cert)) : array();
 
 		if($names == $current) {
-			return array('changed' => false, 'names' => $names, 'message' => 'certificate up to date ('.count($names).' names)');
+			return array('changed' => false, 'ok' => true, 'names' => $names, 'message' => 'certificate up to date ('.count($names).' names)');
 		}
 		if(empty($names)) {
-			return array('changed' => false, 'names' => $current, 'message' => 'no autoconfig.<domain> points to this server yet');
+			return array('changed' => false, 'ok' => true, 'names' => $current, 'message' => 'no autoconfig.<domain> points to this server yet');
 		}
 
 		// acme.sh keys the certificate by its first name; drop the old entry if that one is gone
@@ -193,7 +193,7 @@ class autodiscover_autoconfig_tls {
 		$main = in_array($old_main, $names, true) ? $old_main : $names[0];
 		// An autoconfig.<domain> website in ISPConfig has an acme.sh entry of the same name
 		if(autodiscover_acme::ownerOf($main, true, array($ssl_dir)) == 'foreign') {
-			return array('changed' => false, 'names' => $current, 'message' => 'acme.sh already has a certificate for '.$main.' that is used elsewhere (a website?), not issued');
+			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh already has a certificate for '.$main.' that is used elsewhere (a website?), not issued');
 		}
 		if($old_main != '' && !in_array($old_main, $names, true) && autodiscover_acme::ownerOf($old_main, true, array($ssl_dir)) == 'ours') {
 			exec(escapeshellarg(self::ACME).' --remove --ecc -d '.escapeshellarg($old_main).' 2>&1');
@@ -202,14 +202,14 @@ class autodiscover_autoconfig_tls {
 
 		exec(self::issueCommand($ordered), $out, $ret);
 		if($ret != 0) {
-			return array('changed' => false, 'names' => $current, 'message' => 'acme.sh --issue failed: '.implode(' ', array_slice($out, -5)));
+			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh --issue failed: '.implode(' ', array_slice($out, -5)));
 		}
 		if(!is_dir($ssl_dir)) mkdir($ssl_dir, 0700, true);
 		exec(self::installCommand($main, $cert, $key, $reload_cmd), $out2, $ret2);
 		if($ret2 != 0) {
-			return array('changed' => false, 'names' => $current, 'message' => 'acme.sh --install-cert failed: '.implode(' ', array_slice($out2, -5)));
+			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh --install-cert failed: '.implode(' ', array_slice($out2, -5)));
 		}
 		file_put_contents($main_file, $main."\n");
-		return array('changed' => true, 'names' => $names, 'message' => 'certificate issued for '.count($names).' names');
+		return array('changed' => true, 'ok' => true, 'names' => $names, 'message' => 'certificate issued for '.count($names).' names');
 	}
 }

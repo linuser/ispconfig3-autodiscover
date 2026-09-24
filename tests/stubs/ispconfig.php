@@ -19,7 +19,6 @@ final class StubDb
         // ISPConfig keeps alias domains as mail domains too (without mailboxes)
         'alias.de' => ['domain' => 'alias.de', 'server_id' => 1],
     ];
-    private array $aliasdomain = ['@alias.de' => ['destination' => '@kunde.de']];
     private array $mail_user = [
         'custom@kunde.de' => ['login' => 'c-login'],
         'max@kunde.de' => ['login' => 'max@kunde.de'],
@@ -29,7 +28,6 @@ final class StubDb
     {
         return match (true) {
             str_contains($sql, 'FROM mail_domain') => $this->mail_domain[$p[0]] ?? null,
-            str_contains($sql, 'FROM mail_forwarding') => $this->aliasdomain[$p[0]] ?? null,
             str_contains($sql, 'COUNT(*) AS cnt FROM mail_user') => ['cnt' => count(array_filter(
                 array_keys($this->mail_user),
                 fn($e) => str_ends_with($e, substr(stripcslashes($p[0]), 1)),

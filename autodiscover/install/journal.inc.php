@@ -45,8 +45,8 @@ class autodiscover_journal {
 	}
 
 	public static function write($msg) {
-		$new = !is_file(self::FILE);
+		$umask = umask(077);
 		@file_put_contents(self::FILE, self::line($msg, self::$action), FILE_APPEND | LOCK_EX);
-		if($new) @chmod(self::FILE, 0600);
+		umask($umask);
 	}
 }

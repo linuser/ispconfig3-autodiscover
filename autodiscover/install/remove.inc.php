@@ -13,6 +13,7 @@
  */
 
 require_once __DIR__.'/acme.inc.php';
+require_once __DIR__.'/installer.php';
 // loaded now: the uninstall step removes the extension directory before the table step
 require_once __DIR__.'/provision.inc.php';
 
@@ -36,7 +37,9 @@ class autodiscover_remove {
 			$steps[] = array('acme', $public_host, 'ecc');
 		}
 		// Signing certificate (RSA) for public_host
-		$signing_dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $conf_dir.'/signing';
+		// only a signing dir below the config dir is ever deleted (same rule as run())
+		$signing_dir = autodiscover_installer::signing_dir($cfg, $conf_dir);
+		if($signing_dir === null) $signing_dir = $conf_dir.'/signing';
 		if($public_host != '' && $exists($signing_dir.'/profile.crt')) {
 			$steps[] = array('acme', $public_host, 'rsa');
 		}

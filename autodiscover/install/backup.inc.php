@@ -53,10 +53,11 @@ class autodiscover_backup {
 		if(!is_dir(self::DIR)) mkdir(self::DIR, 0700, true);
 		chmod(self::DIR, 0700);
 
-		// Room for it: the files uncompressed plus the database, that is plenty
+		// Room for it: the archive is gzipped (a fifth is typical), half the raw size plus the dump is plenty
 		exec('du -sk '.implode(' ', array_map('escapeshellarg', $paths)).' 2>/dev/null', $du);
 		$need = 0;
 		foreach($du as $l) $need += (int)$l * 1024;
+		$need = (int)($need / 2);
 		$free = @disk_free_space(self::DIR);
 		if($free !== false && $free < $need + 200 * 1024 * 1024) {
 			return array('ok' => false, 'dir' => '', 'message' => 'not enough space in '.self::DIR.' ('.round($free / 1048576).' MB free, about '.round(($need + 200 * 1048576) / 1048576).' MB needed)');
@@ -71,10 +72,10 @@ class autodiscover_backup {
 
 		exec(self::tarCommand($dir.'/files.tar.gz', $paths), $out, $ret);
 		// 1: a file changed while it was read (logs), still a usable archive
-		if($ret > 1) return array('ok' => false, 'dir' => $dir, 'message' => 'tar failed: '.implode(' ', array_slice($out, -3)));
+		if($ret > 1) return self::failed($dir, 'tar failed: '.implode(' ', array_slice($out, -3)));
 
 		$db = self::dumpDatabase($conf, $dir.'/'.$conf['db_database'].'.sql.gz');
-		if($db !== true) return array('ok' => false, 'dir' => $dir, 'message' => $db);
+		if($db !== true) return self::failed($dir, $db);
 
 		file_put_contents($dir.'/README.txt', "Backup of the autodiscover extension, ".autodiscover_journal::date('Y-m-d H:i:s')."\n\n"
 			."files.tar.gz        ".implode(', ', $paths)."\n"
@@ -92,6 +93,12 @@ class autodiscover_backup {
 		return array('ok' => true, 'dir' => $dir, 'message' => 'backup in '.$dir.' ('.(isset($size[0]) ? preg_split('/\s+/', $size[0])[0] : '?').')');
 	}
 
+	/** A half-made backup is removed: it must not count as one of the kept ones. */
+	private static function failed($dir, $message) {
+		if(strpos($dir, self::DIR.'/') === 0 && preg_match('/^\d{8}-\d{6}$/', basename($dir))) exec('rm -rf '.escapeshellarg($dir));
+		return array('ok' => false, 'dir' => '', 'message' => $message);
+	}
+
 	/**
 	 * mysqldump of the local ISPConfig database; as MySQL root when mysql_clientdb.conf
 	 * has it, else as the ISPConfig user (which may not lock tables).
@@ -100,21 +107,24 @@ class autodiscover_backup {
 	private static function dumpDatabase($conf, $target) {
 		$user = $conf['db_user'];
 		$password = $conf['db_password'];
+		$host = !empty($conf['db_host']) ? $conf['db_host'] : '';
 		$clientdb = '/usr/local/ispconfig/server/lib/mysql_clientdb.conf';
 		if(is_readable($clientdb)) {
+			$clientdb_host = '';
 			$clientdb_user = '';
 			$clientdb_password = '';
 			include $clientdb;
 			if($clientdb_user != '') {
 				$user = $clientdb_user;
 				$password = $clientdb_password;
+				if(!empty($clientdb_host)) $host = $clientdb_host;
 			}
 		}
 		$defaults = tempnam(sys_get_temp_dir(), 'adbak');
 		chmod($defaults, 0600);
 		$q = function($v) { return '"'.str_replace(array('\\', '"'), array('\\\\', '\\"'), $v).'"'; };
 		file_put_contents($defaults, "[client]\nuser=".$q($user)."\npassword=".$q($password)."\n"
-			.(!empty($conf['db_host']) ? 'host='.$q($conf['db_host'])."\n" : '')
+			.($host != '' ? 'host='.$q($host)."\n" : '')
 			.(!empty($conf['db_port']) ? 'port='.(int)$conf['db_port']."\n" : ''));
 		$sql = $target.'.tmp';
 		exec('mysqldump --defaults-extra-file='.escapeshellarg($defaults).' --single-transaction --skip-lock-tables --no-tablespaces '

@@ -56,6 +56,9 @@ $no_backup = in_array('--no-backup', $argv, true);
 $skip_check = in_array('--skip-check', $argv, true);
 $quiet = in_array('--quiet', $argv, true);
 
+// cron.d runs with PATH=/usr/bin:/bin, the tools the installer calls live in /usr/sbin
+putenv('PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin');
+
 // Same bootstrap as /usr/local/ispconfig/server/cli/ispc.php
 chdir('/usr/local/ispconfig/server/cli');
 require '../lib/config.inc.php';
@@ -66,6 +69,7 @@ $app->load('extension_installer_base');
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/journal.inc.php';
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/backup.inc.php';
 autodiscover_journal::$action = $action;
+require_once '/usr/local/ispconfig/extensions/'.$name.'/install/installer.php';
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/check.inc.php';
 
 /** Compatibility check; saved for the info page. Returns the worst level. */
@@ -89,8 +93,7 @@ if($action == 'client-access') {
 		fwrite(STDERR, "Usage: php ".$argv[0]." client-access on|off\n");
 		exit(1);
 	}
-	$master = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host'] && $conf['dbmaster_database'] == $conf['db_database']);
-	if(!$master) {
+	if(!autodiscover_installer::is_master_db_local($conf)) {
 		fwrite(STDERR, "Run this on the master server (panel users live in its database).\n");
 		exit(1);
 	}
@@ -112,6 +115,12 @@ if($action == 'client-access') {
 }
 
 if($action == 'check') {
+	// keeps a pinned self-signed panel certificate current (the only thing the daily run changes)
+	$msg = autodiscover_check::syncPin();
+	if($msg != '') {
+		autodiscover_journal::write($msg);
+		if(!$quiet) echo $msg."\n";
+	}
 	exit($check($quiet) == 'fail' ? 1 : 0);
 }
 
@@ -182,8 +191,7 @@ if($action == 'purge') {
 	}
 	$backup();
 	autodiscover_journal::write('purge confirmed');
-	$master_local = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host']
-		&& $conf['dbmaster_database'] == $conf['db_database'] && $conf['dbmaster_port'] == $conf['db_port']);
+	$master_local = autodiscover_installer::is_master_db_local($conf);
 	foreach(autodiscover_remove::run($app, $steps, $conf_dir, $master_local, !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : null) as $line) {
 		autodiscover_journal::write($line);
 		echo 'done: '.$line."\n";
@@ -194,6 +202,10 @@ if($action == 'purge') {
 }
 
 if($action == 'signing') {
+	if(!is_file('/etc/ispconfig-autodiscover/config.php')) {
+		fwrite(STDERR, "/etc/ispconfig-autodiscover/config.php missing: run install first\n");
+		exit(1);
+	}
 	$cfg = include '/etc/ispconfig-autodiscover/config.php';
 	if(empty($cfg['profile_signing'])) {
 		echo "profile_signing is off in /etc/ispconfig-autodiscover/config.php\n";
@@ -210,6 +222,10 @@ if($action == 'signing') {
 }
 
 if($action == 'certs') {
+	if(!is_file('/etc/ispconfig-autodiscover/config.php')) {
+		fwrite(STDERR, "/etc/ispconfig-autodiscover/config.php missing: run install first\n");
+		exit(1);
+	}
 	$cfg = include '/etc/ispconfig-autodiscover/config.php';
 	if(empty($cfg['autoconfig_tls'])) {
 		echo "autoconfig_tls is off in /etc/ispconfig-autodiscover/config.php\n";
@@ -223,7 +239,7 @@ if($action == 'certs') {
 	$db = $app->dbmaster ? $app->dbmaster : $app->db;
 	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], '/etc/ispconfig-autodiscover/ssl', $reload);
 	echo 'autoconfig certificate: '.$res['message']."\n";
-	if(!$res['changed']) exit(strpos($res['message'], 'failed') !== false ? 1 : 0);
+	if(!$res['changed']) exit($res['ok'] ? 0 : 1);
 	// New names: rewrite the vhost (tested before reload)
 	$action = 'enable';
 }
