@@ -22,6 +22,7 @@ Anfragen ohne Adresse (Thunderbird für Android) bekommen nur die Servereinstell
 | Manipulation über unverschlüsseltes HTTP | Port 80 liefert nur Thunderbird-Autoconfig. Outlook wird auf die feste HTTPS-Adresse umgeleitet (Ziel kommt aus der Konfiguration, nie aus der Anfrage), Apple-Profile und Autodiscover v2 nur über HTTPS. Umgesetzt im vhost und zusätzlich im Responder. |
 | Zugriff anderer Anwendungen auf API-Passwort und Signierschlüssel | Der Responder läuft in einem **eigenen PHP-FPM-Pool** als Benutzer `ispautodiscover` (ohne Shell); nur der Webserver darf den Socket ansprechen, `open_basedir` auf Responder, Konfiguration und Cache begrenzt, keine Fehlerausgabe, keine Uploads, kein `allow_url_fopen`. `config.php` und der Signierschlüssel gehören root und dieser Gruppe – weder der gemeinsame Pool `apps` (phpMyAdmin, Roundcube) noch `www-data` können sie lesen. Ohne PHP-FPM (Apache nur mit mod_fcgid) Rückfall auf den Pool `apps`. |
 | Missbrauch des API-Zugangs | Remote-User darf nur `autodiscover_lookup` aufrufen, nur von `127.0.0.1`/`::1`. Die Funktion liest nur. Kunden-Logins der Remote-API werden abgewiesen, weil die Funktion mandantenübergreifend liest. |
+| Durchprobieren von Adressen | Rate-Limiting im Responder, vor jeder Abfrage: standardmäßig 30 Anfragen pro Minute und 300 pro Stunde je Client-Adresse (IPv6 je /64-Netz), danach `429` mit `Retry-After`. Zähler in APCu bzw. im privaten Cache-Verzeichnis, abgelaufene werden aufgeräumt. Im Responder und nicht im Webserver, weil Apache ohne Zusatzmodule kein Gegenstück zu nginx `limit_req` hat. Anfragen vom Server selbst (Vorschau, Info-Seite) sind ausgenommen. |
 | Last auf Panel und Datenbank | Eine API-Session wird wiederverwendet. Anfragen ohne Adresse kommen pro Domain aus dem Cache; Anfragen mit Adresse gehen immer an die API (Postfach-Prüfung, eine schnelle lokale Abfrage). Unbekannte Domains werden nicht gecacht, der Cache bleibt auf die Zahl der Maildomains begrenzt. |
 | Injection | Adressen und Hostnamen werden streng validiert (inkl. IDN), alle Ausgaben XML-escaped, eingehendes XML wird nicht geparst (kein XXE), SQL nur mit Platzhaltern. |
 | Unerwartete Eingaben | Nur Strings werden als Parameter akzeptiert, Request-Body auf 64 KB begrenzt, nur die Autodiscover-Pfade erreichen PHP. |
@@ -33,6 +34,7 @@ Anfragen ohne Adresse (Thunderbird für Android) bekommen nur die Servereinstell
 | QR-Codes | Werden im Browser aus dem Link erzeugt, der auch als Text daneben steht; Bibliothek unverändert mitgeliefert, keine externen Aufrufe. |
 | Kaputte Webserver-Konfiguration | vhost wird erst nach erfolgreichem `nginx -t` / `apache2ctl -t` aktiviert. Der eigene PHP-FPM-Pool wird wieder entfernt und PHP-FPM neu gestartet, wenn sein Socket nicht entsteht – `php-fpm -t` erkennt z. B. ein fehlendes Verzeichnis nicht, und ein Pool, der nicht startet, legt sonst alle PHP-FPM-Websites lahm. |
 | Multiserver: Zugangsdaten für andere Server | Jeder Server bekommt einen eigenen Remote-User (`autodiscover_s<id>`), nur `autodiscover_lookup`, nur von seinen IP-Adressen (dazu wie bei jedem Remote-User von ISPConfig `127.0.0.1`/`::1` des Masters; von fremden Adressen getestet abgewiesen). Das Passwort liegt nur so lange in `autodiscover_provision`, bis der Server es übernommen hat, dann wird es geleert. Die Server-Benutzer der Master-Datenbank dürfen die Tabelle nur lesen, Zeilen anlegen und ändern (kein Löschen, keine anderen Tabellen); ein kompromittierter Slave könnte ein noch nicht abgeholtes Passwort eines anderen Servers lesen, damit aber nur von dessen IP-Adresse aus Daten abfragen, die Slaves ohnehin lesen dürfen. |
+| Sicherungen und Protokoll | `/var/backups/ispconfig-autodiscover` (0700) und die Dateien darin (0600) nur für root: der Datenbank-Dump und `config.php` enthalten Passwörter. Das Protokoll `/var/log/ispconfig-autodiscover.log` (0600) enthält keine Passwörter. |
 | Selbstsigniertes Panel-Zertifikat | TLS-Prüfung bleibt an: der Installer pinnt genau dieses Zertifikat (`api-ca.crt`) statt `api_verify_tls` abzuschalten. |
 | Zertifikate von ISPConfig in acme.sh | ISPConfig nutzt dasselbe acme.sh für Panel und Websites (mit älteren acme.sh-Versionen als RSA unter demselben Namen). `signing`, `certs` und `purge` stellen nur Einträge aus bzw. löschen nur Einträge, deren Schlüssel in ein Verzeichnis der Extension installiert wird; fremde Einträge werden nie übernommen oder gelöscht. |
 | Web-Root unter Apache | `0751`: Apache darf `index.php` finden (vor der Übergabe an PHP-FPM), aber weder das Verzeichnis auflisten noch Dateien lesen. |
@@ -46,8 +48,9 @@ korrigiert ihn bei Bedarf. Wer die Ausgabe einschaltet, bekommt den Login-Namen 
 
 ## Bekannte Grenzen
 
-- **Kein Rate-Limiting** im Responder. Bei Bedarf im Webserver ergänzen (nginx `limit_req`, Apache
-  mod_evasive o. ä.).
+- Das Rate-Limiting bremst, verhindert das Durchprobieren aber nicht ganz: mit den Standardwerten sind es
+  höchstens 300 Anfragen pro Stunde und Adresse (IPv6: pro /64). Wer viele Adressen hat, kommt weiter.
+  Hinter einem Reverse-Proxy teilen sich alle Clients dessen Adresse – dann `rate_limit` anpassen.
 - Nur im Rückfall ohne eigenen Pool (Apache mit mod_fcgid) sind `config.php` und der Signierschlüssel für
   die Gruppe `ispapps` lesbar, in der auch der Webserver-User ist.
 - Ohne `profile_signing` ist das Apple-Profil **nicht signiert**; iOS/macOS zeigt dann „Nicht überprüft“.

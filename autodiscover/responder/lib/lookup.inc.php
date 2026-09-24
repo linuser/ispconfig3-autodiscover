@@ -101,6 +101,20 @@ final class AutodiscoverStore
 		}
 	}
 
+	/** Deletes expired entries with this key prefix (dir store only; APCu expires them itself). */
+	public function purgeExpired(string $prefix): void
+	{
+		if ($this->dir === null) {
+			return;
+		}
+		foreach (glob($this->dir . '/' . $prefix . '*') ?: [] as $file) {
+			$data = json_decode((string) @file_get_contents($file), true);
+			if (!is_array($data) || ($data['expires'] ?? 0) < time()) {
+				@unlink($file);
+			}
+		}
+	}
+
 	public static function isPrivateDir(string $dir): bool
 	{
 		$st = @stat($dir);

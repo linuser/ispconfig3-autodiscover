@@ -68,6 +68,32 @@ $app->tpl->setVar(array(
 	'tls_expires' => isset($tls['expires']) ? $h($tls['expires']) : '',
 ));
 
+// Multiserver: which other web servers took over their API credentials from this master
+require_once 'lib/servers.inc.php';
+$servers = array();
+$others = $app->db->queryAllRecords("SELECT server_id, server_name FROM server WHERE web_server = 1 AND active = 1 AND server_id != ? ORDER BY server_name", $conf['server_id']);
+if(!empty($others)) {
+	$has_table = $app->db->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'autodiscover_provision'");
+	foreach($others as $srv) {
+		$user = 'autodiscover_s'.(int)$srv['server_id'];
+		$rec = $app->db->queryOneRecord('SELECT remote_ips FROM remote_user WHERE remote_username = ?', $user);
+		$row = !empty($has_table['n']) ? $app->db->queryOneRecord('SELECT api_password, created, picked_up FROM autodiscover_provision WHERE server_id = ?', $srv['server_id']) : false;
+		$state = autodiscover_server_state($row, (bool)$rec);
+		$servers[] = array(
+			'name' => $h($srv['server_name']),
+			'user' => $rec ? $h($user) : '',
+			'ips' => $rec ? $h(str_replace(',', ', ', $rec['remote_ips'])) : '',
+			'state_txt' => $h($wb['server_state_'.$state.'_txt']),
+			'state_class' => in_array($state, array('taken', 'manual')) ? 'success' : ($state == 'waiting' || $state == 'requested' ? 'warning' : 'danger'),
+			'since' => $row && $state == 'taken' ? date('Y-m-d H:i', (int)$row['picked_up']) : ($row && $state == 'waiting' ? date('Y-m-d H:i', (int)$row['created']) : ''),
+			'hint' => $h($wb['server_hint_'.$state.'_txt']),
+		);
+	}
+	$app->tpl->setVar('servers_no_table', empty($has_table['n']) ? 1 : 0);
+}
+$app->tpl->setLoop('servers', $servers);
+$app->tpl->setVar('has_servers', empty($servers) ? 0 : 1);
+
 // Values for setting up Outlook by hand (current Outlook versions ignore autodiscover for IMAP)
 $server_cfg = $app->getconf->get_server_config($conf['server_id'], 'server');
 $manual_host = $server_cfg['hostname'];

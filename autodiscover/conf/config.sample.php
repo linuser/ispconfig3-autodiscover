@@ -49,6 +49,14 @@ return [
 	'cache_dir' => '/var/lib/ispconfig-autodiscover',
 	'cache_ttl' => 300,
 
+	// Requests per client address (IPv6: per /64 network), window in seconds => maximum.
+	// The responder tells whether a mailbox exists; this keeps anyone from trying out
+	// addresses at scale. Over the limit: HTTP 429 with Retry-After. [] turns it off.
+	// Needs the cache (APCu or cache_dir). Behind a reverse proxy all clients share its address.
+	'rate_limit' => [60 => 30, 3600 => 300],
+	// Never limited: the panel's preview and info page ask from this server itself.
+	'rate_limit_exempt' => ['127.0.0.1', '::1'],
+
 	// HTTPS for autoconfig.<domain>: "cli.php certs" (daily cron) gets one Let's
 	// Encrypt certificate for autoconfig.<domain> of all mail domains whose record
 	// points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for

@@ -43,6 +43,8 @@ setup_common() {
 	'ports' => ['imaps' => 993, 'submissions' => 465, 'submission' => 587],
 	'mail_hosts' => ['mx.hoster.tld' => 'mail.hoster.tld'],
 	'cache_ttl' => 300, 'cache_dir' => '$tmp/cache', 'expose_custom_login' => false,
+	// all requests come from 127.0.0.1: limit it too, high enough for the checks before rate_limit_check
+	'rate_limit' => [60 => 80], 'rate_limit_exempt' => [],
 ];
 PHP
 	chmod 644 "$tmp/config.php"
@@ -158,10 +160,25 @@ run_checks() {
 	done
 	logins=$(cat "$tmp/logins")
 	if [ "$logins" = 1 ]; then echo "ok   api session reused (1 login for all requests)"; else echo "FAIL api logins: $logins"; fail=$((fail+1)); fi
-	if [ -z "$(ls "$tmp/cache" | grep -v -e '^session$' -e '^domain_')" ] && [ "$(ls "$tmp/cache" | wc -l | tr -d ' ')" -le 2 ]; then
+	if [ -z "$(ls "$tmp/cache" | grep -v -e '^session$' -e '^domain_' -e '^rl_')" ] && [ "$(ls "$tmp/cache" | grep -v '^rl_' | wc -l | tr -d ' ')" -le 2 ]; then
 		echo "ok   cache holds only session + hosted domains"
 	else
 		echo "FAIL cache contents: $(ls "$tmp/cache" | tr '\n' ' ')"; fail=$((fail+1))
+	fi
+}
+
+# Last check of a run: uses up the quota of 127.0.0.1 (80 per minute), expects 429.
+# Asks until the limit hits, so a minute boundary during the run does not matter.
+rate_limit_check() {
+	i=0 out=
+	while [ $i -lt 200 ] && [ "$out" != 429 ]; do
+		out=$(curl -s -D "$tmp/headers" -o "$tmp/body" -w '%{http_code}' -H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de")
+		i=$((i+1))
+	done
+	if [ "$out" = 429 ] && grep -qi '^retry-after: [0-9]' "$tmp/headers" && [ $i -gt 30 ]; then
+		echo "ok   rate limit: 429 with Retry-After"
+	else
+		echo "FAIL rate limit (status $out)"; fail=$((fail+1))
 	fi
 }
 

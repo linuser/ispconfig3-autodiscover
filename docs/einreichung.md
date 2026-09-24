@@ -25,6 +25,7 @@
 | nginx | ✔ E2E und produktiv (server.hoster.tld) |
 | Apache mit PHP-FPM | ✔ E2E (macOS-Apache) und echte ISPConfig-Installation (3.3.2p1, Debian 13, Autoinstaller) |
 | Apache mit mod_fcgid (Rückfall ohne eigenen Pool) | ✔ echte ISPConfig-Installation |
+| Distributionen | ✔ Debian 13, Ubuntu 24.04, AlmaLinux 10 (jeweils ISPConfig 3.3.2p1) |
 | Abgrenzung zum Core | ISPConfig bringt unter `interface/web/mail/autoconfig/` nur eine statische Outlook-Antwort auf dem Panel-Port mit (ohne Postfach-Prüfung, ohne Thunderbird/Apple); die Extension ersetzt oder ändert sie nicht |
 | **Multiserver** (Responder auf Server ohne Master-DB) | ✔ Zugangsdaten automatisch über den Master (eigener Remote-User je Server, nur dessen IPs); getestet mit Master (Apache) und Slave (nginx) |
 | Sprachen | de, en (Fallback en); Einrichtungsseite nach Browsersprache |

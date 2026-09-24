@@ -54,4 +54,5 @@ run_checks
 # Apache loads the extension first, so it wins over the website's *.kunde.de
 check "apache: autoconfig beats website wildcard" 200 '<hostname>mail.hoster.tld</hostname>' \
 	-H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de"
+rate_limit_check
 finish

@@ -12,6 +12,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib/lookup.inc.php';
 require __DIR__ . '/lib/responder.inc.php';
 require __DIR__ . '/lib/signer.inc.php';
+require __DIR__ . '/lib/ratelimit.inc.php';
 
 $cfg = require getenv('AUTODISCOVER_CONFIG') ?: '/etc/ispconfig-autodiscover/config.php';
 
@@ -23,16 +24,21 @@ $cache_dir = $cfg['cache_dir'] ?? null;
 $signer = AutodiscoverSigner::fromConfig($cfg, $cache_dir);
 $responder = new AutodiscoverResponder($lookup, $cfg, $signer);
 
-$res = $responder->handle(
-	$_SERVER['REQUEST_METHOD'] ?? 'GET',
-	$_SERVER['REQUEST_URI'] ?? '/',
-	$_GET,
-	(string) file_get_contents('php://input', false, null, 0, 65536),
-	strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]),
-	($_SERVER['HTTPS'] ?? '') !== '' && strtolower($_SERVER['HTTPS']) !== 'off',
-	(string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''),
-	(string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
-);
+// Before any lookup: too many requests from one address get no answer about mailboxes
+$limit = AutodiscoverRateLimit::fromConfig($cfg, $store);
+$wait = $limit ? $limit->hit((string) ($_SERVER['REMOTE_ADDR'] ?? '')) : 0;
+$res = $wait > 0
+	? new AutodiscoverResponse(429, 'text/plain; charset=utf-8', "Too many requests\n", ['Retry-After' => (string) $wait])
+	: $responder->handle(
+		$_SERVER['REQUEST_METHOD'] ?? 'GET',
+		$_SERVER['REQUEST_URI'] ?? '/',
+		$_GET,
+		(string) file_get_contents('php://input', false, null, 0, 65536),
+		strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]),
+		($_SERVER['HTTPS'] ?? '') !== '' && strtolower($_SERVER['HTTPS']) !== 'off',
+		(string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''),
+		(string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
+	);
 
 http_response_code($res->status);
 header('Content-Type: ' . $res->content_type);

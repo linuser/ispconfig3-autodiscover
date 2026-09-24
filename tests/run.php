@@ -138,6 +138,32 @@ $check('ios firefox, unknown mailbox: still 404', $r->handle('GET', '/email.mobi
 
 echo "-- Signed Apple profiles\n";
 require_once __DIR__ . '/../autodiscover/responder/lib/signer.inc.php';
+require_once __DIR__ . '/../autodiscover/responder/lib/ratelimit.inc.php';
+echo "-- Rate limit\n";
+$rl_store = new AutodiscoverStore($tmpdir(0700));
+$rl = new AutodiscoverRateLimit($rl_store, [60 => 3, 3600 => 5], ['127.0.0.1']);
+$t0 = 1800000040; // 40 s into a minute
+$hits = array_map(fn($i) => $rl->hit('198.51.100.7', $t0 + $i), [0, 1, 2, 3]);
+$check('rate: 3 per minute allowed, 4th gets 429 until the minute ends', $hits[0] === 0 && $hits[2] === 0 && $hits[3] === 17);
+$check('rate: next minute allowed again', $rl->hit('198.51.100.7', $t0 + 25) === 0);
+$check('rate: hourly limit counts across minutes', $rl->hit('198.51.100.7', $t0 + 26) > 60);
+$check('rate: other address not affected', $rl->hit('198.51.100.8', $t0) === 0);
+$check('rate: exempt address never limited', (function () use ($rl, $t0) { for ($i = 0; $i < 10; $i++) { if ($rl->hit('127.0.0.1', $t0) !== 0) return false; } return true; })());
+$check('rate: IPv6 counts per /64, IPv4-mapped as IPv4', AutodiscoverRateLimit::clientKey('2001:db8:1:2::1') === AutodiscoverRateLimit::clientKey('2001:db8:1:2:ffff::9')
+    && AutodiscoverRateLimit::clientKey('2001:db8:1:2::1') !== AutodiscoverRateLimit::clientKey('2001:db8:1:3::1')
+    && AutodiscoverRateLimit::clientKey('::ffff:198.51.100.7') === AutodiscoverRateLimit::clientKey('198.51.100.7'));
+$check('rate: invalid address not counted', AutodiscoverRateLimit::clientKey('') === null && $rl->hit('nope', $t0) === 0);
+$check('rate: default on, [] turns it off, needs a store', AutodiscoverRateLimit::fromConfig([], $rl_store) !== null
+    && AutodiscoverRateLimit::fromConfig(['rate_limit' => []], $rl_store) === null
+    && AutodiscoverRateLimit::fromConfig([], new AutodiscoverStore(null)) === null);
+$pd = $tmpdir(0700);
+$ps = new AutodiscoverStore($pd);
+$ps->set('rl_old_60', ['w' => 1, 'n' => 1], -1);
+$ps->set('rl_new_60', ['w' => 1, 'n' => 1], 60);
+$ps->set('session', 'x', -1);
+$ps->purgeExpired('rl_');
+$check('store: purgeExpired removes only expired entries with the prefix', !is_file("$pd/rl_old_60") && is_file("$pd/rl_new_60") && is_file("$pd/session"));
+
 require_once __DIR__ . '/../autodiscover/install/profile_signing.inc.php';
 $sd = $tmpdir(0700);
 $cnf = $sd . '/openssl.cnf';
@@ -297,6 +323,30 @@ $check('php: 8.1 ok, 8.4 ok', autodiscover_installer::php_version_ok('8.1') && a
 $check('php: 7.4 and 8.0 refused', !autodiscover_installer::php_version_ok('7.4') && !autodiscover_installer::php_version_ok('8.0'));
 $check('php: version from the FPM socket dir', autodiscover_installer::pool_php_version(['php_fpm_socket_dir' => '/var/lib/php8.4-fpm'], true) === '8.4');
 $check('php: 7.4 socket dir detected', autodiscover_installer::pool_php_version(['php_fpm_socket_dir' => '/run/php7.4-fpm'], true) === '7.4');
+// apachectl -S of AlmaLinux 10 (conf.d/ssl.conf takes the hostname) and Debian 13
+$alma_s = "VirtualHost configuration:\n*:8081                 h.test (/etc/httpd/conf/sites-enabled/000-apps.vhost:9)\n"
+    . "*:80                   h.test (/etc/httpd/conf/sites-enabled/000-ispconfig-autodiscover.vhost:5)\n*:443                  is a NameVirtualHost\n"
+    . "         default server h.test (/etc/httpd/conf.d/ssl.conf:40)\n         port 443 namevhost h.test (/etc/httpd/conf.d/ssl.conf:40)\n"
+    . "         port 443 namevhost h.test (/etc/httpd/conf/sites-enabled/000-ispconfig-autodiscover.vhost:36)\n";
+$ours = '/etc/httpd/conf/sites-enabled/000-ispconfig-autodiscover.vhost';
+$check('vhost: AlmaLinux ssl.conf default vhost wins for the hostname', autodiscover_installer::vhost_conflict('apache', $alma_s, 'h.test', $ours) === '/etc/httpd/conf.d/ssl.conf');
+$check('vhost: own public_host not affected', autodiscover_installer::vhost_conflict('apache', $alma_s, 'autodiscover.h.test', $ours) === '');
+$deb_s = "*:80                   is a NameVirtualHost\n         default server h.test (/etc/apache2/sites-enabled/000-default.conf:1)\n"
+    . "         port 80 namevhost h.test (/etc/apache2/sites-enabled/000-default.conf:1)\n         port 80 namevhost h.test (/etc/apache2/sites-enabled/000-ispconfig-autodiscover.vhost:5)\n"
+    . "                 wild alias autoconfig.*\n*:443                  h.test (/etc/apache2/sites-enabled/000-ispconfig-autodiscover.vhost:36)\n";
+$check('vhost: Debian, ours first on 443 (port 80 default does not count)', autodiscover_installer::vhost_conflict('apache', $deb_s, 'h.test', '/etc/apache2/sites-enabled/000-ispconfig-autodiscover.vhost') === '');
+$site_s = "*:443                  is a NameVirtualHost\n         port 443 namevhost site.test (/etc/apache2/sites-enabled/100-site.vhost:1)\n                 alias h.test\n"
+    . "         port 443 namevhost h.test (/etc/apache2/sites-enabled/000-ispconfig-autodiscover.vhost:36)\n";
+$check('vhost: website with the host as alias wins', autodiscover_installer::vhost_conflict('apache', $site_s, 'h.test', '/x') === '/etc/apache2/sites-enabled/100-site.vhost');
+$check('vhost: nginx conflicting server name', autodiscover_installer::vhost_conflict('nginx', 'nginx: [warn] conflicting server name "h.test" on 0.0.0.0:443, ignored', 'h.test', '/x') !== ''
+    && autodiscover_installer::vhost_conflict('nginx', 'nginx: the configuration file /etc/nginx/nginx.conf syntax is ok', 'h.test', '/x') === '');
+$check('fpm: Debian from ISPConfig config', autodiscover_installer::fpm_setup(['php_fpm_socket_dir' => '/var/lib/php8.4-fpm', 'php_fpm_pool_dir' => '/etc/php/8.4/fpm/pool.d', 'php_fpm_init_script' => 'php8.4-fpm'])
+    === ['socket_dir' => '/var/lib/php8.4-fpm', 'pool_dir' => '/etc/php/8.4/fpm/pool.d', 'service' => 'php8.4-fpm', 'binary' => 'php-fpm8.4']);
+$check('fpm: AlmaLinux (socket dir without version, one PHP)', autodiscover_installer::fpm_setup(['php_fpm_socket_dir' => '/var/lib/php5-fpm', 'php_fpm_pool_dir' => '/etc/php-fpm.d', 'php_fpm_init_script' => 'php-fpm'])
+    === ['socket_dir' => '/var/lib/php5-fpm', 'pool_dir' => '/etc/php-fpm.d', 'service' => 'php-fpm', 'binary' => 'php-fpm']);
+$check('fpm: old config without pool dir and service', autodiscover_installer::fpm_setup(['php_fpm_socket_dir' => '/var/lib/php8.2-fpm'])['pool_dir'] === '/etc/php/8.2/fpm/pool.d');
+$check('fpm: odd service name refused, nothing known -> null', autodiscover_installer::fpm_setup(['php_fpm_socket_dir' => '/x', 'php_fpm_pool_dir' => '/y', 'php_fpm_init_script' => 'php-fpm; reboot']) === null
+    && autodiscover_installer::fpm_setup(['php_fpm_socket_dir' => '/var/lib/php5-fpm']) === null);
 $check('php: fcgid binary asked with -v', autodiscover_installer::pool_php_version(['fastcgi_bin' => PHP_BINARY], false) === PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
 
 echo "-- autoconfig TLS certificate\n";
@@ -370,6 +420,18 @@ $check('purge: never deletes directories outside /etc/ispconfig-autodiscover', i
 
 echo "-- DNS check: points to this server?\n";
 require_once __DIR__ . '/../autodiscover/install/provision.inc.php';
+require_once __DIR__ . '/../autodiscover/install/journal.inc.php';
+require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
+echo "-- Backup and install log\n";
+$check('journal: time, action, one line', autodiscover_journal::line("vhost written\nsecond", 'install', 1790000000) === date('Y-m-d H:i:s', 1790000000) . " [install] vhost written second\n");
+$check('backup: keeps the newest 5, ignores other dirs', autodiscover_backup::expired(['/b/20260101-000000', '/b/20260103-000000', '/b/x', '/b/20260102-000000',
+    '/b/20260104-000000', '/b/20260105-000000', '/b/20260106-000000', '/b/20260107-000000'], 5) === ['/b/20260101-000000', '/b/20260102-000000']);
+$check('backup: nothing to delete below the limit', autodiscover_backup::expired(['/b/20260101-000000'], 5) === []);
+$tc = autodiscover_backup::tarCommand('/b/x/files.tar.gz', ['/usr/local/ispconfig', "/etc/it's"]);
+$check('backup: tar relative to /, paths quoted, panel temp left out', str_contains($tc, "-C / 'usr/local/ispconfig' 'etc/it'\''s'")
+    && str_contains($tc, '--exclude=usr/local/ispconfig/interface/temp'));
+$check('backup: covers ISPConfig, web server and PHP-FPM config of Debian and EL', !array_diff(['/usr/local/ispconfig', '/etc/apache2', '/etc/httpd', '/etc/nginx', '/etc/php', '/etc/php-fpm.d'], autodiscover_backup::candidates()));
+
 $check('purge: provision table dropped after uninstall (grants revoked first)', (function () use ($cd) {
     $t = array_map(fn($s) => $s[0], autodiscover_remove::plan([], 'server.hoster.tld', $cd, fn($p) => false));
     return array_search('table', $t) === array_search('uninstall', $t) + 1;
@@ -398,6 +460,12 @@ $check('provision: grants only for ispcsrv<id>, only SELECT/INSERT/UPDATE on the
 $check('provision: revoke statements for purge', autodiscover_provision::grantStatements('dbispconfig', [['User' => 'ispcsrv2', 'Host' => '10.0.0.2']], 'REVOKE')
     === ["REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv2'@'10.0.0.2'"]);
 $check('provision: password hash verifies', (function () { $h = autodiscover_provision::hash('secret'); return str_starts_with($h, '$6$') && crypt('secret', $h) === $h; })());
+require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/servers.inc.php';
+$check('servers: states for the info page', autodiscover_server_state(['api_password' => '', 'picked_up' => 5], true) === 'taken'
+    && autodiscover_server_state(['api_password' => 'x', 'picked_up' => 0], true) === 'waiting'
+    && autodiscover_server_state(['api_password' => '', 'picked_up' => '0'], true) === 'requested'
+    && autodiscover_server_state(['api_password' => '', 'picked_up' => 5], false) === 'user_missing'
+    && autodiscover_server_state(false, true) === 'manual' && autodiscover_server_state(false, false) === 'none');
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';
 $srv = fn(string $t, int $port, int $pri = 0, int $w = 0) => ['host' => 'x', 'type' => 'SRV', 'pri' => $pri, 'weight' => $w, 'port' => $port, 'target' => $t];
 $check('srv: right target and port -> ok', autodiscover_eval_srv([$srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'ok');

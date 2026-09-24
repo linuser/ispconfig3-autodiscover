@@ -9,6 +9,10 @@
  * Command line for this extension:
  *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing|purge
  *
+ * install, uninstall and purge first back up ISPConfig and its database to
+ * /var/backups/ispconfig-autodiscover (--no-backup skips it). Every step goes to
+ * /var/log/ispconfig-autodiscover.log.
+ *
  * purge removes everything, also what uninstall keeps on purpose (config with
  * API password, remote user, certificates in acme.sh). It shows what would be
  * removed and asks two questions (type "yes", then the hostname of this server);
@@ -38,9 +42,11 @@ if(posix_getuid() != 0) {
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
 if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs', 'signing', 'purge'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing|purge [--confirm-host=<hostname>]\n");
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing|purge [--confirm-host=<hostname>] [--no-backup]\n");
 	exit(1);
 }
+
+$no_backup = in_array('--no-backup', $argv, true);
 
 // Same bootstrap as /usr/local/ispconfig/server/cli/ispc.php
 chdir('/usr/local/ispconfig/server/cli');
@@ -49,6 +55,25 @@ require '../lib/app.inc.php';
 $app->setCaller('server');
 $app->uses('extension_installer');
 $app->load('extension_installer_base');
+require_once '/usr/local/ispconfig/extensions/'.$name.'/install/journal.inc.php';
+require_once '/usr/local/ispconfig/extensions/'.$name.'/install/backup.inc.php';
+autodiscover_journal::$action = $action;
+
+/** Backup before changes; stops the command if it fails (--no-backup skips it). */
+$backup = function() use ($no_backup, $conf) {
+	if($no_backup) {
+		autodiscover_journal::write('backup skipped (--no-backup)');
+		return;
+	}
+	echo "Backup of ISPConfig and its database ...\n";
+	$res = autodiscover_backup::run($conf);
+	autodiscover_journal::write(($res['ok'] ? '' : 'ERROR: ').$res['message']);
+	echo ($res['ok'] ? '' : 'Backup failed: ').$res['message']."\n";
+	if(!$res['ok']) {
+		fwrite(STDERR, "Nothing changed. Fix it or run again with --no-backup.\n");
+		exit(1);
+	}
+};
 
 if($action == 'status') {
 	foreach($app->extension_installer->scan_extensions() as $ext) {
@@ -99,9 +124,14 @@ if($action == 'purge') {
 			exit(1);
 		}
 	}
+	$backup();
+	autodiscover_journal::write('purge confirmed');
 	$master_local = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host']
 		&& $conf['dbmaster_database'] == $conf['db_database'] && $conf['dbmaster_port'] == $conf['db_port']);
-	foreach(autodiscover_remove::run($app, $steps, $conf_dir, $master_local, !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : null) as $line) echo 'done: '.$line."\n";
+	foreach(autodiscover_remove::run($app, $steps, $conf_dir, $master_local, !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : null) as $line) {
+		autodiscover_journal::write($line);
+		echo 'done: '.$line."\n";
+	}
 	$errors = $app->extension_installer->getErrors();
 	foreach($errors as $error) fwrite(STDERR, $error."\n");
 	exit(empty($errors) ? 0 : 1);
@@ -132,7 +162,8 @@ if($action == 'certs') {
 	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/autoconfig_tls.inc.php';
 	$app->uses('getconf');
 	$web = $app->getconf->get_server_config($conf['server_id'], 'web');
-	$reload = 'systemctl reload '.($web['server_type'] == 'nginx' ? 'nginx' : 'apache2');
+	// Debian/Ubuntu: apache2, AlmaLinux/RHEL: httpd
+	$reload = 'systemctl reload '.($web['server_type'] == 'nginx' ? 'nginx' : (is_dir('/etc/apache2') ? 'apache2' : 'httpd'));
 	$db = $app->dbmaster ? $app->dbmaster : $app->db;
 	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], '/etc/ispconfig-autodiscover/ssl', $reload);
 	echo 'autoconfig certificate: '.$res['message']."\n";
@@ -141,14 +172,20 @@ if($action == 'certs') {
 	$action = 'enable';
 }
 
+if($action == 'install' || $action == 'uninstall') $backup();
+$version = trim((string)@file_get_contents('/usr/local/ispconfig/extensions/'.$name.'/version'));
+autodiscover_journal::write('start, version '.$version);
+
 $method = $action.'_extension';
 $ok = $app->extension_installer->$method($name);
 if($action != 'uninstall') $app->extension_installer->scan_extensions();
 
 $errors = $app->extension_installer->getErrors();
 if(!$ok || !empty($errors)) {
+	autodiscover_journal::write('failed: '.implode(' | ', $errors));
 	foreach($errors as $error) fwrite(STDERR, $error."\n");
 	fwrite(STDERR, $action." failed, see /var/log/ispconfig/ispconfig.log\n");
 	exit(1);
 }
+autodiscover_journal::write('done');
 echo 'Extension '.$name.': '.$action." done\n";

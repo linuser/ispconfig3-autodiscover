@@ -94,6 +94,7 @@ der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
 | 302 auf `https://HOST/…` | Outlook über HTTP, wird bewusst auf HTTPS umgeleitet |
 | 403 `HTTPS required` | Apple-Profil bzw. Autodiscover v2 über HTTP |
 | 503 `Temporarily unavailable` | Remote-API nicht erreichbar oder Login falsch, siehe Logs |
+| 429 `Too many requests` | zu viele Anfragen von dieser Adresse (`rate_limit`); `Retry-After` sagt, wie viele Sekunden bis zur nächsten erlaubten Anfrage. Im Log einmal pro Zeitfenster: `autodiscover: rate limit reached for <IP>` |
 
 ## DNS-Seite: Zwischenspeicher
 
@@ -107,7 +108,8 @@ geprüft.
 
 | Was | Wo |
 |---|---|
-| Fehler beim Aktivieren (Zertifikat, PHP, Konfigurationstest, Reload) | Ausgabe von `cli.php` und `/var/log/ispconfig/ispconfig.log`, Zeilen mit `autodiscover:` |
+| Was der Installer getan hat (jeder Schritt, auch Sicherung und Purge) | `/var/log/ispconfig-autodiscover.log` |
+| Fehler beim Aktivieren (Zertifikat, PHP, Konfigurationstest, Reload) | Ausgabe von `cli.php`, `/var/log/ispconfig-autodiscover.log` und `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`) |
 | Fehler des Responders (API, Login) | Error-Log des Webservers (Apache) bzw. von PHP-FPM (nginx), Zeilen mit `autodiscover:` |
 
 ISPConfig schreibt standardmäßig nur Fehler ins Log (`log_priority = 2`). Hinweise der Stufe *Warning*,
@@ -141,6 +143,18 @@ Website mit Auto-Subdomain `*`, siehe [DNS](dns.md#stolperfalle-nginx-website-mi
 **vhost fehlt nach dem Aktivieren**
 `cli.php enable` gibt den Grund aus und endet mit Exit-Code 1; er steht auch im `ispconfig.log`: fehlendes Zertifikat, fehlender PHP-Socket/Starter oder fehlgeschlagener
 Konfigurationstest. Der Webserver läuft in diesem Fall unverändert weiter.
+
+## Sicherung zurückspielen
+
+Vor `install`, `uninstall` und `purge` legt `cli.php` eine Sicherung an (siehe
+[Installation](installation.md#sicherung-und-protokoll)). Zurückspielen, z. B. nach einem missglückten Update:
+
+```sh
+cd /var/backups/ispconfig-autodiscover/<Datum-Uhrzeit>
+tar -xzf files.tar.gz -C /                       # alles, oder einzelne Pfade angeben
+gunzip < dbispconfig.sql.gz | mysql dbispconfig
+systemctl restart apache2   # bzw. httpd / nginx, und den PHP-FPM-Dienst
+```
 
 ## Update
 
@@ -203,6 +217,11 @@ Zertifikate stehen, damit eine spätere Installation sie wiederverwendet.
 SRV-Einträge) – dort von Hand löschen.
 
 ## Status
+
+Die Seite *Autodiscover → Info* zeigt Version, Erreichbarkeit, Zertifikate und – auf dem Master eines
+Multiserver-Setups – unter **Weitere Server**, ob die anderen Webserver ihre API-Zugangsdaten schon
+abgeholt haben (mit Remote-User, erlaubten IP-Adressen und dem nächsten Schritt).
+
 
 ```sh
 php /usr/local/ispconfig/extensions/autodiscover/install/cli.php status

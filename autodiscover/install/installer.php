@@ -15,6 +15,8 @@
  * disable(): removes vhost and panel files, keeps config and remote user
  */
 
+require_once __DIR__.'/journal.inc.php';
+
 class autodiscover_installer extends extension_installer_base {
 
 	private $conf_dir = '/etc/ispconfig-autodiscover';
@@ -51,6 +53,7 @@ class autodiscover_installer extends extension_installer_base {
 		@unlink($available);
 		$this->remove_pool();
 		if(posix_getpwnam(self::RUN_USER)) exec('userdel '.escapeshellarg(self::RUN_USER).' 2>&1');
+		$this->note('uninstalled: '.$this->web_root.', '.$this->cache_dir.', vhost, PHP-FPM pool and user '.self::RUN_USER.' removed; '.$this->conf_dir.' and remote user kept');
 		$app->log('autodiscover: uninstalled; '.$this->conf_dir.' and remote user "'.$this->remote_user.'" were kept', LOGLEVEL_WARN);
 	}
 
@@ -58,8 +61,9 @@ class autodiscover_installer extends extension_installer_base {
 		global $app, $conf;
 
 		if(!$app->extension_installer->enable_files($name)) {
-			return false;
+			return $this->fail('copying the panel files (file.list) failed');
 		}
+		$this->note('panel module and remote API function copied into ISPConfig (file.list)');
 
 		$app->uses('getconf');
 		$server = $app->getconf->get_server_config($conf['server_id'], 'server');
@@ -71,6 +75,7 @@ class autodiscover_installer extends extension_installer_base {
 		if(!is_file($this->conf_dir.'/config.php')) {
 			$password = $master ? $this->ensure_remote_user() : 'change-me';
 			$this->write_config($hostname, $password);
+			$this->note('first run: '.$this->conf_dir.'/config.php written'.($master ? ', remote user "'.$this->remote_user.'" (only autodiscover_lookup, only localhost) created' : ' (credentials come from the master)'));
 		}
 		require_once $this->extension_basedir.'/autodiscover/install/provision.inc.php';
 		if($master) {
@@ -108,8 +113,10 @@ class autodiscover_installer extends extension_installer_base {
 
 		$pool = $this->setup_pool($web);
 		$this->apply_permissions($pool['user'], $pool['group'], $cfg);
+		$this->note('PHP: '.($pool['socket'] ? 'own PHP-FPM pool '.self::POOL.' as '.self::RUN_USER.' ('.$pool['socket'].')' : 'fallback to the apps pool (ispapps)').'; config.php and signing key readable by group '.$pool['group'].' only');
 		$this->deploy_responder($pool['group']);
 		$this->ensure_cache_dir($pool['user']);
+		$this->note('responder copied to '.$this->web_root.', cache '.$this->cache_dir);
 		$this->write_cron(!empty($cfg['autoconfig_tls']));
 		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']), $pool['socket']);
 	}
@@ -128,6 +135,12 @@ class autodiscover_installer extends extension_installer_base {
 			unlink($enabled);
 			$this->reload_webserver($web['server_type']);
 		}
+		$this->note('disabled: panel files, cron job, PHP-FPM pool and vhost link removed');
+	}
+
+	/** One step in /var/log/ispconfig-autodiscover.log (see journal.inc.php). */
+	private function note($msg) {
+		autodiscover_journal::write($msg);
 	}
 
 	/**
@@ -137,6 +150,7 @@ class autodiscover_installer extends extension_installer_base {
 	private function fail($msg) {
 		global $app;
 
+		autodiscover_journal::write('ERROR: '.$msg);
 		$app->log('autodiscover: '.$msg, LOGLEVEL_ERROR);
 		$app->extension_installer->addError('autodiscover: '.$msg);
 		return false;
@@ -227,6 +241,7 @@ class autodiscover_installer extends extension_installer_base {
 				}
 				$app->db->query('REPLACE INTO autodiscover_provision (server_id, api_url, api_user, api_password, api_ca, created, picked_up) VALUES (?, ?, ?, ?, ?, ?, 0)',
 					$srv['server_id'], $api_url, $user, $password, $ca, time());
+				$this->note('multiserver: remote user '.$user.' for '.$srv['server_name'].' created (only from '.implode(', ', $ips).'), waiting in '.autodiscover_provision::TABLE);
 				$app->log('autodiscover: API credentials for server '.$srv['server_name'].' created, "cli.php enable" there takes them over', LOGLEVEL_ERROR);
 			} else {
 				// keep address list and URL current
@@ -261,6 +276,7 @@ class autodiscover_installer extends extension_installer_base {
 			}
 			$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
 			$this->reload_pool = true;
+			$this->note('multiserver: API credentials of '.$row['api_user'].' taken over from the master ('.$row['api_url'].')');
 			$app->log('autodiscover: API credentials taken over from the master', LOGLEVEL_ERROR);
 			return true;
 		}
@@ -283,7 +299,10 @@ class autodiscover_installer extends extension_installer_base {
 		$pin = $this->conf_dir.'/api-ca.crt';
 		$pem = @file_get_contents('/usr/local/ispconfig/interface/ssl/ispserver.crt');
 		if($pem !== false && self::is_self_signed($pem)) {
-			if(!is_file($pin) || file_get_contents($pin) !== $pem) file_put_contents($pin, $pem);
+			if(!is_file($pin) || file_get_contents($pin) !== $pem) {
+				file_put_contents($pin, $pem);
+				$this->note('self-signed panel certificate pinned in '.$pin);
+			}
 			chmod($pin, 0644);
 		} elseif(is_file($pin)) {
 			unlink($pin);
@@ -346,11 +365,12 @@ class autodiscover_installer extends extension_installer_base {
 		global $app;
 
 		$fallback = array('user' => 'ispapps', 'group' => 'ispapps', 'socket' => null);
-		$socket_dir = rtrim((string)$web['php_fpm_socket_dir'], '/');
-		if(!preg_match('#php(\d+\.\d+)-fpm#', $socket_dir, $m)) return $fallback;
-		$version = $m[1];
-		$pool_dir = '/etc/php/'.$version.'/fpm/pool.d';
-		if(!is_dir($pool_dir) || !self::php_version_ok($version)) return $fallback;
+		$fpm = self::fpm_setup($web);
+		if($fpm === null || !is_dir($fpm['pool_dir'])) return $fallback;
+		$version = self::pool_php_version($web, true);
+		if($version === null || !self::php_version_ok($version)) return $fallback;
+		$socket_dir = $fpm['socket_dir'];
+		$pool_dir = $fpm['pool_dir'];
 
 		if(!posix_getpwnam(self::RUN_USER)) {
 			exec('useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin '.escapeshellarg(self::RUN_USER).' 2>&1', $out, $ret);
@@ -371,44 +391,102 @@ class autodiscover_installer extends extension_installer_base {
 		if($old !== $content) {
 			file_put_contents($pool_file, $content);
 			chmod($pool_file, 0644);
-			exec(escapeshellarg('php-fpm'.$version).' -t 2>&1', $out, $ret);
+			exec(escapeshellarg($fpm['binary']).' -t 2>&1', $out, $ret);
 			if($ret != 0) {
 				if($old === null) unlink($pool_file); else file_put_contents($pool_file, $old);
-				$app->log('autodiscover: php-fpm'.$version.' -t failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
+				$app->log('autodiscover: '.$fpm['binary'].' -t failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
 				return $fallback;
 			}
-			self::reload_fpm($version);
+			self::reload_fpm($fpm['service']);
 			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
 		} elseif($this->reload_pool) {
-			self::reload_fpm($version);
+			self::reload_fpm($fpm['service']);
 		}
 		if(!file_exists($socket)) {
 			// php-fpm -t does not bind the socket: drop the pool so FPM (and every website on it) comes back
 			unlink($pool_file);
-			self::reload_fpm($version);
+			self::reload_fpm($fpm['service']);
 			$app->log('autodiscover: socket '.$socket.' missing, pool removed, using the apps pool', LOGLEVEL_ERROR);
 			return $fallback;
 		}
 		return array('user' => self::RUN_USER, 'group' => self::RUN_USER, 'socket' => $socket);
 	}
 
+	/** Pool files of this extension (Debian/Ubuntu per PHP version, EL in /etc/php-fpm.d). */
+	private static function pool_files() {
+		return array_merge(glob('/etc/php/*/fpm/pool.d/'.self::POOL.'.conf') ?: array(), glob('/etc/php-fpm.d/'.self::POOL.'.conf') ?: array());
+	}
+
+	/**
+	 * Another vhost that gets requests for $host on port 443 before ours, from the output of
+	 * "apachectl -S" (first namevhost or alias with that name wins) or "nginx -t" (warns
+	 * about a conflicting server name; ours, 999-, is loaded last and ignored).
+	 * @return string that vhost (file), '' when ours answers
+	 */
+	public static function vhost_conflict($server_type, $output, $host, $our_file) {
+		$host = strtolower($host);
+		if($server_type == 'nginx') {
+			return preg_match('/conflicting server name "'.preg_quote($host, '/').'" on [^ ]*:443/i', $output) ? 'another nginx server block' : '';
+		}
+		$file = null;
+		foreach(explode("\n", $output) as $line) {
+			if(preg_match('/^\*:443\s+(\S+)\s+\((.+):\d+\)/', trim($line), $m) || preg_match('/^port 443 namevhost (\S+) \((.+):\d+\)/', trim($line), $m)) {
+				$file = $m[2];
+				$name = strtolower($m[1]);
+			} elseif($file !== null && preg_match('/^alias (\S+)/', trim($line), $m)) {
+				$name = strtolower($m[1]);
+			} else {
+				// the listing of another port starts: its aliases are not ours to check
+				if(preg_match('/^\*:(\d+)/', trim($line), $p) && $p[1] != '443') $file = null;
+				continue;
+			}
+			if($file !== null && $name === $host) {
+				// sites-enabled holds a link to sites-available
+				$same = $file === $our_file || (realpath($file) !== false && realpath($file) === realpath($our_file));
+				return $same ? '' : $file;
+			}
+		}
+		return '';
+	}
+
 	/** Removes the pool (disable/uninstall). */
 	private function remove_pool() {
-		foreach(glob('/etc/php/*/fpm/pool.d/'.self::POOL.'.conf') as $pool_file) {
+		foreach(self::pool_files() as $pool_file) {
 			unlink($pool_file);
-			if(preg_match('#/etc/php/(\d+\.\d+)/#', $pool_file, $m)) self::reload_fpm($m[1]);
+			self::reload_fpm(preg_match('#/etc/php/(\d+\.\d+)/#', $pool_file, $m) ? 'php'.$m[1].'-fpm' : 'php-fpm');
 		}
 	}
 
 	/** Reload, or start again when FPM is down (e.g. after a failed start). */
-	private static function reload_fpm($version) {
-		$unit = escapeshellarg('php'.$version.'-fpm');
+	private static function reload_fpm($service) {
+		$unit = escapeshellarg($service);
 		exec('systemctl reset-failed '.$unit.' 2>&1; systemctl reload-or-restart '.$unit.' 2>&1');
+	}
+
+	/**
+	 * PHP-FPM as ISPConfig set it up (System > Server Config > Web): pool dir, service,
+	 * binary. Debian/Ubuntu: /etc/php/8.4/fpm/pool.d, php8.4-fpm, php-fpm8.4;
+	 * AlmaLinux/RHEL: /etc/php-fpm.d, php-fpm, php-fpm. Null when it is not usable.
+	 * @return array{socket_dir: string, pool_dir: string, service: string, binary: string}|null
+	 */
+	public static function fpm_setup($web) {
+		$socket_dir = rtrim((string)(isset($web['php_fpm_socket_dir']) ? $web['php_fpm_socket_dir'] : ''), '/');
+		$pool_dir = rtrim((string)(isset($web['php_fpm_pool_dir']) ? $web['php_fpm_pool_dir'] : ''), '/');
+		$service = (string)(isset($web['php_fpm_init_script']) ? $web['php_fpm_init_script'] : '');
+		// configs without these keys: derive them from the socket dir (Debian: /var/lib/php8.4-fpm)
+		if(preg_match('#php(\d+\.\d+)-fpm#', $socket_dir, $m)) {
+			if($pool_dir == '') $pool_dir = '/etc/php/'.$m[1].'/fpm/pool.d';
+			if($service == '') $service = 'php'.$m[1].'-fpm';
+		}
+		if($socket_dir == '' || $pool_dir == '' || !preg_match('/^[a-zA-Z0-9._@-]+$/', $service)) return null;
+		// Debian names the binary after the version (php-fpm8.4), EL has one PHP: php-fpm
+		$binary = preg_match('/^php(\d+\.\d+)-fpm$/', $service, $m) ? 'php-fpm'.$m[1] : 'php-fpm';
+		return array('socket_dir' => $socket_dir, 'pool_dir' => $pool_dir, 'service' => $service, 'binary' => $binary);
 	}
 
 	/** Group that may read config.php and the signing key (pool of its own, else apps). */
 	public static function run_group() {
-		return (posix_getgrnam(self::RUN_USER) && glob('/etc/php/*/fpm/pool.d/'.self::POOL.'.conf')) ? self::RUN_USER : 'ispapps';
+		return (posix_getgrnam(self::RUN_USER) && self::pool_files()) ? self::RUN_USER : 'ispapps';
 	}
 
 	/** PHP-FPM pool definition: only the web server may use the socket, PHP limited to the responder's paths. */
@@ -459,9 +537,13 @@ class autodiscover_installer extends extension_installer_base {
 	private function write_cron($on) {
 		$file = '/etc/cron.d/ispconfig-autodiscover';
 		if(!$on) {
-			if(is_file($file)) unlink($file);
+			if(is_file($file)) {
+				unlink($file);
+				$this->note('cron job '.$file.' removed');
+			}
 			return;
 		}
+		if(!is_file($file)) $this->note('cron job '.$file.' created (daily "cli.php certs")');
 		file_put_contents($file, "# Managed by the ISPConfig autodiscover extension\n"
 			."17 5 * * * root /usr/bin/php ".$this->extension_basedir."/autodiscover/install/cli.php certs >/dev/null 2>&1\n");
 		chmod($file, 0644);
@@ -538,6 +620,22 @@ class autodiscover_installer extends extension_installer_base {
 			return $this->fail('config test failed, vhost disabled: '.implode(' ', $out));
 		}
 		$this->reload_webserver($web['server_type']);
+		// A vhost loaded earlier with the same name wins (AlmaLinux: conf.d/ssl.conf takes the hostname)
+		if($web['server_type'] == 'nginx') {
+			$other = self::vhost_conflict('nginx', implode("\n", $out), $public_host, $enabled);
+		} else {
+			// Debian: apache2ctl sets the environment apache2 needs; EL: its apachectl has no -S, httpd has
+			exec((is_executable('/usr/sbin/apache2ctl') ? 'apache2ctl' : 'httpd').' -S 2>&1', $s_out);
+			$other = self::vhost_conflict('apache', implode("\n", $s_out), $public_host, $enabled);
+		}
+		if($other != '') {
+			$msg = 'HTTPS: '.$other.' answers for '.$public_host.' on port 443 before this extension, so Outlook and Apple profiles do not reach the responder. '
+				.'Use a public_host of its own (e.g. autodiscover.<your domain>, see docs/konfiguration.md) or change that vhost.';
+			$this->note('WARNING: '.$msg);
+			// on the command line ISPConfig's log prints it as well
+			$app->log('autodiscover: '.$msg, LOGLEVEL_ERROR);
+		}
+		$this->note('vhost '.$available.' written, config test passed, '.$web['server_type'].' reloaded (public host '.$public_host.($autoconfig_tls ? ', HTTPS for autoconfig.<domain>' : '').')');
 		return true;
 	}
 
@@ -557,14 +655,15 @@ class autodiscover_installer extends extension_installer_base {
 	}
 
 	/**
-	 * PHP version of the pool that runs the responder: the FPM pool "apps" (version from
-	 * the socket directory, e.g. /var/lib/php8.4-fpm) or the fcgid binary of the apps vhost.
+	 * PHP version of the pool that runs the responder: PHP-FPM (version from the service,
+	 * e.g. php8.4-fpm, else asked from the binary) or the fcgid binary of the apps vhost.
 	 * @return string|null "X.Y", null when it cannot be determined
 	 */
 	public static function pool_php_version($web, $fpm) {
 		if($fpm) {
-			if(preg_match('#php(\d+\.\d+)-fpm#', (string)$web['php_fpm_socket_dir'], $m)) return $m[1];
-			$bin = 'php';
+			$setup = self::fpm_setup($web);
+			if($setup !== null && preg_match('/^php(\d+\.\d+)-fpm$/', $setup['service'], $m)) return $m[1];
+			$bin = $setup !== null ? $setup['binary'] : 'php';
 		} else {
 			$bin = !empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : '/usr/bin/php-cgi';
 		}

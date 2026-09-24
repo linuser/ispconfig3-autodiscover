@@ -37,7 +37,7 @@
 		</td></tr>
 		<tr><th><tmpl_var name="responder_txt"></th><td>
 			HTTP (autoconfig.*) <tmpl_if name="probe_http"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
-			&nbsp; HTTPS ({tmpl_var name="public_host"}) <tmpl_if name="probe_https"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_var name="not_answers_txt"></span></tmpl_if>
+			&nbsp; HTTPS ({tmpl_var name="public_host"}) <tmpl_if name="probe_https"><span class="label label-success"><tmpl_var name="answers_txt"></span><tmpl_else><span class="label label-danger"><tmpl_if name="probe_https_tls"><tmpl_var name="no_answer_tls_txt"><tmpl_else><tmpl_var name="not_answers_txt"></tmpl_if></span></tmpl_if>
 			<tmpl_unless name="probe_https"><br><small class="text-danger"><tmpl_if name="probe_https_tls"><tmpl_var name="probe_tls_txt">: <tmpl_var name="probe_https_tls"><tmpl_else><tmpl_var name="probe_hint_txt"></tmpl_if></small></tmpl_unless>
 		</td></tr>
 		<tr><th><tmpl_var name="tls_txt"></th><td>
@@ -55,6 +55,24 @@
 		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
 	</tbody>
 </table>
+
+<tmpl_if name="has_servers">
+<h3 style="margin-top: 28px;"><tmpl_var name="servers_head_txt"></h3>
+<p><tmpl_var name="servers_desc_txt"></p>
+<tmpl_if name="servers_no_table"><div class="alert alert-warning"><tmpl_var name="servers_no_table_txt"></div></tmpl_if>
+<table class="table">
+	<thead><tr><th style="width: 25%;"><tmpl_var name="server_txt"></th><th><tmpl_var name="server_state_txt"></th><th><tmpl_var name="server_user_txt"></th></tr></thead>
+	<tbody>
+		<tmpl_loop name="servers">
+		<tr>
+			<td>{tmpl_var name="name"}</td>
+			<td><span class="label label-{tmpl_var name='state_class'}">{tmpl_var name="state_txt"}</span> <small class="text-muted">{tmpl_var name="since"}</small><tmpl_if name="hint"><br><small>{tmpl_var name="hint"}</small></tmpl_if></td>
+			<td><tmpl_if name="user"><code>{tmpl_var name="user"}</code><br><small class="text-muted">{tmpl_var name="ips"}</small></tmpl_if></td>
+		</tr>
+		</tmpl_loop>
+	</tbody>
+</table>
+</tmpl_if>
 
 <h3 style="margin-top: 28px;"><tmpl_var name="endpoints_head_txt"></h3>
 <table class="table">

@@ -13,17 +13,20 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 | Gmail, Samsung E-Mail u. a. (Android) | Einrichtungsseite `https://<public_host>/setup?email=…` zum Weitergeben (Android hat kein Konfigurationsprofil) |
 
 - funktioniert mit **nginx und Apache**, Single- und Multiserver (Zugangsdaten für weitere Server richtet der Master ein); braucht **PHP 8.1+**
+- sichert vor Installation, Deinstallation und Entfernen ISPConfig und seine Datenbank und protokolliert jeden
+  Schritt in `/var/log/ispconfig-autodiscover.log`
 - Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE); mitgeliefert: qrcode-generator (MIT)
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
   optional ein automatisch gepflegtes Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>` (HTTPS)
 - Apple-Profil und Android-Einrichtungsseite auch als **QR-Code**: scannen, nur noch Passwort eingeben;
   Apple-Profile optional **signiert** („Überprüft“ statt „Nicht signiert“)
-- nur für Postfächer, die es gibt – für nicht angelegte Adressen wird nichts erzeugt
+- nur für Postfächer, die es gibt – für nicht angelegte Adressen wird nichts erzeugt; **Rate-Limiting** je
+  Client-Adresse bremst das Durchprobieren von Adressen
 - Panel: *DNS-Einträge* prüft pro Maildomain live, ob die Einträge auf den Server zeigen, und liefert die
   fehlenden zum Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Filter und
   Sortierung; *Vorschau* zeigt, was ein Client bekommt, mit QR-Code und Link zum Weitergeben; *Info* zeigt
-  Status, Zertifikat und Werte für die manuelle Einrichtung
+  Status, Zertifikat, Werte für die manuelle Einrichtung und im Multiserver-Setup den Stand der anderen Server
 
 ## Schnellstart
 
@@ -51,7 +54,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.7.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.8.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |
@@ -63,6 +66,7 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | Installer, `cli.php` (inkl. `certs`), Remote-API im echten ISPConfig | produktiv (nginx) |
 | Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
 | Installer, Clients, Panel-Seiten, Signieren, `autoconfig`-HTTPS und `purge` mit Apache in echtem ISPConfig | ✔ Test-Installation ISPConfig 3.3.2p1 / Debian 13 / Apache (Autoinstaller, selbstsigniertes Panel-Zertifikat), eigener Pool und Rückfall auf mod_fcgid |
+| Ubuntu 24.04 (Apache, PHP 8.3) und AlmaLinux 10 (Apache, PHP 8.3, eigener Pool in `/etc/php-fpm.d`) | ✔ Test-Installationen ISPConfig 3.3.2p1: alle Clients, Panel-Seiten, Sicherung, Log, `purge`; AlmaLinux mit eigenem `public_host` (siehe [Installation](docs/installation.md)) |
 | Multiserver: Master (Apache) + Slave (nginx), Zugangsdaten automatisch, Responder auf dem Slave mit Daten vom Master | ✔ zwei Test-Installationen ISPConfig 3.3.2p1 / Debian 13 |
 | Unit- und E2E-Tests (nginx, Apache) bei jedem Push | ✔ GitLab-CI in `debian:trixie-slim` |
 | Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |

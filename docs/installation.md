@@ -2,7 +2,8 @@
 
 ## Voraussetzungen
 
-- ISPConfig **3.3.x** (nutzt das Extension-Framework unter `/usr/local/ispconfig/extensions`)
+- ISPConfig **3.3.x** (nutzt das Extension-Framework unter `/usr/local/ispconfig/extensions`); getestet mit
+  3.3.2p1 auf **Debian 13** (Apache und nginx), **Ubuntu 24.04** (Apache) und **AlmaLinux 10** (Apache)
 - Webserver **nginx** oder **Apache** (so wie von ISPConfig eingerichtet)
 - **PHP 8.1 oder neuer** mit `curl` (Debian 12/13, Ubuntu 22.04/24.04 bringen das mit; der Installer prüft
   die Version und legt sonst keinen vhost an)
@@ -14,6 +15,11 @@
   werden – weder von einer Website noch von einer Datei in `/etc/nginx/conf.d`; prüfen mit
   `nginx -T | grep server_name` (siehe [Konfiguration](konfiguration.md#eigener-hostname-und-zertifikat))
 - Zugriff als `root` per SSH
+- **AlmaLinux/RHEL:** `conf.d/ssl.conf` bringt einen Standard-vhost für Port 443 mit, der den Hostnamen des
+  Servers übernimmt und vor den ISPConfig-vhosts geladen wird. Mit dem Hostnamen als `public_host` kommen
+  Outlook und Apple dann nicht an; der Installer erkennt das und warnt. Lösung: eigener `public_host`
+  (z. B. `autodiscover.<domain>`, siehe [Konfiguration](konfiguration.md#eigener-hostname-und-zertifikat)).
+  SELinux muss wie für ISPConfig selbst auf *permissive* oder *disabled* stehen.
 
 ## Warum nicht über den Extension Installer?
 
@@ -48,6 +54,35 @@ Entfernen: `tools/remove.sh root@server.example.com`, siehe [Betrieb → Entfern
 
 Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.pkg`, ein ZIP) nach
 `/usr/local/ispconfig/extensions/` entpacken und dann `cli.php install` aufrufen.
+
+## Sicherung und Protokoll
+
+`cli.php install`, `uninstall` und `purge` (also auch `tools/deploy.sh` und `tools/remove.sh`) sichern
+**vorher**:
+
+- `/usr/local/ispconfig`, `/etc/ispconfig-autodiscover`, die Webserver-Konfiguration (`/etc/apache2`,
+  `/etc/httpd` bzw. `/etc/nginx`), die PHP-Konfiguration (`/etc/php`, `/etc/php-fpm.d`) und den Cron-Job
+  als `files.tar.gz`,
+- die lokale ISPConfig-Datenbank als `dbispconfig.sql.gz` (`mysqldump`, als MySQL-root aus
+  `mysql_clientdb.conf`, sonst als ISPConfig-Benutzer),
+
+nach `/var/backups/ispconfig-autodiscover/<Datum-Uhrzeit>/` (nur root, enthält Passwörter), mit einer
+`README.txt` zum Zurückspielen. Die letzten 5 Sicherungen bleiben, auch nach `purge`. Typische Größe: 6 MB,
+Dauer: wenige Sekunden. Reicht der Platz nicht oder schlägt die Sicherung fehl, bricht der Befehl ab, ohne
+etwas zu ändern; `--no-backup` überspringt sie.
+
+Jeder Schritt der Extension steht mit Zeitstempel in **`/var/log/ispconfig-autodiscover.log`** (nur root):
+Sicherung, kopierte Dateien, Konfiguration, Remote-User, PHP-Pool, vhost, Zertifikate, Multiserver,
+Purge-Schritte, Warnungen und Fehler. Beispiel:
+
+```
+2026-09-24 10:20:29 [install] backup in /var/backups/ispconfig-autodiscover/20260924-102027 (5,9M)
+2026-09-24 10:20:29 [install] start, version 0.8.0
+2026-09-24 10:20:29 [install] panel module and remote API function copied into ISPConfig (file.list)
+2026-09-24 10:20:29 [install] PHP: own PHP-FPM pool ispconfig-autodiscover as ispautodiscover (…)
+2026-09-24 10:20:29 [install] vhost /etc/apache2/sites-available/000-ispconfig-autodiscover.vhost written, config test passed, apache reloaded
+2026-09-24 10:20:29 [install] done
+```
 
 ## Was beim Aktivieren passiert
 
