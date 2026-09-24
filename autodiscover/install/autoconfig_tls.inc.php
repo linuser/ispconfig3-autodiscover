@@ -28,19 +28,17 @@ class autodiscover_autoconfig_tls {
 	const MAX_NAMES = 100;
 
 	/**
-	 * autoconfig.<domain> for every active mail domain that has mailboxes; alias
-	 * domains count when their target has mailboxes.
+	 * autoconfig.<domain> for every active mail domain with mailboxes of its own
+	 * (alias domains have none).
 	 * @param array $domains     list of domain names (active mail domains)
 	 * @param array $mailboxes   domain => number of mailboxes
-	 * @param array $alias_of    alias domain => target domain
 	 * @return array sorted, unique host names
 	 */
-	public static function wantedNames($domains, $mailboxes, $alias_of) {
+	public static function wantedNames($domains, $mailboxes) {
 		$names = array();
 		foreach($domains as $domain) {
 			$domain = strtolower($domain);
-			$target = isset($alias_of[$domain]) ? $alias_of[$domain] : $domain;
-			if(!empty($mailboxes[$target])) $names[] = 'autoconfig.'.$domain;
+			if(!empty($mailboxes[$domain])) $names[] = 'autoconfig.'.$domain;
 		}
 		$names = array_values(array_unique($names));
 		sort($names);
@@ -165,10 +163,6 @@ class autodiscover_autoconfig_tls {
 		foreach($db->queryAllRecords("SELECT SUBSTRING_INDEX(email, '@', -1) AS domain, COUNT(*) AS cnt FROM mail_user GROUP BY 1") as $r) {
 			$mailboxes[strtolower($r['domain'])] = (int)$r['cnt'];
 		}
-		$alias_of = array();
-		foreach($db->queryAllRecords("SELECT source, destination FROM mail_forwarding WHERE type = 'aliasdomain' AND active = 'y'") as $r) {
-			$alias_of[strtolower(ltrim($r['source'], '@'))] = strtolower(ltrim($r['destination'], '@'));
-		}
 
 		$resolve = function($host) {
 			$ips = array();
@@ -179,7 +173,7 @@ class autodiscover_autoconfig_tls {
 			return $ips;
 		};
 		$server_ips = $resolve($public_host);
-		$names = self::pointingHere(self::wantedNames($domains, $mailboxes, $alias_of), $resolve, $server_ips);
+		$names = self::pointingHere(self::wantedNames($domains, $mailboxes), $resolve, $server_ips);
 		$names = array_slice($names, 0, self::MAX_NAMES);
 
 		$cert = $ssl_dir.'/autoconfig.crt';

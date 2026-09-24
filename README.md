@@ -18,7 +18,7 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 - **Kompatibilitätscheck** (`cli.php check`, vor jeder Installation und täglich): passt ISPConfig nach einem
   Update noch zu dem, worauf die Extension angewiesen ist? Ergebnis auf der Info-Seite
 - Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE); mitgeliefert: qrcode-generator (MIT)
-- liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
+- liest Maildomains, Postfächer und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
   optional ein automatisch gepflegtes Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>` (HTTPS)
 - Apple-Profil und Android-Einrichtungsseite auch als **QR-Code**: scannen, nur noch Passwort eingeben;
@@ -62,7 +62,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.10.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.11.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |

@@ -35,16 +35,16 @@ function autodiscover_page($page) {
 }
 
 /**
- * SQL condition: rows of $alias (e.g. mail_domain) the logged-in user may read.
+ * SQL condition: rows of $table (name or alias in the query) the logged-in user may read.
  * '1' for admins; clients and resellers get their own and their clients' records.
  */
-function autodiscover_scope($alias = '') {
+function autodiscover_scope($table = '') {
 	global $app;
 
-	return $app->auth->is_admin() ? '1' : $app->tform->getAuthSQL('r', $alias);
+	return $app->auth->is_admin() ? '1' : $app->tform->getAuthSQL('r', $table);
 }
 
-/** Mail domain (also an alias domain, which is a mail domain of its own) the user may see. */
+/** Mail domain the user may see. */
 function autodiscover_own_domain($domain) {
 	global $app;
 

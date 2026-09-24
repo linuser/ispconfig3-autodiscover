@@ -58,7 +58,7 @@ Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.
 ## Kompatibilitätscheck
 
 Die Extension verlässt sich auf Dinge, die ISPConfig nicht als feste Schnittstelle zusagt: Tabellen und
-Spalten (`mail_domain`, `mail_user`, `mail_forwarding`, `remote_user`, `server`, …), die Remote-API, die
+Spalten (`mail_domain`, `mail_user`, `remote_user`, `server`, …), die Remote-API, die
 Remote-Funktionen aus `web/<modul>/lib/classes/remote.d` lädt, das Extension-Framework und die
 PHP-FPM-Werte der Server-Konfiguration. `cli.php check` prüft das, dazu PHP-Version und -Erweiterungen des
 Responders, Webserver, Werkzeuge für die Sicherung, freien Platz, SELinux, einen konkurrierenden vhost für
@@ -68,7 +68,7 @@ Responders, Webserver, Werkzeuge für die Sicherung, freien Platz, SELinux, eine
 $ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php check
 Compatibility check:
   OK    ISPConfig 3.3.2p1
-  OK    database: all 8 tables and their columns present
+  OK    database: all 7 tables and their columns present
   OK    remote API loads the functions of panel modules (remote.d)
   OK    PHP-FPM 8.4: own pool in /etc/php/8.4/fpm/pool.d (service php8.4-fpm)
   WARN  /etc/httpd/conf.d/ssl.conf answers for server.example.com on port 443 first: …
@@ -152,7 +152,8 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php client-access o
 
 oder einzeln unter *System → CP-Benutzer → <Kunde> → Module*. Neue Kunden bekommen die Module aus
 `$conf['interface_modules_enabled']` in `/usr/local/ispconfig/interface/lib/config.inc.php` – dort
-`,autodiscover` anhängen oder den Befehl später noch einmal ausführen. Anmeldungen mit einem Postfach
+`,autodiscover` anhängen oder den Befehl später noch einmal ausführen. Ein ISPConfig-Update schreibt diese
+Datei neu und der Eintrag fehlt dann; der tägliche Kompatibilitätscheck warnt in diesem Fall. Anmeldungen mit einem Postfach
 (Mailuser-Login) kommen nie an das Modul.
 
 - *Vorschau*: was ein Client für eine Adresse bekommt (Thunderbird, Android, Outlook, Apple), mit
@@ -177,7 +178,7 @@ Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS-Einträge*
   (`; ändern, aktuell …`) davor – den alten Eintrag ändern oder löschen. Passend für den Hetzner DNS Robot
   (robot.hetzner.com → DNS → Zone bearbeiten: ans Ende einfügen, Seriennummer im SOA erhöhen) und andere
   Zonen-Editoren,
-- zeigt standardmäßig nur Maildomains mit Postfach (inkl. Alias-Domains, deren Ziel Postfächer hat) mit der
+- zeigt standardmäßig nur Maildomains mit eigenem Postfach mit der
   Anzahl der Postfächer; Filter *Alle* zeigt alle aktiven Maildomains,
 - lässt sich nach Domain durchsuchen, nach Status (alle / OK / nicht OK / zeigt woandershin) filtern und nach Domain, Mailserver,
   Postfächern oder Status sortieren (Spaltenkopf anklicken, erneuter Klick kehrt die Reihenfolge um),

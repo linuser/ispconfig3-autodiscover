@@ -64,21 +64,16 @@ if($public_host != '') {
 	// Clients and resellers: only their own mail domains
 	$domains = $app->db->queryAllRecords("SELECT domain, server_id FROM mail_domain WHERE active = 'y' AND ".autodiscover_scope());
 
-	// Mailboxes per domain; alias domains (@alias -> @real) count those of their target
+	// Mailboxes per domain (alias domains have none of their own: nothing to set up there)
 	$mailbox_count = array();
 	foreach($app->db->queryAllRecords("SELECT SUBSTRING_INDEX(email, '@', -1) AS domain, COUNT(*) AS cnt FROM mail_user GROUP BY 1") as $r) {
 		$mailbox_count[strtolower($r['domain'])] = (int)$r['cnt'];
-	}
-	$alias_of = array();
-	foreach($app->db->queryAllRecords("SELECT source, destination FROM mail_forwarding WHERE type = 'aliasdomain' AND active = 'y'") as $r) {
-		$alias_of[strtolower(ltrim($r['source'], '@'))] = strtolower(ltrim($r['destination'], '@'));
 	}
 	$hosts = array();
 
 	foreach($domains as $d) {
 		$lc = strtolower($d['domain']);
-		$alias_target = isset($alias_of[$lc]) ? $alias_of[$lc] : '';
-		$mailboxes = isset($mailbox_count[$alias_target != '' ? $alias_target : $lc]) ? $mailbox_count[$alias_target != '' ? $alias_target : $lc] : 0;
+		$mailboxes = isset($mailbox_count[$lc]) ? $mailbox_count[$lc] : 0;
 
 		// Autodiscover only helps where someone can log in; skip before the (slow) DNS checks
 		if($search['mailboxes'] == 'with' && $mailboxes == 0) continue;
@@ -148,7 +143,6 @@ if($public_host != '') {
 			'domain' => $app->functions->htmlentities($domain),
 			'mailhost' => $app->functions->htmlentities($mailhost),
 			'mailboxes' => $mailboxes,
-			'alias_target' => $app->functions->htmlentities($alias_target),
 			'checks' => implode('', $checks),
 			'wrong' => implode('<br>', $wrong),
 			'zone' => $app->functions->htmlentities(implode("\n", $lines)),

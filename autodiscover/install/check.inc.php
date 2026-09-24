@@ -31,7 +31,6 @@ class autodiscover_check {
 		return array(
 			'mail_domain' => array('domain', 'active', 'server_id'),
 			'mail_user' => array('email', 'login'),
-			'mail_forwarding' => array('source', 'destination', 'type', 'active'),
 			'remote_user' => array('remote_userid', 'remote_username', 'remote_password', 'remote_access', 'remote_ips', 'remote_functions'),
 			'remote_session' => array('remote_userid'),
 			'server' => array('server_id', 'server_name', 'web_server', 'active', 'config'),
@@ -65,6 +64,15 @@ class autodiscover_check {
 			}
 		}
 		return $missing;
+	}
+
+	/**
+	 * Is the module in $conf['interface_modules_enabled'] of interface/lib/config.inc.php
+	 * (the modules new clients get)? Null when the setting is not found.
+	 */
+	public static function newClientsGetModule($config_text) {
+		if(!preg_match('/^\s*\$conf\[[\'"]interface_modules_enabled[\'"]\]\s*=\s*[\'"]([^\'"]*)[\'"]/m', (string)$config_text, $m)) return null;
+		return in_array('autodiscover', array_map('trim', explode(',', $m[1])), true);
 	}
 
 	/** Worst level of all results. */
@@ -196,6 +204,15 @@ class autodiscover_check {
 		if(!empty($cfg) && (!isset($cfg['rate_limit']) || !empty($cfg['rate_limit']))) {
 			$store = in_array('apcu', $mods, true) || is_dir('/var/lib/ispconfig-autodiscover');
 			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: no APCu and no cache dir'));
+		}
+
+		// Clients have the module (client-access on), but new ones would not get it: an ISPConfig
+		// update writes interface/lib/config.inc.php anew and drops the entry
+		if($master && $app->db->queryOneRecord("SELECT userid FROM sys_user WHERE typ = 'user' AND FIND_IN_SET('autodiscover', modules)")) {
+			$new = self::newClientsGetModule(@file_get_contents('/usr/local/ispconfig/interface/lib/config.inc.php'));
+			self::add($results, 'client_modules', $new === false ? 'warn' : 'ok', $new === false
+				? 'clients have the module, but new clients do not get it: add ",autodiscover" to $conf[\'interface_modules_enabled\'] in /usr/local/ispconfig/interface/lib/config.inc.php (an ISPConfig update rewrites that file)'
+				: 'module for clients: new clients get it too');
 		}
 
 		// Multiserver: the master needs MySQL root for the credentials of the other servers

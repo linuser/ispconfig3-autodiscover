@@ -253,16 +253,14 @@ $res = $api->autodiscover_lookup('s', 'Custom@Kunde.de');
 $check('api: custom login returned separately', $res['custom_login'] === 'c-login' && !isset($res['login']));
 $res = $api->autodiscover_lookup('s', 'max@kunde.de');
 $check('api: no custom_login when login = address', $res['custom_login'] === '');
-$res = $api->autodiscover_lookup('s', 'max@alias.de');
-$check('api: alias domain resolved to real domain', $res['active'] && $res['domain'] === 'kunde.de');
 $check('api: host from server config', $res['host'] === 'mx.hoster.tld');
 $check('api: unknown domain inactive', $api->autodiscover_lookup('s', 'x@fremd.de') === ['active' => false]);
 $check('api: mail domain without mailboxes inactive', $api->autodiscover_lookup('s', 'x@nurweiterleitung.de') === ['active' => false]);
 $check('api: mailbox that does not exist gets nothing', $api->autodiscover_lookup('s', 'gibtsnicht@kunde.de') === ['active' => false]);
 $res = $api->autodiscover_lookup('s', '%EMAILADDRESS%@kunde.de');
 $check('api: request without address gets the domain settings', $res['active'] === true && $res['custom_login'] === '');
-$check('api: alias domain address maps to an existing mailbox', $api->autodiscover_lookup('s', 'custom@alias.de')['active'] === true);
-$check('api: alias domain address without mailbox gets nothing', $api->autodiscover_lookup('s', 'nobody@alias.de') === ['active' => false]);
+$check('api: alias domain gets nothing (only real mailboxes)', $api->autodiscover_lookup('s', 'max@alias.de') === ['active' => false]
+    && $api->autodiscover_lookup('s', '%EMAILADDRESS%@alias.de') === ['active' => false]);
 $_SESSION['client_login'] = 1;
 try {
     $api->autodiscover_lookup('s', 'max@kunde.de');
@@ -352,11 +350,11 @@ $check('php: fcgid binary asked with -v', autodiscover_installer::pool_php_versi
 echo "-- autoconfig TLS certificate\n";
 require_once __DIR__ . '/../autodiscover/install/autoconfig_tls.inc.php';
 $names = autodiscover_autoconfig_tls::wantedNames(['Kunde.de', 'ohnepostfach.de', 'alias.de', 'b.de'],
-    ['kunde.de' => 3, 'b.de' => 1], ['alias.de' => 'kunde.de']);
-$check('tls: domains with mailboxes and alias domains, sorted', $names === ['autoconfig.alias.de', 'autoconfig.b.de', 'autoconfig.kunde.de']);
+    ['kunde.de' => 3, 'b.de' => 1]);
+$check('tls: only domains with mailboxes of their own, sorted', $names === ['autoconfig.b.de', 'autoconfig.kunde.de']);
 $dns = ['autoconfig.alias.de' => ['203.0.113.10'], 'autoconfig.b.de' => ['198.51.100.7'], 'autoconfig.kunde.de' => ['203.0.113.10', '2001:db8::10']];
 $here = autodiscover_autoconfig_tls::pointingHere($names, fn($n) => $dns[$n] ?? [], ['2001:db8::10', '203.0.113.10']);
-$check('tls: only names pointing to this server', $here === ['autoconfig.alias.de', 'autoconfig.kunde.de']);
+$check('tls: only names pointing to this server', $here === ['autoconfig.kunde.de']);
 $check('tls: unresolvable name left out', autodiscover_autoconfig_tls::pointingHere(['autoconfig.x.de'], fn($n) => [], ['203.0.113.10']) === []);
 $check('tls: cert names from SAN, sorted', autodiscover_installer::class && autodiscover_autoconfig_tls::certNames($mkcert('a', ['autoconfig.b.de', 'autoconfig.A.de'])) === ['autoconfig.a.de', 'autoconfig.b.de']);
 $cmd = autodiscover_autoconfig_tls::issueCommand(['autoconfig.kunde.de', "autoconfig.x'y.de"]);
@@ -428,6 +426,10 @@ $check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodisco
     && autodiscover_check::versionState('3.3.2p2') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
     && autodiscover_check::versionState('3.2.12') === 'fail' && autodiscover_check::versionState('') === 'fail');
 $full = autodiscover_check::schema();
+$check('check: module for new clients read from interface config', autodiscover_check::newClientsGetModule("<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,autodiscover';\n") === true
+    && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'dashboard,mail,sites';") === false
+    && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'autodiscoverx';") === false
+    && autodiscover_check::newClientsGetModule('nothing') === null);
 $check('check: complete schema -> nothing missing', autodiscover_check::missingColumns($full) === []);
 $less = $full; $less['mail_user'] = ['email']; unset($less['server_ip']);
 $check('check: dropped column and table reported', autodiscover_check::missingColumns($less) === ['mail_user.login', 'server_ip.server_id', 'server_ip.ip_address']);

@@ -165,7 +165,6 @@ final class AutodiscoverRemoteApiLookup implements AutodiscoverLookup
 
 		[$local] = explode('@', $email);
 		$domain = (string) $res['domain'];
-		// Alias domains log in with the address of the real domain
 		$login = $local . '@' . $domain;
 		// A custom login name is only published when explicitly allowed
 		if (!empty($this->cfg['expose_custom_login']) && !empty($res['custom_login'])) {

@@ -35,9 +35,11 @@ an (Filter *Postfächer: mit Postfach / Alle*).
 
 ## Alias-Domains
 
-Für eine Alias-Domain (`@alias.de` → `@kunde.de`) dieselben Einträge anlegen, sofern die Ziel-Domain
-Postfächer hat. Der Responder erkennt die Alias-Domain und gibt als Benutzername die Adresse der echten
-Domain aus (`max@kunde.de`). Die Panel-Seite zeigt bei Alias-Domains „Alias von …“ und die Postfächer des Ziels.
+Einstellungen gibt es nur für **echte Postfächer**. Eine Alias-Domain (`@alias.de` → `@kunde.de`) hat keine
+eigenen Postfächer und bekommt deshalb nichts – wie eine Weiterleitung. Für sie sind keine
+Autodiscover-Einträge nötig; eingerichtet wird das Konto mit der Adresse der echten Domain (`max@kunde.de`).
+Die DNS-Seite führt Alias-Domains nur unter dem Filter *Alle* (mit 0 Postfächern), das Zertifikat für
+`autoconfig.<domain>` enthält sie nicht.
 
 ## Stolperfalle nginx: Website mit `*.kunde.de`
 

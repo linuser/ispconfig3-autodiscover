@@ -38,11 +38,8 @@ class remoting_autodiscover extends remoting {
 		list($local, $domain) = explode('@', $email);
 		if(!preg_match('/^[a-z0-9.-]{1,253}$/', $domain)) return array('active' => false);
 
-		// Alias domains (@alias.tld -> @real.tld) log in with the real address.
-		// Checked first: ISPConfig keeps an alias domain as a mail domain of its own too.
-		$alias = $app->db->queryOneRecord("SELECT destination FROM mail_forwarding WHERE source = ? AND type = 'aliasdomain' AND active = 'y'", '@'.$domain);
-		if($alias) $domain = strtolower(ltrim($alias['destination'], '@'));
-
+		// Only real mailboxes: an alias domain is a mail domain without mailboxes of its own
+		// and gets nothing, like forwardings.
 		$rec = $app->db->queryOneRecord("SELECT domain, server_id FROM mail_domain WHERE domain = ? AND active = 'y'", $domain);
 		if(!$rec) return array('active' => false);
 

@@ -16,7 +16,6 @@ $wb['copied_txt'] = 'Copied';
 $wb['zone_hint_txt'] = 'The blocks only contain records that are still missing, with names relative to the zone. For the Hetzner DNS Robot (robot.hetzner.com → DNS → edit zone) append them to the zone file and increase the SOA serial. The records are checked to point to this server (target and port): green = correct, orange = exists but points elsewhere (the ; line shows the current value – change or remove the old record), red = required and missing, grey = optional and missing. If autoconfig already has another record, change that one instead of adding the CNAME.';
 $wb['mailboxes_txt'] = 'Mailboxes';
 $wb['with_mailboxes_txt'] = 'with mailbox';
-$wb['alias_of_txt'] = 'alias of';
 $wb['wrong_txt'] = 'points elsewhere';
 $wb['not_ok_txt'] = 'not OK';
 $wb['points_to_txt'] = 'points to';

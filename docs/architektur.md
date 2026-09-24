@@ -73,7 +73,6 @@ Eigene Tabellen gibt es nicht, am Schema wird nichts geändert.
 | Tabelle | Spalten | Zugriff | wo |
 |---|---|---|---|
 | `mail_domain` | `domain`, `server_id`, `active` | lesen | API-Funktion, Panel-Seite |
-| `mail_forwarding` | `source`, `destination`, `type = 'aliasdomain'`, `active` | lesen | API-Funktion, Panel-Seite |
 | `mail_user` | `email`, `login`, Anzahl pro Domain | lesen | API-Funktion, Panel-Seite |
 | `server` | `server_name`, `config` (über `getconf`) | lesen | API-Funktion, Panel-Seite, Installer |
 | `remote_user` | alle | schreiben (einmalig) | Installer |
