@@ -48,6 +48,11 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
 
 ## Android
 
+Der QR-Code bzw. Link fürs **Apple-Profil** taugt auf Android nichts – dort würde nur eine `.mobileconfig`-Datei
+heruntergeladen. Android-Geräte bekommen unter diesem Link deshalb automatisch die Einrichtungsseite. Für
+Thunderbird für Android und K-9 Mail braucht es gar keinen Link: im Einrichtungsdialog nur die Adresse
+eingeben, die Einstellungen holt die App über `autoconfig.<domain>` selbst (auf einem echten Gerät bestätigt).
+
 - **Thunderbird für Android** (früher K-9 Mail) nutzt dieselbe Autoconfig wie Thunderbird: nur Adresse und
   Passwort eingeben. Die App fragt `autoconfig.<domain>` zuerst per HTTPS, dann per HTTP und **ohne** die
   Adresse an (so im Quellcode der App, `includeEmailAddress = false`); der Responder antwortet dann anhand

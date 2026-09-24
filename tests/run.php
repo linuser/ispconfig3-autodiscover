@@ -124,6 +124,11 @@ $ua = [
 ];
 $res = $r->handle('GET', '/email.mobileconfig', ['email' => "o'neil@kunde.de"], '', 'x', true, 'de-DE', $ua['firefox_ios']);
 $check('ios firefox: html page instead of the profile', $res->status === 200 && str_starts_with($res->content_type, 'text/html'));
+$android_ua = 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36';
+$and = $r->handle('GET', '/email.mobileconfig?email=max@kunde.de', ['email' => 'max@kunde.de'], '', 'autodiscover.hoster.tld', true, '', $android_ua);
+$check('android: profile link redirects to the setup page', $and->status === 302 && ($and->headers['Location'] ?? '') === 'https://autodiscover.hoster.tld/setup?email=max%40kunde.de');
+$and = $r->handle('GET', '/email.mobileconfig?email=max@kunde.de&download=1', ['email' => 'max@kunde.de', 'download' => '1'], '', 'autodiscover.hoster.tld', true, '', $android_ua);
+$check('android: download=1 still gets the profile', $and->status === 200 && str_contains($and->body, 'com.apple.mail.managed'));
 $check('ios firefox: open-in-safari link', str_contains($res->body, 'href="x-safari-https://autodiscover.hoster.tld/email.mobileconfig?email=o%27neil%40kunde.de"'));
 $check('ios firefox: download-anyway link', str_contains($res->body, 'email=o%27neil%40kunde.de&amp;download=1"'));
 preg_match("/script-src 'nonce-([^']+)'/", $res->headers['Content-Security-Policy'] ?? '', $m);

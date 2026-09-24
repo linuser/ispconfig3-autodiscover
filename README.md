@@ -62,7 +62,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.12.1 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.12.2 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |
@@ -80,6 +80,6 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |
 | Signierte Apple-Profile | ✔ macOS `security cms`: GoodSignature, Kette bis zur System-CA gültig |
 | Hinweisseite für Firefox/Chrome auf iOS | nur mit nachgeahmter Browser-Kennung getestet |
-| Thunderbird für Android auf einem echten Gerät | **nicht getestet** (Verhalten aus dem Quellcode der App abgeleitet) |
+| Thunderbird für Android / K-9 Mail auf einem echten Gerät | ✔ von einem Nutzer bestätigt: Adresse eingeben, Einstellungen kommen automatisch |
 
 Let's Encrypt (`certs`, `signing`) auf Apache nur mit lokalen Zertifikaten getestet (Test-Installation ohne öffentliches DNS).

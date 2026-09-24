@@ -107,7 +107,7 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 >
 > Found while adding a table with master grants to an extension on a fresh ISPConfig 3.3.2p1 installation
 > (autoinstaller, Debian 13). Each of them breaks the documented way (`docs/extensions/sql_files.md`,
-> `master_grants.md`).
+> `master_grants.md`). All three are in the 3.3.2p1 release and not fixed in `develop` yet (checked 2026-09-24).
 >
 > **1. The install SQL runs as a user without CREATE.**
 > `extension_installer::exec_sql_file()` runs `install_node.sql` / `install_master.sql` as `$conf['db_user']`.

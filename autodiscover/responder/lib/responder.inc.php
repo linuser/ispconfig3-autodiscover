@@ -228,6 +228,13 @@ final class AutodiscoverResponder
 		if (self::isIosOtherBrowser($user_agent) && self::param($query, 'download') !== '1') {
 			return $this->openInSafariPage($acc, $accept_language);
 		}
+		// Android cannot use the profile: the download would leave a useless file, the
+		// setup page has the same values (K-9 / Thunderbird fetch them on their own anyway)
+		if (self::isAndroid($user_agent) && self::param($query, 'download') !== '1') {
+			return new AutodiscoverResponse(302, 'text/plain', '', [
+				'Location' => 'https://' . $this->cfg['public_host'] . '/setup?email=' . rawurlencode($acc->email),
+			]);
+		}
 
 		$x = fn(string $s) => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 		$p = $this->cfg['ports'];
@@ -316,8 +323,8 @@ final class AutodiscoverResponder
 			. '<h1>' . $h($t('E-Mail einrichten', 'Set up email')) . '</h1>'
 			. '<p><strong>' . $h($acc->email) . '</strong></p>'
 			. '<p class="note">' . $h($t(
-				'Thunderbird (auch für Android) und Apple Mail richten das Konto automatisch ein – dort nur Adresse und Passwort eingeben. In anderen Apps (z. B. Gmail, Samsung E-Mail) das Konto als IMAP-Konto mit diesen Werten anlegen:',
-				'Thunderbird (also on Android) and Apple Mail set the account up automatically – just enter address and password there. In other apps (e.g. Gmail, Samsung Email) add it as an IMAP account with these values:'
+				'Thunderbird (auch für Android, ebenso K-9 Mail) und Apple Mail richten das Konto automatisch ein – dort nur Adresse und Passwort eingeben. In anderen Apps (z. B. Gmail, Samsung E-Mail) das Konto als IMAP-Konto mit diesen Werten anlegen:',
+				'Thunderbird (also on Android, likewise K-9 Mail) and Apple Mail set the account up automatically – just enter address and password there. In other apps (e.g. Gmail, Samsung Email) add it as an IMAP account with these values:'
 			)) . '</p>'
 			. '<h2>' . $h($t('Posteingang (IMAP)', 'Incoming (IMAP)')) . '</h2><table>'
 			. $row($t('Server', 'Server'), $acc->imap_host)
@@ -347,6 +354,11 @@ final class AutodiscoverResponder
 			'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 			'Referrer-Policy' => 'no-referrer',
 		]);
+	}
+
+	public static function isAndroid(string $user_agent): bool
+	{
+		return (bool) preg_match('/\bAndroid\b/', $user_agent);
 	}
 
 	/** Firefox, Chrome, Edge, Opera, DuckDuckGo or the Google app on iPhone/iPad. */
