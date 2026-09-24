@@ -12,7 +12,7 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 | Thunderbird für Android (K-9) | Autoconfig über `autoconfig.<domain>` |
 | Gmail, Samsung E-Mail u. a. (Android) | Einrichtungsseite `https://<public_host>/setup?email=…` zum Weitergeben (Android hat kein Konfigurationsprofil) |
 
-- funktioniert mit **nginx und Apache**, Single- und Multiserver; braucht **PHP 8.1+**
+- funktioniert mit **nginx und Apache**, Single- und Multiserver (Zugangsdaten für weitere Server richtet der Master ein); braucht **PHP 8.1+**
 - Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE); mitgeliefert: qrcode-generator (MIT)
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
@@ -51,7 +51,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.6.3 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.7.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |
@@ -63,6 +63,8 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | Installer, `cli.php` (inkl. `certs`), Remote-API im echten ISPConfig | produktiv (nginx) |
 | Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
 | Installer, Clients, Panel-Seiten, Signieren, `autoconfig`-HTTPS und `purge` mit Apache in echtem ISPConfig | ✔ Test-Installation ISPConfig 3.3.2p1 / Debian 13 / Apache (Autoinstaller, selbstsigniertes Panel-Zertifikat), eigener Pool und Rückfall auf mod_fcgid |
+| Multiserver: Master (Apache) + Slave (nginx), Zugangsdaten automatisch, Responder auf dem Slave mit Daten vom Master | ✔ zwei Test-Installationen ISPConfig 3.3.2p1 / Debian 13 |
+| Unit- und E2E-Tests (nginx, Apache) bei jedem Push | ✔ GitLab-CI in `debian:trixie-slim` |
 | Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |
 | Signierte Apple-Profile | ✔ macOS `security cms`: GoodSignature, Kette bis zur System-CA gültig |
 | Hinweisseite für Firefox/Chrome auf iOS | nur mit nachgeahmter Browser-Kennung getestet |

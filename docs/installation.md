@@ -146,11 +146,24 @@ Siehe [Betrieb → Testen mit curl](betrieb.md#testen-mit-curl) oder im Panel *A
 
 - Die Extension wird auf **jedem Server mit Webserver** aktiviert, der Anfragen beantworten soll
   (normalerweise reicht einer, z. B. der Panel-Server).
-- Der Remote-User wird nur auf dem Server angelegt, auf dem die Master-Datenbank liegt.
-  Auf allen anderen steht in `config.php` das Passwort `change-me`; dort von Hand eintragen:
-  - `api_url` auf das Panel des Master-Servers setzen
-  - einen Remote-User mit der Funktion *Autodiscover functions* anlegen
-    (*System → Entfernte Benutzer*, Modul autodiscover muss für admin aktiv sein), dessen
-    *Entfernter Zugriff IP / Hostname* den antwortenden Server erlauben, und die Zugangsdaten eintragen
+- Die Zugangsdaten zur Remote-API richtet die Extension selbst ein, in dieser Reihenfolge:
+  1. `cli.php install` (bzw. `enable`) auf dem **Master**: legt für jeden weiteren Webserver einen
+     eigenen Remote-User `autodiscover_s<server_id>` an – nur Funktion `autodiscover_lookup`, nur von
+     den IP-Adressen dieses Servers (*System → Server-IP-Adressen* und DNS des Server-Namens).
+  2. `cli.php install` auf dem **anderen Server**: übernimmt URL, Benutzer und Passwort in seine
+     `config.php` (bei selbstsigniertem Panel-Zertifikat auch dieses als `api-ca.crt`) und leert das
+     Passwort auf dem Master.
+
+  Wurde die Extension zuerst auf dem anderen Server installiert, meldet sie dort *no API credentials
+  yet* und hinterlegt eine Anfrage; dann `enable` auf dem Master und danach noch einmal auf dem anderen
+  Server. Ein neues Passwort bekommt ein Server genauso (dort `config.php` löschen, `enable` dort, auf
+  dem Master, dort).
+- Voraussetzung auf dem Master: MySQL-Root-Zugangsdaten in
+  `/usr/local/ispconfig/server/lib/mysql_clientdb.conf` (Standard, wenn der Master Kundendatenbanken
+  verwaltet). ISPConfig 3.3.2 gibt seinem eigenen Datenbankbenutzer keine Rechte zum Anlegen von Tabellen
+  und Vergeben von Rechten; damit legt die Extension die Tabelle `autodiscover_provision` an und erlaubt
+  den Server-Benutzern (`ispcsrv<id>`) darauf nur `SELECT, INSERT, UPDATE`. Ohne diese Zugangsdaten wie
+  früher von Hand: auf dem anderen Server in `config.php` `api_url` (Panel des Masters), `api_user`,
+  `api_password` eines Remote-Users mit *Autodiscover functions* eintragen, `api_resolve` auskommentieren.
 - Der Mailserver-Hostname wird pro Maildomain aus deren Server ermittelt; Domains auf verschiedenen
   Mailservern bekommen jeweils den richtigen Host.

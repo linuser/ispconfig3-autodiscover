@@ -10,6 +10,9 @@ autodiscover/                      Extension-Paket
   install/autoconfig_tls.inc.php   Zertifikat für autoconfig.<domain> (Namen, DNS-Prüfung, acme.sh, vhost-Block)
   install/profile_signing.inc.php  Zertifikat zum Signieren der Apple-Profile (acme.sh, RSA)
   install/remove.inc.php           vollständiges Entfernen (cli.php purge): Plan und Ausführung
+  install/acme.inc.php             Eigentum von acme.sh-Einträgen (nur eigene anfassen)
+  install/provision.inc.php        Multiserver: API-Zugangsdaten vom Master für die anderen Server
+  install/provision.sql            Tabelle autodiscover_provision (legt der Installer auf dem Master an)
   install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
   interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), preview.php (Vorschau), info.php (Info), Sprachdateien
     js/qrcode.js                   qrcode-generator 2.0.4 (MIT), QR-Codes in der Vorschau
@@ -30,6 +33,7 @@ tests/
   e2e/common.sh                    gemeinsame E2E-Teile und Checks
   e2e/apache.sh, e2e/nginx.sh      E2E mit echtem Webserver
   e2e/mock-api.php                 Attrappe der ISPConfig JSON-API
+.gitlab-ci.yml                     Unit- und E2E-Tests auf Debian 13 bei jedem Push
 tools/deploy.sh                    Extension auf einen Server kopieren und installieren
 tools/remove.sh                    Extension von einem Server entfernen (alles oder nur deinstallieren)
 tools/build-package.sh             Paket für das ISPConfig-Repository bauen (dist/: .pkg, .sha256, .json)
@@ -52,7 +56,18 @@ tests/e2e/apache.sh                                  # macOS: httpd aus dem Syst
 PHP=php8.4 PHP_FPM=php-fpm8.4 sh tests/e2e/nginx.sh  # Debian mit nginx
 ```
 
-Läuft der Test als root, laufen php-fpm als `nobody` und die nginx-Worker als `www-data`.
+Läuft der Test als root, laufen php-fpm als `nobody` und die nginx- bzw. Apache-Worker als `www-data`.
+
+**CI:** `.gitlab-ci.yml` führt bei jedem Push in `debian:trixie-slim` (wie ISPConfig 3.3 auf Debian 13)
+drei Jobs aus: `unit` (Syntax aller PHP-Dateien, Unit-Tests), `e2e-nginx` und `e2e-apache`. Nötig ist
+nur ein GitLab-Runner mit Docker-Executor. Lokal lässt sich ein Job genauso im Container nachstellen:
+
+```sh
+docker run --rm -v "$PWD":/src:ro debian:trixie-slim sh -c 'cp -r /src /b && cd /b && apt-get update -qq &&
+  apt-get install -y -qq --no-install-recommends nginx php-fpm php-cli php-curl curl openssl ca-certificates &&
+  PHP_FPM=$(ls /usr/sbin/php-fpm*) sh tests/e2e/nginx.sh'
+```
+
 Variablen: `HTTP_PORT`, `HTTPS_PORT`, `API_PORT`, `PHP`, `PHP_FPM`, `NGINX`, `HTTPD`, `APACHE_MODULES`,
 `FASTCGI_PARAMS`, `FPM_USER`, `WEB_USER`.
 

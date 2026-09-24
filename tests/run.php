@@ -334,7 +334,9 @@ $tmp_pool = $tmpdir(0700) . '/pool.conf';
 file_put_contents($tmp_pool, "[global]\nerror_log = /dev/null\n" . str_replace(["user = ispautodiscover\n", "group = ispautodiscover\n", "listen.owner = ispautodiscover\n", "= www-data\n"],
     ["user = $me\n", "group = $grp\n", "listen.owner = $me\n", "= $grp\n"],
     autodiscover_installer::pool_config('ispconfig-autodiscover', 'ispautodiscover', $tmp_pool . '.sock', 'www-data', ['/a'])));
-exec('php-fpm -t -y ' . escapeshellarg($tmp_pool) . ' 2>&1', $o, $rc);
+// Debian names it php-fpm8.x; as root (CI container) php-fpm needs -R
+$fpm_bin = getenv('PHP_FPM') ?: (glob('/usr/sbin/php-fpm*')[0] ?? 'php-fpm');
+exec(escapeshellarg($fpm_bin) . ' -t -y ' . escapeshellarg($tmp_pool) . (posix_geteuid() === 0 ? ' -R' : '') . ' 2>&1', $o, $rc);
 $check('pool: syntax accepted by php-fpm -t', $rc === 0);
 
 echo "-- Removal (cli.php purge)\n";
@@ -356,10 +358,10 @@ $plan = autodiscover_remove::plan(['public_host' => 'autodiscover.hoster.tld', '
     fn($p) => in_array($p, ["$cd/ssl/autodiscover.hoster.tld.crt", "$cd/signing/profile.crt", "$cd/ssl/autoconfig.main"], true));
 $check('purge: own certificates (TLS ecc, signing rsa, autoconfig) removed from acme.sh',
     array_slice($types($plan), 0, 3) === ['acme:autodiscover.hoster.tld:ecc', 'acme:autodiscover.hoster.tld:rsa', 'acme:autoconfig.main:ecc']);
-$check('purge: remote user, modules, uninstall, config dir', array_slice($types($plan), 3) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'dir:' . $cd]);
+$check('purge: remote user, modules, uninstall, config dir', array_slice($types($plan), 3) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'table:autodiscover_provision', 'dir:' . $cd]);
 $check('purge: certificates first (they read the config dir), config dir last', $plan[0][0] === 'acme' && end($plan)[0] === 'dir');
 $plan = autodiscover_remove::plan([], 'server.hoster.tld', $cd, fn($p) => false);
-$check('purge: works without config', $types($plan) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'dir:' . $cd]);
+$check('purge: works without config', $types($plan) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'table:autodiscover_provision', 'dir:' . $cd]);
 $check('purge: acme.sh remove quoted, ecc flag only for ecc', autodiscover_remove::acmeRemoveCommand('a.de', 'ecc') === "'/root/.acme.sh/acme.sh' --remove -d 'a.de' --ecc 2>&1"
     && !str_contains(autodiscover_remove::acmeRemoveCommand('a.de', 'rsa'), '--ecc'));
 $outside = $tmpdir(0700);
@@ -367,6 +369,35 @@ autodiscover_remove::run(null, [['dir', $outside, ''], ['dir', '/etc/ispconfig-a
 $check('purge: never deletes directories outside /etc/ispconfig-autodiscover', is_dir($outside));
 
 echo "-- DNS check: points to this server?\n";
+require_once __DIR__ . '/../autodiscover/install/provision.inc.php';
+$check('purge: provision table dropped after uninstall (grants revoked first)', (function () use ($cd) {
+    $t = array_map(fn($s) => $s[0], autodiscover_remove::plan([], 'server.hoster.tld', $cd, fn($p) => false));
+    return array_search('table', $t) === array_search('uninstall', $t) + 1;
+})());
+$check('provision: user name per server', autodiscover_provision::username('7') === 'autodiscover_s7');
+$check('provision: no remote user -> issue', autodiscover_provision::masterAction(false, false) === 'issue'
+    && autodiscover_provision::masterAction(['api_password' => '', 'picked_up' => 99], false) === 'issue');
+$check('provision: waiting or taken over -> keep', autodiscover_provision::masterAction(['api_password' => 'x', 'picked_up' => 0], true) === 'keep'
+    && autodiscover_provision::masterAction(['api_password' => '', 'picked_up' => 99], true) === 'keep'
+    && autodiscover_provision::masterAction(false, true) === 'keep');
+$check('provision: request from the server -> issue', autodiscover_provision::masterAction(['api_password' => '', 'picked_up' => '0'], true) === 'issue');
+$check('provision: IP list valid, unique, no loopback', autodiscover_provision::ipList(['10.0.0.2', ' 10.0.0.2', '127.0.0.1', '::1', 'x; drop', '2001:DB8::1', ''])
+    === ['10.0.0.2', '2001:db8::1']);
+$sample = file_get_contents(__DIR__ . '/../autodiscover/conf/config.sample.php');
+$rendered = autodiscover_installer::render_config($sample, 'slave.hoster.tld', 'change-me');
+$new = autodiscover_provision::setApiValues($rendered, 'https://master.hoster.tld:8080/remote/json.php', 'autodiscover_s2', "p'w\\");
+$c = eval('?>' . $new);
+$check('provision: config gets master URL, user, password; api_resolve off', $c['api_url'] === 'https://master.hoster.tld:8080/remote/json.php'
+    && $c['api_user'] === 'autodiscover_s2' && $c['api_password'] === "p'w\\" && !isset($c['api_resolve']) && $c['public_host'] === 'slave.hoster.tld');
+$check('provision: missing line -> null', autodiscover_provision::setApiValues("<?php return ['api_url' => 'x'];", 'a', 'b', 'c') === null);
+$g = autodiscover_provision::grantStatements('dbispconfig', [['User' => 'ispcsrv2', 'Host' => '10.0.0.2'], ['User' => 'root', 'Host' => '%'],
+    ['User' => 'ispcsrv3', 'Host' => "x' IDENTIFIED BY 'y"], ['User' => 'ispcsrv4', 'Host' => 'slave.hoster.tld']]);
+$check('provision: grants only for ispcsrv<id>, only SELECT/INSERT/UPDATE on the own table', $g === [
+    "GRANT SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` TO 'ispcsrv2'@'10.0.0.2'",
+    "GRANT SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` TO 'ispcsrv4'@'slave.hoster.tld'"]);
+$check('provision: revoke statements for purge', autodiscover_provision::grantStatements('dbispconfig', [['User' => 'ispcsrv2', 'Host' => '10.0.0.2']], 'REVOKE')
+    === ["REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv2'@'10.0.0.2'"]);
+$check('provision: password hash verifies', (function () { $h = autodiscover_provision::hash('secret'); return str_starts_with($h, '$6$') && crypt('secret', $h) === $h; })());
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/dns_check.inc.php';
 $srv = fn(string $t, int $port, int $pri = 0, int $w = 0) => ['host' => 'x', 'type' => 'SRV', 'pri' => $pri, 'weight' => $w, 'port' => $port, 'target' => $t];
 $check('srv: right target and port -> ok', autodiscover_eval_srv([$srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'ok');

@@ -10,7 +10,8 @@
  * through the ISPConfig extension framework (ispc extension ... / panel).
  *
  * enable():  panel module + remote API function, responder in /var/www,
- *            nginx or apache vhost, remote user (master only), config on first run
+ *            nginx or apache vhost, remote user, config on first run; on the master
+ *            also credentials for the other web servers (provision.inc.php)
  * disable(): removes vhost and panel files, keeps config and remote user
  */
 
@@ -24,6 +25,9 @@ class autodiscover_installer extends extension_installer_base {
 	// nginx: matching does not depend on order, so sort last and never become default_server.
 	private $vhost_name = array('apache' => '000-ispconfig-autodiscover.vhost', 'nginx' => '999-ispconfig-autodiscover.vhost');
 	private $remote_user = 'autodiscover';
+	// config.php changed under a running pool (credentials from the master): reload it,
+	// opcache would serve the old file for a moment and failed logins lock out the IP
+	private $reload_pool = false;
 	// The responder runs in a PHP-FPM pool of its own, as this user: config.php (API password)
 	// and the signing key must not be readable by other apps of the apps pool or by www-data.
 	const RUN_USER = 'ispautodiscover';
@@ -62,10 +66,19 @@ class autodiscover_installer extends extension_installer_base {
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
 		$hostname = $server['hostname'];
 
-		// Remote user and first-run config (only where the master database is local)
+		// Remote user and first-run config; other servers get their credentials from the master
+		$master = $this->is_master_db_local();
 		if(!is_file($this->conf_dir.'/config.php')) {
-			$password = $this->is_master_db_local() ? $this->ensure_remote_user() : 'change-me';
+			$password = $master ? $this->ensure_remote_user() : 'change-me';
 			$this->write_config($hostname, $password);
+		}
+		require_once $this->extension_basedir.'/autodiscover/install/provision.inc.php';
+		if($master) {
+			$this->pin_panel_cert();
+			$cfg = include $this->conf_dir.'/config.php';
+			$this->provision_servers($cfg['api_url']);
+		} else {
+			$this->fetch_credentials();
 		}
 		$cfg = include $this->conf_dir.'/config.php';
 		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
@@ -93,7 +106,6 @@ class autodiscover_installer extends extension_installer_base {
 			return true;
 		}
 
-		$this->pin_panel_cert();
 		$pool = $this->setup_pool($web);
 		$this->apply_permissions($pool['user'], $pool['group'], $cfg);
 		$this->deploy_responder($pool['group']);
@@ -173,6 +185,94 @@ class autodiscover_installer extends extension_installer_base {
 		chmod($this->conf_dir, 0751);
 		file_put_contents($this->conf_dir.'/config.php', $tpl);
 		chmod($this->conf_dir.'/config.php', 0600);
+	}
+
+	/**
+	 * Master: a remote user per other web server, only from its IP addresses; the password
+	 * waits in autodiscover_provision until that server takes it over.
+	 */
+	private function provision_servers($api_url) {
+		global $app, $conf;
+
+		$ok = autodiscover_provision::setupTable(file_get_contents($this->extension_basedir.'/autodiscover/install/provision.sql'), $conf['db_database']);
+		if(!$ok) {
+			// single server: nothing to hand out, no reason to complain
+			if(!$app->db->queryOneRecord("SELECT server_id FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?", $conf['server_id'])) return;
+			$app->log('autodiscover: table '.autodiscover_provision::TABLE.' not set up ('.($ok === null ? 'no MySQL root credentials in mysql_clientdb.conf' : 'MySQL error')
+				.'), the other web servers need their API credentials by hand', LOGLEVEL_ERROR);
+			return;
+		}
+		$ca = is_file($this->conf_dir.'/api-ca.crt') ? file_get_contents($this->conf_dir.'/api-ca.crt') : '';
+		$servers = $app->db->queryAllRecords("SELECT server_id, server_name FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?", $conf['server_id']);
+		foreach((array)$servers as $srv) {
+			$ips = array();
+			foreach((array)$app->db->queryAllRecords('SELECT ip_address FROM server_ip WHERE server_id = ?', $srv['server_id']) as $r) $ips[] = $r['ip_address'];
+			$ips = autodiscover_provision::ipList(array_merge($ips, gethostbynamel($srv['server_name']) ?: array()));
+			if(empty($ips)) {
+				$app->log('autodiscover: no IP address for server '.$srv['server_name'].', no API credentials created for it', LOGLEVEL_ERROR);
+				continue;
+			}
+			$user = autodiscover_provision::username($srv['server_id']);
+			$rec = $app->db->queryOneRecord('SELECT remote_userid FROM remote_user WHERE remote_username = ?', $user);
+			$row = $app->db->queryOneRecord('SELECT * FROM autodiscover_provision WHERE server_id = ?', $srv['server_id']);
+			if(autodiscover_provision::masterAction($row, (bool)$rec) == 'issue') {
+				$password = bin2hex(random_bytes(24));
+				$hash = autodiscover_provision::hash($password);
+				if($rec) {
+					$app->db->query("UPDATE remote_user SET remote_password = ?, remote_access = 'y', remote_ips = ?, remote_functions = ? WHERE remote_userid = ?",
+						$hash, implode(',', $ips), 'autodiscover_lookup', $rec['remote_userid']);
+				} else {
+					$app->db->query("INSERT INTO remote_user (sys_userid, sys_groupid, sys_perm_user, sys_perm_group, sys_perm_other, remote_username, remote_password, remote_access, remote_ips, remote_functions) VALUES (1, 1, 'riud', 'riud', '', ?, ?, 'y', ?, ?)",
+						$user, $hash, implode(',', $ips), 'autodiscover_lookup');
+				}
+				$app->db->query('REPLACE INTO autodiscover_provision (server_id, api_url, api_user, api_password, api_ca, created, picked_up) VALUES (?, ?, ?, ?, ?, ?, 0)',
+					$srv['server_id'], $api_url, $user, $password, $ca, time());
+				$app->log('autodiscover: API credentials for server '.$srv['server_name'].' created, "cli.php enable" there takes them over', LOGLEVEL_ERROR);
+			} else {
+				// keep address list and URL current
+				$app->db->query('UPDATE remote_user SET remote_ips = ? WHERE remote_userid = ?', implode(',', $ips), $rec['remote_userid']);
+				if($row) $app->db->query('UPDATE autodiscover_provision SET api_url = ?, api_ca = ? WHERE server_id = ?', $api_url, $ca, $srv['server_id']);
+			}
+		}
+	}
+
+	/**
+	 * Other server: take over the credentials the master left, or ask for them.
+	 * The responder then talks to the panel of the master (api_url from the master).
+	 */
+	private function fetch_credentials() {
+		global $app, $conf;
+
+		$file = $this->conf_dir.'/config.php';
+		$cfg = include $file;
+		$row = $app->dbmaster->queryOneRecord('SELECT * FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
+		if($row && $row['api_password'] !== '') {
+			$text = autodiscover_provision::setApiValues(file_get_contents($file), $row['api_url'], $row['api_user'], $row['api_password']);
+			if($text === null) {
+				return $this->fail('config.php lacks the api_url/api_user/api_password lines, credentials from the master not taken over');
+			}
+			file_put_contents($file, $text);
+			$pin = $this->conf_dir.'/api-ca.crt';
+			if($row['api_ca'] != '') {
+				file_put_contents($pin, $row['api_ca']);
+				chmod($pin, 0644);
+			} elseif(is_file($pin)) {
+				unlink($pin);
+			}
+			$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
+			$this->reload_pool = true;
+			$app->log('autodiscover: API credentials taken over from the master', LOGLEVEL_ERROR);
+			return true;
+		}
+		if(isset($cfg['api_password']) && $cfg['api_password'] === 'change-me') {
+			if($row) {
+				$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = 0 WHERE server_id = ?", $conf['server_id']);
+			} else {
+				$app->dbmaster->query("INSERT INTO autodiscover_provision (server_id) VALUES (?)", $conf['server_id']);
+			}
+			return $this->fail('no API credentials yet: run "cli.php enable" on the master server, then "cli.php enable" here again');
+		}
+		return true;
 	}
 
 	/**
@@ -279,6 +379,8 @@ class autodiscover_installer extends extension_installer_base {
 			}
 			self::reload_fpm($version);
 			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
+		} elseif($this->reload_pool) {
+			self::reload_fpm($version);
 		}
 		if(!file_exists($socket)) {
 			// php-fpm -t does not bind the socket: drop the pool so FPM (and every website on it) comes back

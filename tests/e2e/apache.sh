@@ -7,6 +7,9 @@ HTTPD=${HTTPD:-httpd}
 MODS=${APACHE_MODULES:-/usr/libexec/apache2}
 
 setup_common
+user=
+[ "$(id -u)" = 0 ] && user="User $WEB_USER
+Group $WEB_USER"
 render_vhost "$here/autodiscover/apache/autodiscover.vhost.master" apache \
 	| sed -e "s/\*:80>/*:$HTTP>/" -e "s/\*:443>/*:$HTTPS>/g" > "$tmp/vhost.conf"
 
@@ -20,15 +23,13 @@ LogLevel warn
 Listen 127.0.0.1:$HTTP
 Listen 127.0.0.1:$HTTPS
 ServerName localhost
-LoadModule mpm_prefork_module $MODS/mod_mpm_prefork.so
-LoadModule unixd_module $MODS/mod_unixd.so
-LoadModule authz_core_module $MODS/mod_authz_core.so
-LoadModule mime_module $MODS/mod_mime.so
-LoadModule rewrite_module $MODS/mod_rewrite.so
-LoadModule alias_module $MODS/mod_alias.so
-LoadModule proxy_module $MODS/mod_proxy.so
-LoadModule proxy_fcgi_module $MODS/mod_proxy_fcgi.so
-LoadModule ssl_module $MODS/mod_ssl.so
+# the responder sets its content types itself
+TypesConfig /dev/null
+$(for m in mpm_prefork unixd authz_core mime rewrite alias proxy proxy_fcgi ssl; do
+	# Debian builds some of them in (unixd), macOS loads all
+	printf '<IfModule !%s_module>\n\tLoadModule %s_module %s/mod_%s.so\n</IfModule>\n' "$m" "$m" "$MODS" "$m"
+done)
+$user
 # Stands in for Debian's 000-default.conf, which is loaded before the extension vhost
 <VirtualHost *:$HTTP>
 	ServerName default.test
@@ -46,7 +47,7 @@ Include "$tmp/vhost.conf"
 CONF
 
 $HTTPD -t -f "$tmp/httpd.conf"
-$HTTPD -f "$tmp/httpd.conf" -k start
+$HTTPD -f "$tmp/httpd.conf" -k start || { cat "$tmp/error.log" 2>/dev/null; exit 1; }
 server_stop='kill $(cat "$tmp/httpd.pid") 2>/dev/null || true'
 
 run_checks

@@ -184,7 +184,9 @@ dann den **Hostnamen des Servers** eintippen. Erst danach wird entfernt:
   Zertifikat für `autoconfig.<domain>`) – sie werden dann nicht mehr verlängert. Gelöscht wird nur, was
   acme.sh in die Verzeichnisse der Extension installiert; das Panel-Zertifikat und Website-Zertifikate von
   ISPConfig bleiben immer, auch wenn sie denselben Namen tragen.
-- den Remote-User `autodiscover` samt Sitzungen
+- den Remote-User `autodiscover` samt Sitzungen, auf dem Master auch die Remote-User der anderen Server
+  (`autodiscover_s<id>`) und die Tabelle `autodiscover_provision`; auf einem anderen Server wird nur
+  gemeldet, welcher Remote-User auf dem Master übrig bleibt
 - das Modul `autodiscover` aus den Einstellungen der Panel-Benutzer
 - die Extension selbst: vhost, PHP-FPM-Pool, Benutzer `ispautodiscover`, Responder, Cache, Cron-Job,
   Panel-Modul, Extension-Verzeichnis

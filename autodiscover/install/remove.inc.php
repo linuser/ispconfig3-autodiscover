@@ -13,6 +13,8 @@
  */
 
 require_once __DIR__.'/acme.inc.php';
+// loaded now: the uninstall step removes the extension directory before the table step
+require_once __DIR__.'/provision.inc.php';
 
 class autodiscover_remove {
 
@@ -45,6 +47,7 @@ class autodiscover_remove {
 		$steps[] = array('remote_user', 'autodiscover', '');
 		$steps[] = array('modules', 'autodiscover', '');
 		$steps[] = array('uninstall', 'autodiscover', '');
+		$steps[] = array('table', 'autodiscover_provision', '');
 		$steps[] = array('dir', $conf_dir, '');
 		if($signing_dir !== $conf_dir.'/signing') $steps[] = array('dir', $signing_dir, '');
 		return $steps;
@@ -57,7 +60,8 @@ class autodiscover_remove {
 			case 'acme':
 				$name = $target == 'autoconfig.main' ? 'autoconfig.<domain> ('.trim((string)@file_get_contents($conf_dir.'/ssl/autoconfig.main')).')' : $target;
 				return 'acme.sh: stop renewing and delete the certificate '.$name.' ('.strtoupper($extra).'), if it is installed for this extension only';
-			case 'remote_user': return 'ISPConfig: delete the remote user "'.$target.'" and its sessions';
+			case 'remote_user': return 'ISPConfig: delete the remote user "'.$target.'" and its sessions (on the master also those of the other servers, "'.$target.'_s<id>")';
+			case 'table': return 'ISPConfig: drop the table '.$target.' (API credentials for the other servers; master only)';
 			case 'modules': return 'ISPConfig: remove the module "'.$target.'" from the panel users';
 			case 'uninstall': return 'Extension: uninstall (vhost, PHP-FPM pool, user ispautodiscover, responder, cache, cron, panel module, extension dir)';
 			case 'dir': return 'Delete '.$target.' (config.php with API password, public.json, certificates)';
@@ -96,15 +100,24 @@ class autodiscover_remove {
 					break;
 				case 'remote_user':
 					if(!$master_local) {
-						$log[] = 'remote user "'.$target.'": not on this server (master database elsewhere), delete it in the panel';
+						global $conf;
+						$log[] = 'remote user "'.$target.'_s'.(int)$conf['server_id'].'" is on the master server: purge there or delete it in the panel';
 						break;
 					}
-					$rec = $app->dbmaster->queryOneRecord('SELECT remote_userid FROM remote_user WHERE remote_username = ?', $target);
-					if($rec) {
+					// own user and those created for the other servers (provision.inc.php)
+					$users = $app->dbmaster->queryAllRecords("SELECT remote_userid, remote_username FROM remote_user WHERE remote_username = ? OR remote_username LIKE ?", $target, $target.'\\_s%');
+					foreach((array)$users as $rec) {
 						$app->dbmaster->query('DELETE FROM remote_session WHERE remote_userid = ?', $rec['remote_userid']);
 						$app->dbmaster->query('DELETE FROM remote_user WHERE remote_userid = ?', $rec['remote_userid']);
-						$log[] = 'remote user "'.$target.'" deleted';
+						$log[] = 'remote user "'.$rec['remote_username'].'" deleted';
 					}
+					break;
+				case 'table':
+					if(!$master_local || !preg_match('/^autodiscover_[a-z_]+$/', $target)) break;
+					// the ISPConfig database user may not drop tables (see provision.sql)
+					global $conf;
+					$log[] = autodiscover_provision::dropTable($conf['db_database'])
+						? 'table '.$target.' dropped' : 'table '.$target.' kept: no MySQL root access, drop it by hand';
 					break;
 				case 'modules':
 					if(!$master_local) break;

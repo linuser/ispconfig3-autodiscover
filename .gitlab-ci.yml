@@ -1,0 +1,43 @@
+# Tests on Debian 13, the system ISPConfig 3.3 installs on:
+# syntax of all PHP files, unit tests, and the end-to-end tests with a real nginx
+# and a real Apache (each: web server -> php-fpm -> responder -> mock ISPConfig API).
+# Runs on any Docker runner; nothing is deployed.
+
+image: debian:trixie-slim
+
+variables:
+  DEBIAN_FRONTEND: noninteractive
+
+stages:
+  - test
+
+.debian:
+  stage: test
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends $PACKAGES > /dev/null
+    - php -v | head -1
+
+unit:
+  extends: .debian
+  variables:
+    PACKAGES: php-cli php-fpm php-curl php-xml php-soap php-intl openssl ca-certificates
+  script:
+    - find autodiscover tests -name '*.php' -o -name '*.lng' | xargs -n1 php -l > /dev/null
+    - php tests/run.php
+
+e2e-nginx:
+  extends: .debian
+  variables:
+    PACKAGES: nginx php-fpm php-cli php-curl curl openssl ca-certificates
+  script:
+    - PHP_FPM=$(ls /usr/sbin/php-fpm* | head -1) sh tests/e2e/nginx.sh
+
+e2e-apache:
+  extends: .debian
+  variables:
+    PACKAGES: apache2 php-fpm php-cli php-curl curl openssl ca-certificates
+    HTTPD: /usr/sbin/apache2
+    APACHE_MODULES: /usr/lib/apache2/modules
+  script:
+    - PHP_FPM=$(ls /usr/sbin/php-fpm* | head -1) sh tests/e2e/apache.sh
