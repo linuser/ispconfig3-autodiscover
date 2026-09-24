@@ -8,7 +8,6 @@
 // Shown on Autodiscover > Info. Empty values are left out.
 return array(
 	'author' => 'Alexander Fox',
-	'email' => 'https://www.planetfox.biz',
-	'url' => '',
+	'url' => 'https://www.planetfox.biz',
 	'license' => 'BSD 3-Clause',
 );

@@ -23,7 +23,6 @@ $version = trim((string)@file_get_contents('/usr/local/ispconfig/extensions/auto
 $app->tpl->setVar(array(
 	'version' => $h($version != '' ? $version : '?'),
 	'author' => $h($about['author']),
-	'email' => $h($about['email']),
 	// Only http(s) links; the value ends up in an href
 	'url' => preg_match('#^https?://#i', (string)$about['url']) ? $h($about['url']) : '',
 	'license' => $h($about['license']),
@@ -67,6 +66,31 @@ $app->tpl->setVar(array(
 	'tls_names' => isset($tls['names']) ? $h(implode(', ', $tls['names'])) : '',
 	'tls_expires' => isset($tls['expires']) ? $h($tls['expires']) : '',
 ));
+
+// Compatibility check: run as root by cli.php (install, daily cron), only shown here
+$chk = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/check.json'), true);
+if(is_array($chk) && isset($chk['results']) && is_array($chk['results'])) {
+	$items = array();
+	$ok = 0;
+	foreach($chk['results'] as $r) {
+		if(!is_array($r) || !isset($r['level'], $r['msg'])) continue;
+		if($r['level'] == 'ok') {
+			$ok++;
+			continue;
+		}
+		$items[] = array('class' => $r['level'] == 'fail' ? 'danger' : 'warning', 'level' => $h(strtoupper($r['level'])), 'msg' => $h($r['msg']));
+	}
+	$worst = isset($chk['worst']) ? $chk['worst'] : 'ok';
+	$app->tpl->setVar(array(
+		'check_done' => 1,
+		'check_time' => $h(date('Y-m-d H:i', (int)$chk['time'])),
+		'check_class' => $worst == 'fail' ? 'danger' : ($worst == 'warn' ? 'warning' : 'success'),
+		'check_state_txt' => $h($wb['check_'.(in_array($worst, array('ok', 'warn', 'fail'), true) ? $worst : 'ok').'_txt']),
+		'check_ok' => $ok,
+		'check_tested' => $h(isset($chk['tested']) ? $chk['tested'] : ''),
+	));
+	$app->tpl->setLoop('check_items', $items);
+}
 
 // Multiserver: which other web servers took over their API credentials from this master
 require_once 'lib/servers.inc.php';

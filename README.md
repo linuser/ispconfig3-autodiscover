@@ -15,6 +15,8 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 - funktioniert mit **nginx und Apache**, Single- und Multiserver (Zugangsdaten für weitere Server richtet der Master ein); braucht **PHP 8.1+**
 - sichert vor Installation, Deinstallation und Entfernen ISPConfig und seine Datenbank und protokolliert jeden
   Schritt in `/var/log/ispconfig-autodiscover.log`
+- **Kompatibilitätscheck** (`cli.php check`, vor jeder Installation und täglich): passt ISPConfig nach einem
+  Update noch zu dem, worauf die Extension angewiesen ist? Ergebnis auf der Info-Seite
 - Lizenz: BSD 3-Clause (wie ISPConfig), siehe [LICENSE](LICENSE); mitgeliefert: qrcode-generator (MIT)
 - liest Maildomains, Alias-Domains und Mailserver direkt aus ISPConfig, keine doppelte Pflege
 - **ein** Zertifikat genügt (der Server-Hostname mit dem Panel-Zertifikat), kein Zertifikat pro Kundendomain;
@@ -27,6 +29,11 @@ automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
   fehlenden zum Kopieren (Zonendatei-Format, z. B. für den Hetzner DNS Robot), mit Suche, Filter und
   Sortierung; *Vorschau* zeigt, was ein Client bekommt, mit QR-Code und Link zum Weitergeben; *Info* zeigt
   Status, Zertifikat, Werte für die manuelle Einrichtung und im Multiserver-Setup den Stand der anderen Server
+
+## Danke
+
+Danke nicht mir – danke dem **ISPConfig-Projekt**. ISPConfig ist kostenlos; unterstütze seine Entwicklung
+mit einem [HowtoForge-Abo](https://www.howtoforge.com/subscription) oder dem Kauf des [ISPConfig-Handbuchs](https://www.ispconfig.org/documentation/user-manual/).
 
 ## Schnellstart
 
@@ -54,7 +61,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.8.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.9.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |

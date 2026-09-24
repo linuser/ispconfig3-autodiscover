@@ -60,7 +60,9 @@ für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuf
 | `/etc/ispconfig-autodiscover/public.json` (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus – für die Panel-Seiten, die `config.php` nicht lesen dürfen) | root, 0644 | **bleibt** |
 | `/etc/ispconfig-autodiscover/ssl/` (Zertifikate für eigenen `public_host` und `autoconfig.<domain>`) | root, 0700 | **bleibt** |
 | `/etc/ispconfig-autodiscover/signing/` (Zertifikat und Schlüssel zum Signieren der Apple-Profile) | root:ispautodiscover, 0750/0640 | **bleibt** |
-| `/etc/cron.d/ispconfig-autodiscover` (nur mit `autoconfig_tls`) | root, 0644 | entfernt (auch beim Deaktivieren) |
+| `/etc/cron.d/ispconfig-autodiscover` (täglich `check`, mit `autoconfig_tls` auch `certs`) | root, 0644 | entfernt (auch beim Deaktivieren) |
+| `/etc/ispconfig-autodiscover/check.json` (Ergebnis des Kompatibilitätschecks für die Info-Seite) | root, 0644 | mit dem Verzeichnis entfernt |
+| `/var/backups/ispconfig-autodiscover/`, `/var/log/ispconfig-autodiscover.log` | root, 0700/0600 | bleiben (auch nach `purge`) |
 | Einträge in acme.sh (`/root/.acme.sh`) für die Zertifikate | root | **bleiben** (`acme.sh --remove -d …`) |
 | Remote-User `autodiscover` (Tabelle `remote_user`) | | **bleibt** |
 

@@ -16,10 +16,11 @@
 <table class="table">
 	<tbody>
 		<tr><th style="width: 25%;"><tmpl_var name="author_txt"></th><td>{tmpl_var name="author"}</td></tr>
-		<tmpl_if name="email"><tr><th><tmpl_var name="email_txt"></th><td><a href="mailto:{tmpl_var name='email'}">{tmpl_var name="email"}</a></td></tr></tmpl_if>
 		<tmpl_if name="url"><tr><th><tmpl_var name="url_txt"></th><td><a href="{tmpl_var name='url'}" target="_blank" rel="noopener noreferrer">{tmpl_var name="url"}</a></td></tr></tmpl_if>
 	</tbody>
 </table>
+
+<div class="alert alert-info"><tmpl_var name="thanks_txt"></div>
 
 <h3 style="margin-top: 28px;"><tmpl_var name="status_head_txt"></h3>
 <tmpl_if name="configured">
@@ -55,6 +56,22 @@
 		<tr><th><tmpl_var name="ispconfig_version_txt"></th><td>{tmpl_var name="ispconfig_version"}</td></tr>
 	</tbody>
 </table>
+
+<h3 style="margin-top: 28px;"><tmpl_var name="check_head_txt"></h3>
+<tmpl_if name="check_done">
+<p><span class="label label-{tmpl_var name='check_class'}">{tmpl_var name="check_state_txt"}</span>
+	<small class="text-muted"><tmpl_var name="check_time_txt"> {tmpl_var name="check_time"} · {tmpl_var name="check_ok"} <tmpl_var name="check_ok_count_txt"> · <tmpl_var name="check_tested_txt"> {tmpl_var name="check_tested"}</small></p>
+<tmpl_if name="check_items">
+<table class="table">
+	<tbody>
+		<tmpl_loop name="check_items"><tr><td style="width: 8%;"><span class="label label-{tmpl_var name='class'}">{tmpl_var name="level"}</span></td><td>{tmpl_var name="msg"}</td></tr></tmpl_loop>
+	</tbody>
+</table>
+</tmpl_if>
+<p><small class="text-muted"><tmpl_var name="check_hint_txt"></small></p>
+<tmpl_else>
+<p><tmpl_var name="check_none_txt"></p>
+</tmpl_if>
 
 <tmpl_if name="has_servers">
 <h3 style="margin-top: 28px;"><tmpl_var name="servers_head_txt"></h3>

@@ -166,6 +166,9 @@ tools/deploy.sh root@server.example.com
 
 `config.php`, Cache und Remote-User bleiben erhalten; Responder und vhost werden neu geschrieben.
 
+Nach einem **ISPConfig-Update** zeigt `cli.php check` (bzw. die Info-Seite am nächsten Tag), ob die
+Extension noch zu ISPConfig passt.
+
 **ISPConfig-Updates** (`ispconfig_update.sh`) sollten die Extension nicht berühren: Laut Code des Updaters
 kopiert er nur die mitgelieferten Dateien über die Installation und löscht keine fremden Verzeichnisse;
 das Extension-Verzeichnis, der Responder und der vhost liegen außerhalb, und das Panel-Modul ist kein Teil

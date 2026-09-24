@@ -421,6 +421,20 @@ $check('purge: never deletes directories outside /etc/ispconfig-autodiscover', i
 echo "-- DNS check: points to this server?\n";
 require_once __DIR__ . '/../autodiscover/install/provision.inc.php';
 require_once __DIR__ . '/../autodiscover/install/journal.inc.php';
+require_once __DIR__ . '/../autodiscover/install/check.inc.php';
+echo "-- Compatibility check\n";
+$check('check: version keys incl. patch level', autodiscover_check::versionKey('3.3.2p1') === '3.3.2.1' && autodiscover_check::versionKey('3.3') === '3.3.0.0' && autodiscover_check::versionKey('x') === null);
+$check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodiscover_check::versionState('3.3.2p1') === 'ok' && autodiscover_check::versionState('3.3.1') === 'ok'
+    && autodiscover_check::versionState('3.3.2p2') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
+    && autodiscover_check::versionState('3.2.12') === 'fail' && autodiscover_check::versionState('') === 'fail');
+$full = autodiscover_check::schema();
+$check('check: complete schema -> nothing missing', autodiscover_check::missingColumns($full) === []);
+$less = $full; $less['mail_user'] = ['email']; unset($less['server_ip']);
+$check('check: dropped column and table reported', autodiscover_check::missingColumns($less) === ['mail_user.login', 'server_ip.server_id', 'server_ip.ip_address']);
+$res = [['id' => 'a', 'level' => 'ok', 'msg' => 'fine'], ['id' => 'b', 'level' => 'warn', 'msg' => 'hmm']];
+$check('check: worst level and quiet output', autodiscover_check::worst($res) === 'warn' && autodiscover_check::worst([]) === 'ok'
+    && autodiscover_check::worst(array_merge($res, [['id' => 'c', 'level' => 'fail', 'msg' => 'x']])) === 'fail'
+    && autodiscover_check::format($res, true) === "  WARN  hmm\n" && str_contains(autodiscover_check::format($res), '  OK    fine'));
 require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
 echo "-- Backup and install log\n";
 $check('journal: time, action, one line', autodiscover_journal::line("vhost written\nsecond", 'install', 1790000000) === date('Y-m-d H:i:s', 1790000000) . " [install] vhost written second\n");

@@ -9,6 +9,9 @@
  * Command line for this extension:
  *   php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install|enable|disable|uninstall|status|certs|signing|purge
  *
+ * check tests what the extension relies on in ISPConfig and on this server (runs
+ * before and after install and daily by cron; --quiet prints only problems).
+ *
  * install, uninstall and purge first back up ISPConfig and its database to
  * /var/backups/ispconfig-autodiscover (--no-backup skips it). Every step goes to
  * /var/log/ispconfig-autodiscover.log.
@@ -41,12 +44,14 @@ if(posix_getuid() != 0) {
 
 $name = 'autodiscover';
 $action = isset($argv[1]) ? $argv[1] : '';
-if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'certs', 'signing', 'purge'), true)) {
-	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|certs|signing|purge [--confirm-host=<hostname>] [--no-backup]\n");
+if(!in_array($action, array('install', 'enable', 'disable', 'uninstall', 'status', 'check', 'certs', 'signing', 'purge'), true)) {
+	fwrite(STDERR, "Usage: php ".$argv[0]." install|enable|disable|uninstall|status|check|certs|signing|purge [--confirm-host=<hostname>] [--no-backup] [--skip-check] [--quiet]\n");
 	exit(1);
 }
 
 $no_backup = in_array('--no-backup', $argv, true);
+$skip_check = in_array('--skip-check', $argv, true);
+$quiet = in_array('--quiet', $argv, true);
 
 // Same bootstrap as /usr/local/ispconfig/server/cli/ispc.php
 chdir('/usr/local/ispconfig/server/cli');
@@ -58,6 +63,25 @@ $app->load('extension_installer_base');
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/journal.inc.php';
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/backup.inc.php';
 autodiscover_journal::$action = $action;
+require_once '/usr/local/ispconfig/extensions/'.$name.'/install/check.inc.php';
+
+/** Compatibility check; saved for the info page. Returns the worst level. */
+$check = function($print_quiet) {
+	$results = autodiscover_check::run();
+	autodiscover_check::save($results);
+	$worst = autodiscover_check::worst($results);
+	$lines = autodiscover_check::format($results, $print_quiet);
+	if($lines != '') echo "Compatibility check:\n".$lines;
+	foreach($results as $r) {
+		if($r['level'] != 'ok') autodiscover_journal::write('check '.strtoupper($r['level']).': '.$r['msg']);
+	}
+	autodiscover_journal::write('check: '.$worst);
+	return $worst;
+};
+
+if($action == 'check') {
+	exit($check($quiet) == 'fail' ? 1 : 0);
+}
 
 /** Backup before changes; stops the command if it fails (--no-backup skips it). */
 $backup = function() use ($no_backup, $conf) {
@@ -172,6 +196,10 @@ if($action == 'certs') {
 	$action = 'enable';
 }
 
+if($action == 'install' && !$skip_check && $check(false) == 'fail') {
+	fwrite(STDERR, "Nothing changed: fix the failed checks first (or --skip-check at your own risk).\n");
+	exit(1);
+}
 if($action == 'install' || $action == 'uninstall') $backup();
 $version = trim((string)@file_get_contents('/usr/local/ispconfig/extensions/'.$name.'/version'));
 autodiscover_journal::write('start, version '.$version);
@@ -189,3 +217,5 @@ if(!$ok || !empty($errors)) {
 }
 autodiscover_journal::write('done');
 echo 'Extension '.$name.': '.$action." done\n";
+// state after the change for the info page; only what needs attention is printed
+if($action == 'install' || $action == 'enable') $check(true);

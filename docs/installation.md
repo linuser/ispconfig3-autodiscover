@@ -55,6 +55,32 @@ Entfernen: `tools/remove.sh root@server.example.com`, siehe [Betrieb → Entfern
 Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.pkg`, ein ZIP) nach
 `/usr/local/ispconfig/extensions/` entpacken und dann `cli.php install` aufrufen.
 
+## Kompatibilitätscheck
+
+Die Extension verlässt sich auf Dinge, die ISPConfig nicht als feste Schnittstelle zusagt: Tabellen und
+Spalten (`mail_domain`, `mail_user`, `mail_forwarding`, `remote_user`, `server`, …), die Remote-API, die
+Remote-Funktionen aus `web/<modul>/lib/classes/remote.d` lädt, das Extension-Framework und die
+PHP-FPM-Werte der Server-Konfiguration. `cli.php check` prüft das, dazu PHP-Version und -Erweiterungen des
+Responders, Webserver, Werkzeuge für die Sicherung, freien Platz, SELinux, einen konkurrierenden vhost für
+`public_host`, das Rate-Limiting und im Multiserver-Setup die MySQL-Root-Zugangsdaten des Masters:
+
+```
+$ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php check
+Compatibility check:
+  OK    ISPConfig 3.3.2p1
+  OK    database: all 8 tables and their columns present
+  OK    remote API loads the functions of panel modules (remote.d)
+  OK    PHP-FPM 8.4: own pool in /etc/php/8.4/fpm/pool.d (service php8.4-fpm)
+  WARN  /etc/httpd/conf.d/ssl.conf answers for server.example.com on port 443 first: …
+  …
+```
+
+- **FAIL** stoppt `install` (nichts wird geändert; `--skip-check` auf eigene Gefahr), **WARN** nicht.
+  Eine ISPConfig-Version, die neuer ist als die zuletzt getestete, ist nur eine Warnung.
+- Läuft automatisch vor und nach `install`/`enable` und täglich per Cron (`check --quiet`); das Ergebnis
+  steht auf der Info-Seite unter **Kompatibilität** – nach einem ISPConfig-Update sieht man dort, ob noch
+  alles passt. Warnungen und Fehler stehen auch im Protokoll.
+
 ## Sicherung und Protokoll
 
 `cli.php install`, `uninstall` und `purge` (also auch `tools/deploy.sh` und `tools/remove.sh`) sichern
@@ -102,8 +128,8 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
    Signierschlüssel und Cache auf diesen Benutzer setzen.
 5. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
 6. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
-   `/var/lib/ispconfig-autodiscover` anlegen; mit `autoconfig_tls` den täglichen Cron-Job
-   `/etc/cron.d/ispconfig-autodiscover` anlegen.
+   `/var/lib/ispconfig-autodiscover` anlegen; den täglichen Cron-Job
+   `/etc/cron.d/ispconfig-autodiscover` anlegen (Kompatibilitätscheck, mit `autoconfig_tls` auch `certs`).
 7. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
 

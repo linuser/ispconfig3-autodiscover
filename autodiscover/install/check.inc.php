@@ -1,0 +1,231 @@
+<?php
+
+/*
+ * ISPConfig autodiscover extension
+ * Copyright (c) 2026, Alexander Fox. BSD 3-Clause License, see LICENSE.
+ */
+
+/*
+ * Compatibility check ("cli.php check", before and after install, daily by cron):
+ * does this server and its ISPConfig still offer what the extension relies on?
+ * ISPConfig does not promise its tables, server config keys or internal classes as
+ * an interface, so an update may change them. "fail" stops an install, "warn" does not.
+ *
+ * The result goes to check.json (no secrets) for the info page, which runs as the
+ * panel user and cannot do the root-only checks itself.
+ * Static helpers are pure and covered by tests/run.php.
+ */
+
+require_once __DIR__.'/installer.php';
+require_once __DIR__.'/provision.inc.php';
+
+class autodiscover_check {
+
+	// Newest ISPConfig this version was tested with; newer ones get a warning, not a stop
+	const TESTED_MAX = '3.3.2p1';
+	const MIN = '3.3';
+	const FILE = '/etc/ispconfig-autodiscover/check.json';
+
+	/** Tables and columns the extension reads or writes. */
+	public static function schema() {
+		return array(
+			'mail_domain' => array('domain', 'active', 'server_id'),
+			'mail_user' => array('email', 'login'),
+			'mail_forwarding' => array('source', 'destination', 'type', 'active'),
+			'remote_user' => array('remote_userid', 'remote_username', 'remote_password', 'remote_access', 'remote_ips', 'remote_functions'),
+			'remote_session' => array('remote_userid'),
+			'server' => array('server_id', 'server_name', 'web_server', 'active', 'config'),
+			'server_ip' => array('server_id', 'ip_address'),
+			'sys_user' => array('userid', 'modules'),
+		);
+	}
+
+	/** "3.3.2p1" -> "3.3.2.1", "3.3" -> "3.3.0.0", for version_compare. */
+	public static function versionKey($version) {
+		if(!preg_match('/^(\d+)\.(\d+)(?:\.(\d+))?(?:p(\d+))?/', trim((string)$version), $m)) return null;
+		return (int)$m[1].'.'.(int)$m[2].'.'.(isset($m[3]) && $m[3] !== '' ? (int)$m[3] : 0).'.'.(isset($m[4]) ? (int)$m[4] : 0);
+	}
+
+	/** @return string ok | warn | fail */
+	public static function versionState($version) {
+		$key = self::versionKey($version);
+		if($key === null || version_compare($key, self::versionKey(self::MIN), '<')) return 'fail';
+		return version_compare($key, self::versionKey(self::TESTED_MAX), '<=') ? 'ok' : 'warn';
+	}
+
+	/**
+	 * @param array $have table => list of existing columns
+	 * @return list of "table.column" that are missing
+	 */
+	public static function missingColumns($have) {
+		$missing = array();
+		foreach(self::schema() as $table => $columns) {
+			foreach($columns as $col) {
+				if(!isset($have[$table]) || !in_array($col, $have[$table], true)) $missing[] = $table.'.'.$col;
+			}
+		}
+		return $missing;
+	}
+
+	/** Worst level of all results. */
+	public static function worst($results) {
+		$worst = 'ok';
+		foreach($results as $r) {
+			if($r['level'] == 'fail') return 'fail';
+			if($r['level'] == 'warn') $worst = 'warn';
+		}
+		return $worst;
+	}
+
+	/** Lines for the terminal; $quiet: only warnings and failures. */
+	public static function format($results, $quiet = false) {
+		$out = '';
+		foreach($results as $r) {
+			if($quiet && $r['level'] == 'ok') continue;
+			$out .= sprintf("  %-5s %s\n", strtoupper($r['level']), $r['msg']);
+		}
+		return $out;
+	}
+
+	private static function add(&$results, $id, $level, $msg) {
+		$results[] = array('id' => $id, 'level' => $level, 'msg' => $msg);
+	}
+
+	/** Runs all checks (as root, in the server context of cli.php). */
+	public static function run() {
+		global $app, $conf;
+
+		$results = array();
+		$app->uses('getconf');
+		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
+		$cfg = is_file('/etc/ispconfig-autodiscover/config.php') ? include '/etc/ispconfig-autodiscover/config.php' : array();
+
+		// ISPConfig version
+		$version = defined('ISPC_APP_VERSION') ? ISPC_APP_VERSION : '';
+		$state = self::versionState($version);
+		self::add($results, 'ispconfig', $state, 'ISPConfig '.($version != '' ? $version : '?')
+			.($state == 'ok' ? '' : ($state == 'warn' ? ': newer than tested ('.self::TESTED_MAX.'), check the extension after the update' : ': needs '.self::MIN.' or newer')));
+
+		// Database: tables and columns the extension uses
+		$have = array();
+		foreach((array)$app->db->queryAllRecords("SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE()") as $r) {
+			$have[$r['t']][] = $r['c'];
+		}
+		$missing = self::missingColumns($have);
+		self::add($results, 'schema', empty($missing) ? 'ok' : 'fail', empty($missing)
+			? 'database: all '.count(self::schema()).' tables and their columns present'
+			: 'database: missing '.implode(', ', $missing));
+
+		// Extension framework
+		$methods = array('enable_files', 'disable_files', 'install_extension', 'uninstall_extension', 'scan_extensions', 'getErrors', 'addError');
+		$missing = array_values(array_filter($methods, function($m) { return !method_exists('extension_installer', $m); }));
+		self::add($results, 'framework', empty($missing) ? 'ok' : 'fail', empty($missing)
+			? 'extension framework present' : 'extension framework: missing '.implode(', ', $missing));
+
+		// Remote API (only where the master database is: other servers use the master's panel).
+		// ISPConfig loads the remote functions of modules from web/<module>/lib/classes/remote.d
+		$master = empty($conf['dbmaster_host']) || ($conf['dbmaster_host'] == $conf['db_host'] && $conf['dbmaster_database'] == $conf['db_database']);
+		if($master) {
+			$handler = '/usr/local/ispconfig/interface/lib/classes/remoting_handler_base.inc.php';
+			$ok = is_file($handler) && strpos((string)file_get_contents($handler), '/../../web/*/lib/classes/remote.d/') !== false;
+			self::add($results, 'remote_api', $ok ? 'ok' : 'fail', $ok ? 'remote API loads the functions of panel modules (remote.d)'
+				: 'remote API: functions of panel modules are no longer loaded from web/*/lib/classes/remote.d ('.$handler.')');
+		} else {
+			self::add($results, 'remote_api', 'ok', 'remote API: answered by the panel of the master server');
+		}
+
+		// Web server
+		$type = isset($web['server_type']) ? $web['server_type'] : '';
+		self::add($results, 'webserver', in_array($type, array('nginx', 'apache'), true) ? 'ok' : 'fail', 'web server: '.($type != '' ? $type : 'none').(in_array($type, array('nginx', 'apache'), true) ? '' : ' (needs nginx or apache)'));
+
+		// PHP of the responder: own FPM pool or fallback, version and extensions
+		$fpm = autodiscover_installer::fpm_setup($web);
+		if($fpm !== null && is_dir($fpm['pool_dir'])) {
+			$php = autodiscover_installer::pool_php_version($web, true);
+			$bin = $fpm['binary'];
+			self::add($results, 'php_pool', 'ok', 'PHP-FPM '.($php ?: '?').': own pool in '.$fpm['pool_dir'].' (service '.$fpm['service'].')');
+		} else {
+			$php = autodiscover_installer::pool_php_version($web, false);
+			$bin = !empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : 'php';
+			self::add($results, 'php_pool', 'warn', 'PHP-FPM not usable as ISPConfig configured it: responder runs in the apps pool (weaker separation)');
+		}
+		self::add($results, 'php_version', $php !== null && autodiscover_installer::php_version_ok($php) ? 'ok' : 'fail',
+			'PHP of the responder: '.($php ?: 'unknown').($php !== null && autodiscover_installer::php_version_ok($php) ? '' : ' (needs '.autodiscover_installer::MIN_PHP.' or newer)'));
+		exec(escapeshellarg($bin).' -m 2>/dev/null', $mods);
+		$mods = array_map('strtolower', array_map('trim', $mods));
+		if(!empty($mods)) {
+			self::add($results, 'php_curl', in_array('curl', $mods, true) ? 'ok' : 'fail', 'PHP extension curl'.(in_array('curl', $mods, true) ? '' : ' missing: the responder cannot ask the API'));
+			self::add($results, 'php_openssl', in_array('openssl', $mods, true) ? 'ok' : 'warn', 'PHP extension openssl'.(in_array('openssl', $mods, true) ? '' : ' missing: Apple profiles are not signed'));
+			self::add($results, 'php_intl', in_array('intl', $mods, true) ? 'ok' : 'warn', 'PHP extension intl'.(in_array('intl', $mods, true) ? '' : ' missing: addresses with umlaut domains are refused'));
+		}
+
+		// Tools for backup and reloads
+		foreach(array('mysqldump' => 'backup', 'tar' => 'backup', 'gzip' => 'backup', 'systemctl' => 'reloading services') as $tool => $for) {
+			exec('command -v '.escapeshellarg($tool).' 2>/dev/null', $o, $ret);
+			if($ret != 0) self::add($results, 'tool_'.$tool, 'fail', $tool.' missing (needed for '.$for.')');
+		}
+		$free = @disk_free_space(is_dir('/var/backups') ? '/var/backups' : '/var');
+		if($free !== false) {
+			self::add($results, 'disk', $free > 500 * 1048576 ? 'ok' : 'warn', 'free space for backups: '.round($free / 1073741824, 1).' GB');
+		}
+
+		// SELinux (EL): ISPConfig itself needs it permissive or off
+		if(is_executable('/usr/sbin/getenforce')) {
+			$mode = trim((string)shell_exec('/usr/sbin/getenforce 2>/dev/null'));
+			self::add($results, 'selinux', $mode == 'Enforcing' ? 'warn' : 'ok', 'SELinux: '.$mode);
+		}
+
+		// After the install: does our vhost get the requests for public_host?
+		if(!empty($cfg['public_host']) && in_array($type, array('nginx', 'apache'), true)) {
+			if($type == 'nginx') {
+				$enabled = rtrim($web['nginx_vhost_conf_enabled_dir'], '/').'/999-ispconfig-autodiscover.vhost';
+				exec('nginx -t 2>&1', $out);
+			} else {
+				$enabled = rtrim($web['vhost_conf_enabled_dir'], '/').'/000-ispconfig-autodiscover.vhost';
+				exec((is_executable('/usr/sbin/apache2ctl') ? 'apache2ctl' : 'httpd').' -S 2>&1', $out);
+			}
+			if(file_exists($enabled)) {
+				$other = autodiscover_installer::vhost_conflict($type, implode("\n", $out), $cfg['public_host'], $enabled);
+				self::add($results, 'vhost', $other == '' ? 'ok' : 'warn', $other == ''
+					? 'vhost answers for '.$cfg['public_host']
+					: $other.' answers for '.$cfg['public_host'].' on port 443 first: Outlook and Apple do not reach the responder; use a public_host of its own');
+			}
+		}
+
+		// Rate limit needs a store: APCu in the pool or the private cache dir
+		if(!empty($cfg) && (!isset($cfg['rate_limit']) || !empty($cfg['rate_limit']))) {
+			$store = in_array('apcu', $mods, true) || is_dir('/var/lib/ispconfig-autodiscover');
+			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: no APCu and no cache dir'));
+		}
+
+		// Multiserver: the master needs MySQL root for the credentials of the other servers
+		if($master && $app->db->queryOneRecord("SELECT server_id FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?", $conf['server_id'])) {
+			$link = autodiscover_provision::rootLink();
+			if($link) $link->close();
+			self::add($results, 'multiserver', $link ? 'ok' : 'warn', $link
+				? 'multiserver: credentials for the other web servers can be set up'
+				: 'multiserver: no MySQL root credentials in mysql_clientdb.conf, other servers need their credentials by hand');
+		}
+
+		// acme.sh only when certificates are wanted
+		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['profile_signing'])) {
+			$acme = is_executable('/root/.acme.sh/acme.sh');
+			self::add($results, 'acme', $acme ? 'ok' : 'warn', 'acme.sh '.($acme ? 'present' : 'missing in /root/.acme.sh: autoconfig_tls/profile_signing cannot get certificates'));
+		}
+
+		return $results;
+	}
+
+	/** For the info page (only once the extension has its config dir). */
+	public static function save($results) {
+		if(!is_dir(dirname(self::FILE))) return;
+		file_put_contents(self::FILE, json_encode(array(
+			'time' => time(),
+			'ispconfig' => defined('ISPC_APP_VERSION') ? ISPC_APP_VERSION : '',
+			'tested' => self::TESTED_MAX,
+			'worst' => self::worst($results),
+			'results' => $results,
+		)));
+		chmod(self::FILE, 0644);
+	}
+}

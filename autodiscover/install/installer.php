@@ -117,7 +117,7 @@ class autodiscover_installer extends extension_installer_base {
 		$this->deploy_responder($pool['group']);
 		$this->ensure_cache_dir($pool['user']);
 		$this->note('responder copied to '.$this->web_root.', cache '.$this->cache_dir);
-		$this->write_cron(!empty($cfg['autoconfig_tls']));
+		$this->write_cron(true, !empty($cfg['autoconfig_tls']));
 		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']), $pool['socket']);
 	}
 
@@ -533,8 +533,11 @@ class autodiscover_installer extends extension_installer_base {
 		return $status;
 	}
 
-	/** Daily run of "cli.php certs" while autoconfig_tls is on (renewals themselves are done by acme.sh). */
-	private function write_cron($on) {
+	/**
+	 * Daily compatibility check, plus "cli.php certs" while autoconfig_tls is on
+	 * (renewals themselves are done by acme.sh).
+	 */
+	private function write_cron($on, $certs = false) {
 		$file = '/etc/cron.d/ispconfig-autodiscover';
 		if(!$on) {
 			if(is_file($file)) {
@@ -543,9 +546,14 @@ class autodiscover_installer extends extension_installer_base {
 			}
 			return;
 		}
-		if(!is_file($file)) $this->note('cron job '.$file.' created (daily "cli.php certs")');
-		file_put_contents($file, "# Managed by the ISPConfig autodiscover extension\n"
-			."17 5 * * * root /usr/bin/php ".$this->extension_basedir."/autodiscover/install/cli.php certs >/dev/null 2>&1\n");
+		$cli = $this->extension_basedir.'/autodiscover/install/cli.php';
+		$content = "# Managed by the ISPConfig autodiscover extension\n"
+			."7 5 * * * root /usr/bin/php ".$cli." check --quiet >/dev/null 2>&1\n"
+			.($certs ? "17 5 * * * root /usr/bin/php ".$cli." certs >/dev/null 2>&1\n" : '');
+		if(!is_file($file) || file_get_contents($file) !== $content) {
+			file_put_contents($file, $content);
+			$this->note('cron job '.$file.' written (daily check'.($certs ? ' and "cli.php certs"' : '').')');
+		}
 		chmod($file, 0644);
 	}
 
