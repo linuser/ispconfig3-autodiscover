@@ -19,6 +19,7 @@
 require_once __DIR__.'/installer.php';
 require_once __DIR__.'/provision.inc.php';
 require_once __DIR__.'/journal.inc.php';
+require_once __DIR__.'/lecleanup.inc.php';
 
 class autodiscover_check {
 
@@ -144,6 +145,7 @@ class autodiscover_check {
 		$results = array();
 		$app->uses('getconf');
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
+		$server = $app->getconf->get_server_config($conf['server_id'], 'server');
 		$cfg = is_file('/etc/ispconfig-autodiscover/config.php') ? include '/etc/ispconfig-autodiscover/config.php' : array();
 
 		// ISPConfig version
@@ -263,13 +265,35 @@ class autodiscover_check {
 			$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $dir.'/signing';
 			if(!empty($cfg['profile_signing']) && is_file($signing.'/profile.crt')) $certs['signing of Apple profiles'] = $signing.'/profile.crt';
 			foreach($certs as $what => $file) {
-				$exp = self::certExpiry(@file_get_contents($file));
+				$pem = @file_get_contents($file);
+				$exp = self::certExpiry($pem);
 				if($exp === null) {
 					self::add($results, 'cert', 'warn', 'certificate for '.$what.' not readable ('.$file.')');
-				} else {
-					self::add($results, 'cert', $exp['level'], 'certificate for '.$what.': '.($exp['days'] < 0 ? 'expired '.(-$exp['days']).' days ago' : $exp['days'].' days left')
-						.($exp['level'] == 'warn' ? ' – renewal failed? see /root/.acme.sh and "acme.sh --cron"' : ''));
+					continue;
 				}
+				// Revoked certificates keep their expiry date: ask the CRL of the CA (ISPConfig's weekly
+				// purge revokes certificates it does not know, see the le_cleanup check)
+				$rev = $exp['days'] < 0 ? null : autodiscover_le_cleanup::revocation($pem);
+				if($rev !== null && $rev['state'] == 'revoked') {
+					self::add($results, 'cert', 'fail', 'certificate for '.$what.' is REVOKED ('.$rev['msg'].'): issue it anew (docs/betrieb.md, "Zertifikate neu ausstellen")');
+					continue;
+				}
+				self::add($results, 'cert', $exp['level'], 'certificate for '.$what.': '.($exp['days'] < 0 ? 'expired '.(-$exp['days']).' days ago' : $exp['days'].' days left')
+					.($exp['level'] == 'warn' ? ' – renewal failed? see /root/.acme.sh and "acme.sh --cron"' : '')
+					.($rev !== null && $rev['state'] == 'unknown' ? ' (revocation not checked: '.$rev['msg'].')' : ''));
+			}
+		}
+
+		// ISPConfig purges Let's Encrypt certificates it does not know (weekly cron 800-letsencrypt_cleanup,
+		// revoked first, both on by default); only names on le_auto_cleanup_denylist survive
+		$purge = autodiscover_le_cleanup::state($cfg, isset($server['hostname']) ? $server['hostname'] : '');
+		if($purge !== null && !empty($purge['wanted'])) {
+			if(empty($purge['missing'])) {
+				self::add($results, 'le_cleanup', 'ok', 'ISPConfig certificate purge: '.implode(', ', $purge['wanted']).' on the list of certificates never purged');
+			} else {
+				self::add($results, 'le_cleanup', $purge['on'] ? 'warn' : 'ok',
+					($purge['on'] ? 'ISPConfig revokes and deletes Let\'s Encrypt certificates it does not know every week: ' : 'ISPConfig certificate purge is off, but ')
+					.implode(', ', $purge['missing']).' missing from "Domains that should never be purged" (System > Server Config > Web) – "cli.php enable" adds them');
 			}
 		}
 

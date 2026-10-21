@@ -14,6 +14,7 @@
 
 require_once __DIR__.'/acme.inc.php';
 require_once __DIR__.'/installer.php';
+require_once __DIR__.'/lecleanup.inc.php';
 // loaded now: the uninstall step removes the extension directory before the table step
 require_once __DIR__.'/provision.inc.php';
 
@@ -47,6 +48,9 @@ class autodiscover_remove {
 		if($exists($conf_dir.'/ssl/autoconfig.main')) {
 			$steps[] = array('acme', 'autoconfig.main', 'ecc');
 		}
+		// ISPConfig: the names go off the list of certificates never purged again (enable put them there)
+		$protected = autodiscover_le_cleanup::wanted($cfg, $hostname);
+		if(!empty($protected)) $steps[] = array('denylist', implode(',', $protected), '');
 		$steps[] = array('remote_user', 'autodiscover', '');
 		$steps[] = array('modules', 'autodiscover', '');
 		$steps[] = array('uninstall', 'autodiscover', '');
@@ -63,6 +67,7 @@ class autodiscover_remove {
 			case 'acme':
 				$name = $target == 'autoconfig.main' ? 'autoconfig.<domain> ('.trim((string)@file_get_contents($conf_dir.'/ssl/autoconfig.main')).')' : $target;
 				return 'acme.sh: stop renewing and delete the certificate '.$name.' ('.strtoupper($extra).'), if it is installed for this extension only';
+			case 'denylist': return 'ISPConfig: take '.str_replace(',', ', ', $target).' off the list of certificates never purged (System > Server Config > Web)';
 			case 'remote_user': return 'ISPConfig: delete the remote user "'.$target.'" and its sessions (on the master also those of the other servers, "'.$target.'_s<id>")';
 			case 'table': return 'ISPConfig: drop the table '.$target.' (API credentials for the other servers; master only)';
 			case 'modules': return 'ISPConfig: remove the module "'.$target.'" from the panel users';
@@ -100,6 +105,11 @@ class autodiscover_remove {
 					$dir = '/root/.acme.sh/'.$domain.($extra == 'ecc' ? '_ecc' : '');
 					if(preg_match('#^/root/\.acme\.sh/[a-z0-9.-]+(_ecc)?$#', $dir) && is_dir($dir)) exec('rm -rf '.escapeshellarg($dir));
 					$log[] = 'certificate '.$domain.' ('.$extra.') removed from acme.sh';
+					break;
+				case 'denylist':
+					$r = autodiscover_le_cleanup::release(explode(',', $target));
+					if($r === false) $log[] = 'list of certificates never purged not changed: server settings not readable';
+					elseif($r !== null) $log[] = str_replace(',', ', ', $target).' taken off the list of certificates never purged';
 					break;
 				case 'remote_user':
 					if(!$master_local) {

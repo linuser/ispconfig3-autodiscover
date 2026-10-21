@@ -52,7 +52,9 @@ Port 443 für etwas anderes gebraucht wird (z. B. eine Landingpage). So wurde es
      --key-file /etc/ispconfig-autodiscover/ssl/autodiscover.hoster.tld.key \
      --reloadcmd "systemctl reload nginx"
    ```
-3. `public_host` in `config.php` ändern und neu aktivieren (`cli.php enable`).
+3. `public_host` in `config.php` ändern und neu aktivieren (`cli.php enable`). Das trägt den Namen auch in
+   die ISPConfig-Liste „Domains, die nie bereinigt werden“ ein – ohne das widerruft ISPConfig das
+   Zertifikat am nächsten Sonntag (siehe [Betrieb](betrieb.md#ispconfig-bereinigt-fremde-zertifikate)).
 4. Die `_autodiscover._tcp`-Einträge der Maildomains auf den neuen Namen zeigen lassen – die Panel-Seite
    markiert alte Ziele als „zeigt woandershin“.
 

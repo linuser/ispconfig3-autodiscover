@@ -434,7 +434,8 @@ $plan = autodiscover_remove::plan(['public_host' => 'autodiscover.hoster.tld', '
     fn($p) => in_array($p, ["$cd/ssl/autodiscover.hoster.tld.crt", "$cd/signing/profile.crt", "$cd/ssl/autoconfig.main"], true));
 $check('purge: own certificates (TLS ecc, signing rsa, autoconfig) removed from acme.sh',
     array_slice($types($plan), 0, 3) === ['acme:autodiscover.hoster.tld:ecc', 'acme:autodiscover.hoster.tld:rsa', 'acme:autoconfig.main:ecc']);
-$check('purge: remote user, modules, uninstall, config dir', array_slice($types($plan), 3) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'table:autodiscover_provision', 'dir:' . $cd]);
+$check('purge: deny list entry, remote user, modules, uninstall, config dir', array_slice($types($plan), 3) === ['denylist:autodiscover.hoster.tld', 'remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'table:autodiscover_provision', 'dir:' . $cd]);
+$check('purge: describe names the deny list entries', str_contains(autodiscover_remove::describe(['denylist', 'a.de,autoconfig.*', ''], $cd), 'a.de, autoconfig.* off the list'));
 $check('purge: certificates first (they read the config dir), config dir last', $plan[0][0] === 'acme' && end($plan)[0] === 'dir');
 $plan = autodiscover_remove::plan([], 'server.hoster.tld', $cd, fn($p) => false);
 $check('purge: works without config', $types($plan) === ['remote_user:autodiscover', 'modules:autodiscover', 'uninstall:autodiscover', 'table:autodiscover_provision', 'dir:' . $cd]);
@@ -474,6 +475,37 @@ $res = [['id' => 'a', 'level' => 'ok', 'msg' => 'fine'], ['id' => 'b', 'level' =
 $check('check: worst level and quiet output', autodiscover_check::worst($res) === 'warn' && autodiscover_check::worst([]) === 'ok'
     && autodiscover_check::worst(array_merge($res, [['id' => 'c', 'level' => 'fail', 'msg' => 'x']])) === 'fail'
     && autodiscover_check::format($res, true) === "  WARN  hmm\n" && str_contains(autodiscover_check::format($res), '  OK    fine'));
+require_once __DIR__ . '/../autodiscover/install/lecleanup.inc.php';
+$lc = 'autodiscover_le_cleanup';
+$check('le cleanup: wanted names (own public_host, signing, autoconfig)', $lc::wanted(['public_host' => 'autodiscover.h.tld', 'autoconfig_tls' => true], 'server.h.tld') === ['autodiscover.h.tld', 'autoconfig.*']
+    && $lc::wanted(['public_host' => 'server.h.tld'], 'server.h.tld') === []
+    && $lc::wanted(['public_host' => 'Server.h.tld', 'profile_signing' => true], 'server.h.tld') === ['server.h.tld']
+    && $lc::wanted([], 'server.h.tld') === []);
+$check('le cleanup: list matching like ISPConfig ([server_name], globs, case)', $lc::covered('[server_name], mail.*', 'server.h.tld', 'server.h.tld')
+    && $lc::covered('[server_name]', 'SERVER.h.tld', 'server.h.tld') && $lc::covered('*.h.tld', 'autodiscover.h.tld')
+    && !$lc::covered('*.h.tld', 'autoconfig.*') && $lc::covered('autoconfig.*', 'autoconfig.*')
+    && !$lc::covered('[server_name]', 'autodiscover.h.tld', 'server.h.tld') && !$lc::covered('', 'a.b') && !$lc::covered('[server_name]', '', ''));
+$check('le cleanup: merged appends only what is missing, keeps the rest', $lc::merged('[server_name]', ['autodiscover.h.tld', 'autoconfig.*'], 'server.h.tld') === '[server_name], autodiscover.h.tld, autoconfig.*'
+    && $lc::merged('[server_name], autodiscover.h.tld, autoconfig.*', ['autodiscover.h.tld', 'autoconfig.*'], 'server.h.tld') === null
+    && $lc::merged('', ['a.de'], '') === 'a.de' && $lc::missing(' x.de ,,y.de', ['x.de', 'z.de']) === ['z.de'] && $lc::parse(',a, a ,b') === ['a', 'b']);
+$check('le cleanup: without removes only ours', $lc::without('[server_name], autodiscover.h.tld, autoconfig.*', ['autodiscover.h.tld', 'autoconfig.*']) === '[server_name]'
+    && $lc::without('[server_name]', ['autodiscover.h.tld']) === null && $lc::without('a.de', ['A.DE']) === '');
+$check('le cleanup: CRL url from the extension text, serial lookup in openssl output', $lc::crlUrlFromExtension("Full Name:\n  URI:http://ye1.c.lencr.org/4.crl\n") === 'http://ye1.c.lencr.org/4.crl'
+    && $lc::crlUrlFromExtension('nothing') === ''
+    && $lc::serialInCrlText("Revoked Certificates:\n    Serial Number: 058DD12F50C7B381781EC0131D3E01FE8603\n        Revocation Date: Sep 27 00:36:59 2026 GMT\n", '058dd12f50c7b381781ec0131d3e01fe8603')
+    && $lc::serialInCrlText("    Serial Number: 058DD12F50C7B381781EC0131D3E01FE8603\n", '58DD12F50C7B381781EC0131D3E01FE8603')
+    && !$lc::serialInCrlText("    Serial Number: 058DD12F50C7B381781EC0131D3E01FE8603\n", '8DD12F50C7B381781EC0131D3E01FE86') && !$lc::serialInCrlText('x', ''));
+$fetched = 0;
+$rev = $lc::revocation($pem30, function ($u) use (&$fetched) { $fetched++; return 'garbage'; });
+$check('le cleanup: certificate without CRL is unknown (nothing fetched), garbage is never revoked', $rev['state'] === 'unknown' && $fetched === 0 && $lc::revocation('nope')['state'] === 'unknown');
+$crl_cfg = $tmpdir(0700) . '/crl.cnf';
+file_put_contents($crl_cfg, "[req]\ndistinguished_name=dn\n[dn]\n[crl]\ncrlDistributionPoints=URI:http://crl.test/1.crl\n");
+$crt_crl = openssl_csr_sign(openssl_csr_new(['commonName' => 'crl.test'], $k, ['config' => $crl_cfg]), null, $k, 30, ['config' => $crl_cfg, 'x509_extensions' => 'crl']);
+openssl_x509_export($crt_crl, $pem_crl);
+$rev = $lc::revocation($pem_crl, function ($u) use (&$fetched) { $fetched++; return $u === 'http://crl.test/1.crl' ? 'garbage' : false; });
+$check('le cleanup: CRL url read from the certificate, unreadable CRL is unknown, unreachable CRL is unknown', $lc::crlUrl($pem_crl) === 'http://crl.test/1.crl'
+    && $rev['state'] === 'unknown' && $fetched === 1 && str_contains($rev['msg'], 'openssl')
+    && $lc::revocation($pem_crl, fn($u) => false)['state'] === 'unknown');
 require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
 echo "-- Backup and install log\n";
 $tzd = $tmpdir(0700);

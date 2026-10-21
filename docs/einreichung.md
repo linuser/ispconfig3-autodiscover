@@ -25,6 +25,7 @@
 | nginx | ✔ E2E und produktiv (server.hoster.tld) |
 | Apache mit PHP-FPM | ✔ E2E (macOS-Apache) und echte ISPConfig-Installation (3.3.2p1, Debian 13, Autoinstaller) |
 | Apache mit mod_fcgid (Rückfall ohne eigenen Pool) | ✔ echte ISPConfig-Installation |
+| Zusammenspiel mit der ISPConfig-Zertifikatsbereinigung (`800-letsencrypt_cleanup`, widerruft und löscht wöchentlich alle acme.sh-Zertifikate ohne Website) | ✔ seit 0.13.0: `enable` trägt `public_host` und `autoconfig.*` in `le_auto_cleanup_denylist` ein, `check` prüft Liste und CRL; Hinweis für ISPConfig: Extensions mit eigenen Zertifikaten brauchen das, eine Schnittstelle dafür fehlt |
 | Kompatibilität zu künftigen ISPConfig-Versionen | ✔ `cli.php check` prüft Version, Tabellen, Remote-API und Framework vor jeder Installation und täglich; neuere ISPConfig-Versionen warnen statt zu stoppen |
 | Distributionen | ✔ Debian 13, Ubuntu 24.04, AlmaLinux 10 (jeweils ISPConfig 3.3.2p1) |
 | Abgrenzung zum Core | ISPConfig bringt unter `interface/web/mail/autoconfig/` nur eine statische Outlook-Antwort auf dem Panel-Port mit (ohne Postfach-Prüfung, ohne Thunderbird/Apple); die Extension ersetzt oder ändert sie nicht |

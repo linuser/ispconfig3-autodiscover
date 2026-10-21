@@ -96,6 +96,9 @@ class autodiscover_installer extends extension_installer_base {
 			if(!$this->fetch_credentials()) return false;
 		}
 		$cfg = include $this->conf_dir.'/config.php';
+		// ISPConfig purges Let's Encrypt certificates it does not know (weekly, revoked first): protect ours
+		require_once $this->extension_basedir.'/autodiscover/install/lecleanup.inc.php';
+		$this->protect_certificates($cfg, $hostname);
 		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
 		$tls = array('enabled' => !empty($cfg['autoconfig_tls']), 'names' => array(), 'expires' => '');
 		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
@@ -607,6 +610,24 @@ class autodiscover_installer extends extension_installer_base {
 			file_put_contents(self::LOGROTATE, $content);
 			chmod(self::LOGROTATE, 0644);
 			$this->note('log rotation '.self::LOGROTATE.' written');
+		}
+	}
+
+	/**
+	 * Puts public_host and autoconfig.* on the ISPConfig list of certificates never purged
+	 * (web settings, le_auto_cleanup_denylist): the weekly cleanup of ISPConfig revokes and
+	 * deletes every acme.sh certificate that does not belong to a website otherwise.
+	 */
+	private function protect_certificates($cfg, $hostname) {
+		global $app;
+		$wanted = autodiscover_le_cleanup::wanted($cfg, $hostname);
+		if(empty($wanted)) return;
+		$new = autodiscover_le_cleanup::protect($wanted);
+		if($new === false) {
+			$this->note('ISPConfig: could not read the server settings, '.implode(', ', $wanted).' NOT protected from the weekly certificate purge');
+			$app->log('autodiscover: could not put '.implode(', ', $wanted).' on the list of certificates never purged (System > Server Config > Web)', LOGLEVEL_WARN);
+		} elseif($new !== null) {
+			$this->note('ISPConfig: '.implode(', ', $wanted).' put on the list of certificates never purged (web settings: "'.$new.'")');
 		}
 	}
 

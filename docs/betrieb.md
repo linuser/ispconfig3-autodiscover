@@ -88,6 +88,42 @@ Nimmt nur Domains auf, deren `autoconfig`-Eintrag schon auf den Server zeigt; ne
 nächsten täglichen Lauf (`/etc/cron.d/ispconfig-autodiscover`) dazu. Status und abgedeckte Namen stehen auf
 der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
 
+## ISPConfig bereinigt fremde Zertifikate
+
+ISPConfig 3.3 hat in der Server-Konfiguration (System → Server-Konfiguration → Web) die Option
+**„Unbenutzte Let's-Encrypt-Zertifikate automatisch bereinigen“**, standardmäßig an, zusammen mit
+**„Zertifikat vor dem Löschen widerrufen“**, ebenfalls standardmäßig an. Der wöchentliche Cron
+`800-letsencrypt_cleanup` (Sonntagnacht) hält nur die Zertifikate aktiver Websites für benutzt und
+**widerruft und löscht jedes andere acme.sh-Zertifikat** – also genau die der Extension: das
+TLS-Zertifikat eines eigenen `public_host`, das Signierzertifikat und das für `autoconfig.<domain>`. Die
+Kopien unter `/etc/ispconfig-autodiscover/ssl/` bleiben liegen, der Webserver liefert dann ein
+widerrufenes Zertifikat aus, und `acme.sh` kennt die Einträge nicht mehr.
+
+Geschützt sind nur Namen in **„Domains, die nie bereinigt werden“** (`le_auto_cleanup_denylist`,
+kommagetrennte Globs, `[server_name]` steht für den Servernamen). `cli.php enable` (auch nach `certs`
+und `signing`) trägt `public_host` und `autoconfig.*` dort ein; `cli.php check` warnt, wenn sie fehlen,
+und meldet ein widerrufenes Zertifikat als Fehler. Beim `purge` werden die Einträge wieder entfernt.
+
+### Zertifikate neu ausstellen
+
+Ist ein Zertifikat widerrufen (Check: `REVOKED`), zuerst die Liste prüfen (sonst passiert es am nächsten
+Sonntag wieder), dann neu ausstellen. Die acme.sh-Einträge sind nach einer Bereinigung weg, ein normales
+`--issue` genügt:
+
+```sh
+# TLS für einen eigenen public_host (die Extension stellt dieses Zertifikat nicht selbst aus)
+/root/.acme.sh/acme.sh --issue -d autodiscover.hoster.tld -w /usr/local/ispconfig/interface/acme --server letsencrypt
+/root/.acme.sh/acme.sh --install-cert -d autodiscover.hoster.tld --ecc \
+  --fullchain-file /etc/ispconfig-autodiscover/ssl/autodiscover.hoster.tld.crt \
+  --key-file /etc/ispconfig-autodiscover/ssl/autodiscover.hoster.tld.key \
+  --reloadcmd "systemctl reload nginx"
+# Signierzertifikat: stellt neu aus, sobald der acme.sh-Eintrag fehlt
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php signing
+# autoconfig.<domain>: certs erneuert nur bei geänderter Namensliste – die Kopie beiseitelegen erzwingt es
+mv /etc/ispconfig-autodiscover/ssl/autoconfig.crt /root/autoconfig.crt.alt
+php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
+```
+
 ## Antworten und ihre Bedeutung
 
 | Antwort | Bedeutung |

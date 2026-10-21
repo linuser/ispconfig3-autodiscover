@@ -63,7 +63,11 @@ Remote-Funktionen aus `web/<modul>/lib/classes/remote.d` lädt, das Extension-Fr
 PHP-FPM-Werte der Server-Konfiguration. `cli.php check` prüft das, dazu PHP-Version und -Erweiterungen des
 Responders, Webserver, Werkzeuge für die Sicherung, freien Platz, SELinux, einen konkurrierenden vhost für
 `public_host`, das Rate-Limiting, die **Ablaufdaten der Zertifikate** (Warnung ab 14 Tagen vorher – acme.sh
-verlängert still, ein Fehler fiele sonst erst bei den Clients auf) und im Multiserver-Setup die
+verlängert still, ein Fehler fiele sonst erst bei den Clients auf), ob ein Zertifikat laut **CRL der CA
+widerrufen** ist (Let's Encrypt beantwortet kein OCSP mehr; ein widerrufenes Zertifikat hat ein normales
+Ablaufdatum und fiele sonst nur bei den Clients auf), ob die eigenen Namen in der ISPConfig-Liste „Domains,
+die nie bereinigt werden“ stehen (sonst widerruft ISPConfig sie wöchentlich, siehe
+[Betrieb](betrieb.md#ispconfig-bereinigt-fremde-zertifikate)) und im Multiserver-Setup die
 MySQL-Root-Zugangsdaten des Masters. Außerdem gleicht er ein **selbstsigniertes Panel-Zertifikat** ab: bekommt
 das Panel ein neues, wird es neu gepinnt (auf dem Master sofort, auf den anderen Servern bei deren nächstem
 Check); hat das Panel inzwischen ein vertrauenswürdiges Zertifikat, fällt der Responder sofort auf die
@@ -133,11 +137,16 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
    Website PHP-FPM nutzt, wird es angelegt; `php-fpm -t`, dann Reload). Entsteht der Socket nicht, wird der
    Pool wieder entfernt, PHP-FPM neu gestartet und der Pool `apps` genutzt. Rechte von Konfiguration,
    Signierschlüssel und Cache auf diesen Benutzer setzen.
-5. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
-6. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
+5. `public_host` (bei eigenem Namen oder Signieren) und `autoconfig.*` (bei `autoconfig_tls`) in die
+   ISPConfig-Liste „Domains, die nie bereinigt werden“ eintragen (System → Server-Konfiguration → Web,
+   `le_auto_cleanup_denylist`, über den Master und das Datalog wie das Panel). ISPConfig widerruft und
+   löscht sonst **wöchentlich** jedes acme.sh-Zertifikat, das zu keiner aktiven Website gehört – siehe
+   [Betrieb](betrieb.md#ispconfig-bereinigt-fremde-zertifikate).
+6. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
+7. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
    `/var/lib/ispconfig-autodiscover` anlegen; den täglichen Cron-Job
    `/etc/cron.d/ispconfig-autodiscover` anlegen (Kompatibilitätscheck, mit `autoconfig_tls` auch `certs`).
-7. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
+8. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
 
 Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`).
