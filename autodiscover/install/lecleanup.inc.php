@@ -21,16 +21,31 @@
 class autodiscover_le_cleanup {
 
 	const SETTING = 'le_auto_cleanup_denylist';
-	const TIMEOUT = 15;
+	// per CRL; check runs before every install and daily, a server without outbound HTTP must not stall it
+	const TIMEOUT = 5;
+	// CRL shards of Let's Encrypt are a few hundred KB; anything near this is not a CRL
+	const MAX_BYTES = 16777216;
 
 	/** Patterns the list needs for the certificates this extension keeps in acme.sh. */
 	public static function wanted($cfg, $hostname) {
 		$want = array();
-		$public_host = isset($cfg['public_host']) ? strtolower(trim((string)$cfg['public_host'])) : '';
+		// host names only: the list is an INI value, a comma or a glob would change its meaning (see unprotectedHost)
+		$public_host = self::hostValid(isset($cfg['public_host']) ? $cfg['public_host'] : '') ? strtolower(trim((string)$cfg['public_host'])) : '';
 		// TLS certificate of an own public_host; the signing certificate (RSA) is for public_host in any case
 		if($public_host != '' && (strtolower($hostname) != $public_host || !empty($cfg['profile_signing']))) $want[] = $public_host;
 		if(!empty($cfg['autoconfig_tls'])) $want[] = 'autoconfig.*';
 		return $want;
+	}
+
+	/** A plain host name (what the list and acme.sh take). */
+	public static function hostValid($host) {
+		return (bool)preg_match('/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i', trim((string)$host));
+	}
+
+	/** public_host that wanted() had to leave out, '' if none: callers say so instead of staying silent. */
+	public static function unprotectedHost($cfg) {
+		$host = isset($cfg['public_host']) ? trim((string)$cfg['public_host']) : '';
+		return ($host !== '' && !self::hostValid($host)) ? $host : '';
 	}
 
 	/** The list as ISPConfig stores it: comma separated globs, "[server_name]" stands for the server name. */
@@ -111,7 +126,10 @@ class autodiscover_le_cleanup {
 		if($new === null) return null;
 		$all['web'][self::SETTING] = $new;
 		$db = $app->dbmaster ? $app->dbmaster : $app->db;
+		// datalogUpdate answers true even when the UPDATE failed (e.g. no right on server.config): read back
 		$db->datalogUpdate('server', array('config' => $app->ini_parser->get_ini_string($all)), 'server_id', $conf['server_id']);
+		$after = self::settings();
+		if($after === null || !isset($after['config']['web'][self::SETTING]) || $after['config']['web'][self::SETTING] !== $new) return false;
 		return $new;
 	}
 
@@ -137,16 +155,28 @@ class autodiscover_le_cleanup {
 	 */
 	public static function state($cfg, $hostname) {
 		$wanted = self::wanted($cfg, $hostname);
+		if(empty($wanted)) return array('on' => false, 'wanted' => array(), 'missing' => array());
 		$s = self::settings();
 		if($s === null) return null;
 		$web = isset($s['config']['web']) ? $s['config']['web'] : array();
 		$list = isset($web[self::SETTING]) ? $web[self::SETTING] : '';
 		return array(
-			// default of ISPConfig: on
-			'on' => !isset($web['le_auto_cleanup']) || $web['le_auto_cleanup'] != 'n',
+			'on' => self::purgeOn($web),
 			'wanted' => $wanted,
 			'missing' => self::missing($list, $wanted, $s['server_name']),
 		);
+	}
+
+	/** Is the purge on? Like the cron of ISPConfig: only an explicit 'y' counts (the panel default is 'y', a missing key is 'n'). */
+	public static function purgeOn($web) {
+		return isset($web['le_auto_cleanup']) && $web['le_auto_cleanup'] == 'y';
+	}
+
+	/** Next Update of a CRL from "openssl crl -nextupdate" output as a timestamp, null if absent or unreadable. */
+	public static function nextUpdate($text) {
+		if(!preg_match('/^nextUpdate=(.+)$/m', (string)$text, $m)) return null;
+		$t = strtotime(trim($m[1]));
+		return $t === false ? null : $t;
 	}
 
 	/** URL of the CRL named in the certificate (crlDistributionPoints), '' if none. */
@@ -168,36 +198,58 @@ class autodiscover_le_cleanup {
 		return (bool)preg_match('/^\s*Serial Number:\s*0*'.preg_quote($serial, '/').'\s*$/mi', (string)$text);
 	}
 
-	/** Fetches the CRL (DER or PEM) with a short timeout; false when it cannot be read. */
+	/** All PEM certificate blocks in a string (a chain file holds several). */
+	public static function pemBlocks($pem) {
+		preg_match_all('/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/s', (string)$pem, $m);
+		return $m[0];
+	}
+
+	/** Fetches the CRL (DER or PEM) with a short timeout and a size limit; false when it cannot be read. */
 	public static function fetch($url) {
 		$ctx = stream_context_create(array('http' => array('timeout' => self::TIMEOUT, 'ignore_errors' => false), 'https' => array('timeout' => self::TIMEOUT)));
-		$data = @file_get_contents($url, false, $ctx);
-		return ($data === false || $data === '') ? false : $data;
+		$data = @file_get_contents($url, false, $ctx, 0, self::MAX_BYTES);
+		return ($data === false || $data === '' || strlen($data) >= self::MAX_BYTES) ? false : $data;
 	}
 
 	/**
-	 * Revocation state of a certificate according to the CRL of its CA.
+	 * Revocation state of a certificate according to the CRL of its CA. The CRL is only
+	 * believed when its signature verifies against the issuer certificate, which has to be
+	 * in the chain ($pem after the leaf, or $issuers): the URL is plain http.
 	 * @param callable|null $fetch url => string|false (injectable for tests)
+	 * @param string $issuers PEM with the issuer certificate(s) if not part of $pem
+	 * @param int|null $now for tests
 	 * @return array{state: string, msg: string} state ok, revoked or unknown
 	 */
-	public static function revocation($pem, $fetch = null) {
-		$cert = @openssl_x509_parse((string)$pem);
+	public static function revocation($pem, $fetch = null, $issuers = '', $now = null) {
+		$blocks = self::pemBlocks($pem);
+		$cert = empty($blocks) ? false : @openssl_x509_parse($blocks[0]);
 		if(!$cert || !isset($cert['serialNumberHex']) || $cert['serialNumberHex'] === '') return array('state' => 'unknown', 'msg' => 'certificate not readable');
-		$url = self::crlUrl($pem);
+		$url = self::crlUrl($blocks[0]);
 		if($url == '') return array('state' => 'unknown', 'msg' => 'the certificate names no CRL');
+		$chain = array_merge(array_slice($blocks, 1), self::pemBlocks($issuers));
+		if(empty($chain)) return array('state' => 'unknown', 'msg' => 'issuer certificate missing in the file, the CRL cannot be verified');
 		$data = $fetch ? $fetch($url) : self::fetch($url);
 		if($data === false) return array('state' => 'unknown', 'msg' => 'CRL '.$url.' not reachable');
 		$tmp = tempnam(sys_get_temp_dir(), 'crl');
+		$ca = tempnam(sys_get_temp_dir(), 'crlca');
 		file_put_contents($tmp, $data);
+		file_put_contents($ca, implode("\n", $chain)."\n");
+		// the format follows from the content, error texts differ between OpenSSL versions
+		$form = strpos(ltrim($data), '-----BEGIN') === 0 ? 'PEM' : 'DER';
 		$text = array();
-		foreach(array('DER', 'PEM') as $form) {
-			exec('openssl crl -inform '.$form.' -noout -text -in '.escapeshellarg($tmp).' 2>/dev/null', $text, $ret);
-			if($ret == 0) break;
-		}
+		exec('openssl crl -inform '.$form.' -in '.escapeshellarg($tmp).' -CAfile '.escapeshellarg($ca).' -noout -nextupdate -text 2>&1', $text, $ret);
+		$out = implode("\n", $text);
+		$verified = $ret == 0 && strpos($out, 'verify OK') !== false;
 		unlink($tmp);
-		if($ret != 0) return array('state' => 'unknown', 'msg' => 'CRL '.$url.' not readable by openssl');
-		return self::serialInCrlText(implode("\n", $text), $cert['serialNumberHex'])
-			? array('state' => 'revoked', 'msg' => 'revoked according to '.$url)
+		unlink($ca);
+		if(!$verified) return array('state' => 'unknown', 'msg' => 'CRL '.$url.' not verifiable with the issuer certificate (unreadable or wrong signature)');
+		// a genuine but old CRL from before a revocation would pass the signature check
+		$next = self::nextUpdate($out);
+		if($next === null || $next < ($now === null ? time() : $now)) {
+			return array('state' => 'unknown', 'msg' => 'CRL '.$url.' is '.($next === null ? 'without Next Update' : 'stale (Next Update '.gmdate('Y-m-d H:i', $next).' UTC)').', an old copy?');
+		}
+		return self::serialInCrlText($out, $cert['serialNumberHex'])
+			? array('state' => 'revoked', 'msg' => 'revoked according to '.$url.' (signature verified)')
 			: array('state' => 'ok', 'msg' => 'not revoked ('.$url.')');
 	}
 }

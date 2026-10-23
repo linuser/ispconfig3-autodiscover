@@ -102,7 +102,10 @@ widerrufenes Zertifikat aus, und `acme.sh` kennt die Einträge nicht mehr.
 Geschützt sind nur Namen in **„Domains, die nie bereinigt werden“** (`le_auto_cleanup_denylist`,
 kommagetrennte Globs, `[server_name]` steht für den Servernamen). `cli.php enable` (auch nach `certs`
 und `signing`) trägt `public_host` und `autoconfig.*` dort ein; `cli.php check` warnt, wenn sie fehlen,
-und meldet ein widerrufenes Zertifikat als Fehler. Beim `purge` werden die Einträge wieder entfernt.
+und meldet ein widerrufenes Zertifikat als Fehler. Die CRL wird nur geglaubt, wenn ihre Signatur gegen das
+Aussteller-Zertifikat aus der Kette stimmt und ihr „Next Update“ noch nicht erreicht ist (die URL ist
+unverschlüsseltes HTTP, eine alte echte CRL von vor dem Widerruf zählt nicht); höchstens 16 MB, 5 Sekunden
+je CRL. Ohne ausgehendes HTTP steht am Zertifikat nur „revocation not checked“. Beim `purge` werden die Einträge wieder entfernt.
 
 ### Zertifikate neu ausstellen
 

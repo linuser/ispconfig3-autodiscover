@@ -264,6 +264,8 @@ class autodiscover_check {
 			if(!empty($cfg['autoconfig_tls']) && is_file($dir.'/ssl/autoconfig.crt')) $certs['HTTPS autoconfig.<domain>'] = $dir.'/ssl/autoconfig.crt';
 			$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $dir.'/signing';
 			if(!empty($cfg['profile_signing']) && is_file($signing.'/profile.crt')) $certs['signing of Apple profiles'] = $signing.'/profile.crt';
+			// the signing certificate keeps its chain in a file of its own; the others are full chains
+			$chains = array('signing of Apple profiles' => $signing.'/chain.crt');
 			foreach($certs as $what => $file) {
 				$pem = @file_get_contents($file);
 				$exp = self::certExpiry($pem);
@@ -273,19 +275,25 @@ class autodiscover_check {
 				}
 				// Revoked certificates keep their expiry date: ask the CRL of the CA (ISPConfig's weekly
 				// purge revokes certificates it does not know, see the le_cleanup check)
-				$rev = $exp['days'] < 0 ? null : autodiscover_le_cleanup::revocation($pem);
+				$rev = $exp['days'] < 0 ? null : autodiscover_le_cleanup::revocation($pem, null, isset($chains[$what]) ? (string)@file_get_contents($chains[$what]) : '');
 				if($rev !== null && $rev['state'] == 'revoked') {
 					self::add($results, 'cert', 'fail', 'certificate for '.$what.' is REVOKED ('.$rev['msg'].'): issue it anew (docs/betrieb.md, "Zertifikate neu ausstellen")');
 					continue;
 				}
+				// a self-signed certificate (panel without Let's Encrypt) has no CRL, nothing to say about it
+				$note = $rev !== null && $rev['state'] == 'unknown' && !autodiscover_installer::is_self_signed($pem);
 				self::add($results, 'cert', $exp['level'], 'certificate for '.$what.': '.($exp['days'] < 0 ? 'expired '.(-$exp['days']).' days ago' : $exp['days'].' days left')
 					.($exp['level'] == 'warn' ? ' – renewal failed? see /root/.acme.sh and "acme.sh --cron"' : '')
-					.($rev !== null && $rev['state'] == 'unknown' ? ' (revocation not checked: '.$rev['msg'].')' : ''));
+					.($note ? ' (revocation not checked: '.$rev['msg'].')' : ''));
 			}
 		}
 
 		// ISPConfig purges Let's Encrypt certificates it does not know (weekly cron 800-letsencrypt_cleanup,
 		// revoked first, both on by default); only names on le_auto_cleanup_denylist survive
+		$bad_host = autodiscover_le_cleanup::unprotectedHost($cfg);
+		if($bad_host !== '') {
+			self::add($results, 'le_cleanup', 'warn', 'public_host "'.$bad_host.'" is not a plain host name: it cannot be put on the list of certificates never purged, fix it in /etc/ispconfig-autodiscover/config.php');
+		}
 		$purge = autodiscover_le_cleanup::state($cfg, isset($server['hostname']) ? $server['hostname'] : '');
 		if($purge !== null && !empty($purge['wanted'])) {
 			if(empty($purge['missing'])) {

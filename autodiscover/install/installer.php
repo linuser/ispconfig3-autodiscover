@@ -620,12 +620,17 @@ class autodiscover_installer extends extension_installer_base {
 	 */
 	private function protect_certificates($cfg, $hostname) {
 		global $app;
+		$bad_host = autodiscover_le_cleanup::unprotectedHost($cfg);
+		if($bad_host !== '') {
+			$this->note('ISPConfig: public_host "'.$bad_host.'" is not a plain host name, NOT protected from the weekly certificate purge');
+			$app->log('autodiscover: public_host "'.$bad_host.'" is not a plain host name, not put on the list of certificates never purged', LOGLEVEL_WARN);
+		}
 		$wanted = autodiscover_le_cleanup::wanted($cfg, $hostname);
 		if(empty($wanted)) return;
 		$new = autodiscover_le_cleanup::protect($wanted);
 		if($new === false) {
-			$this->note('ISPConfig: could not read the server settings, '.implode(', ', $wanted).' NOT protected from the weekly certificate purge');
-			$app->log('autodiscover: could not put '.implode(', ', $wanted).' on the list of certificates never purged (System > Server Config > Web)', LOGLEVEL_WARN);
+			$this->note('ISPConfig: '.implode(', ', $wanted).' NOT protected from the weekly certificate purge (server settings not readable or not writable), add them by hand: System > Server Config > Web > "Domains that should never be purged"');
+			$app->log('autodiscover: could not put '.implode(', ', $wanted).' on the list of certificates never purged, add them by hand (System > Server Config > Web)', LOGLEVEL_WARN);
 		} elseif($new !== null) {
 			$this->note('ISPConfig: '.implode(', ', $wanted).' put on the list of certificates never purged (web settings: "'.$new.'")');
 		}

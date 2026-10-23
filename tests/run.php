@@ -498,14 +498,68 @@ $check('le cleanup: CRL url from the extension text, serial lookup in openssl ou
 $fetched = 0;
 $rev = $lc::revocation($pem30, function ($u) use (&$fetched) { $fetched++; return 'garbage'; });
 $check('le cleanup: certificate without CRL is unknown (nothing fetched), garbage is never revoked', $rev['state'] === 'unknown' && $fetched === 0 && $lc::revocation('nope')['state'] === 'unknown');
-$crl_cfg = $tmpdir(0700) . '/crl.cnf';
-file_put_contents($crl_cfg, "[req]\ndistinguished_name=dn\n[dn]\n[crl]\ncrlDistributionPoints=URI:http://crl.test/1.crl\n");
-$crt_crl = openssl_csr_sign(openssl_csr_new(['commonName' => 'crl.test'], $k, ['config' => $crl_cfg]), null, $k, 30, ['config' => $crl_cfg, 'x509_extensions' => 'crl']);
-openssl_x509_export($crt_crl, $pem_crl);
-$rev = $lc::revocation($pem_crl, function ($u) use (&$fetched) { $fetched++; return $u === 'http://crl.test/1.crl' ? 'garbage' : false; });
-$check('le cleanup: CRL url read from the certificate, unreadable CRL is unknown, unreachable CRL is unknown', $lc::crlUrl($pem_crl) === 'http://crl.test/1.crl'
-    && $rev['state'] === 'unknown' && $fetched === 1 && str_contains($rev['msg'], 'openssl')
-    && $lc::revocation($pem_crl, fn($u) => false)['state'] === 'unknown');
+$check('le cleanup: public_host with a comma or glob never reaches the INI list', $lc::wanted(['public_host' => 'a.de, *'], 'h') === [] && $lc::wanted(['public_host' => 'auto*.de'], 'h') === []);
+// A small CA with the openssl CLI: leaf with CRL distribution point, revoked in a signed CRL
+$cad = $tmpdir(0700);
+$ca_key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+$ca_crt = openssl_csr_sign(openssl_csr_new(['commonName' => 'test CA'], $ca_key), null, $ca_key, 2, [], 1);
+openssl_x509_export($ca_crt, $ca_pem);
+openssl_pkey_export($ca_key, $ca_key_pem);
+file_put_contents("$cad/ca.crt", $ca_pem);
+file_put_contents("$cad/ca.key", $ca_key_pem);
+file_put_contents("$cad/ext.cnf", "[req]\ndistinguished_name=dn\n[dn]\n[crl]\ncrlDistributionPoints=URI:http://crl.test/1.crl\n");
+$leaf = fn($cn, $serial) => openssl_csr_sign(openssl_csr_new(['commonName' => $cn], $k, ['config' => "$cad/ext.cnf"]), $ca_crt, $ca_key, 1, ['config' => "$cad/ext.cnf", 'x509_extensions' => 'crl'], $serial);
+openssl_x509_export($leaf('revoked.test', 0x1A2B), $pem_bad);
+openssl_x509_export($leaf('fine.test', 0x1A2C), $pem_good);
+file_put_contents("$cad/bad.crt", $pem_bad);
+file_put_contents("$cad/index.txt", '');
+file_put_contents("$cad/crlnumber", "01\n");
+file_put_contents("$cad/ca.cnf", "[ca]\ndefault_ca=x\n[x]\ndatabase=$cad/index.txt\ncrlnumber=$cad/crlnumber\ndefault_md=sha256\ndefault_crl_days=1\nprivate_key=$cad/ca.key\ncertificate=$cad/ca.crt\n");
+exec('openssl ca -config ' . escapeshellarg("$cad/ca.cnf") . ' -revoke ' . escapeshellarg("$cad/bad.crt") . ' 2>&1 && openssl ca -config ' . escapeshellarg("$cad/ca.cnf") . ' -gencrl -out ' . escapeshellarg("$cad/crl.pem") . ' 2>&1', $crl_out, $crl_ret);
+$crl_pem = $crl_ret === 0 ? file_get_contents("$cad/crl.pem") : '';
+$check('le cleanup: test CA could issue a CRL (openssl ca)', $crl_ret === 0 && str_contains($crl_pem, 'BEGIN X509 CRL'));
+$serve = fn($body) => function ($u) use ($body) { return $u === 'http://crl.test/1.crl' ? $body : false; };
+$check('le cleanup: CRL url read from the certificate', $lc::crlUrl($pem_good) === 'http://crl.test/1.crl');
+$check('le cleanup: revoked serial found in a CRL whose signature verifies (chain in the file or passed separately)',
+    $lc::revocation($pem_bad . "\n" . $ca_pem, $serve($crl_pem))['state'] === 'revoked'
+    && $lc::revocation($pem_bad, $serve($crl_pem), $ca_pem)['state'] === 'revoked'
+    && $lc::revocation($pem_good . "\n" . $ca_pem, $serve($crl_pem))['state'] === 'ok');
+$other_key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+openssl_x509_export(openssl_csr_sign(openssl_csr_new(['commonName' => 'other CA'], $other_key), null, $other_key, 2, [], 2), $other_pem);
+$rev = $lc::revocation($pem_bad . "\n" . $other_pem, $serve($crl_pem));
+$check('le cleanup: a CRL that does not verify against the issuer is never believed (unknown, not revoked, not ok)',
+    $rev['state'] === 'unknown' && str_contains($rev['msg'], 'not verifiable')
+    && $lc::revocation($pem_bad . "\n" . $ca_pem, $serve('garbage'))['state'] === 'unknown'
+    && $lc::revocation($pem_bad . "\n" . $ca_pem, fn($u) => false)['state'] === 'unknown');
+$fetched = 0;
+$rev = $lc::revocation($pem_bad, function ($u) use (&$fetched) { $fetched++; return 'x'; });
+$check('le cleanup: without the issuer certificate nothing is fetched and the state is unknown', $rev['state'] === 'unknown' && $fetched === 0 && str_contains($rev['msg'], 'issuer'));
+$check('le cleanup: purge is on only with an explicit y (missing key = off, like the ISPConfig cron)', $lc::purgeOn(['le_auto_cleanup' => 'y']) && !$lc::purgeOn(['le_auto_cleanup' => 'n']) && !$lc::purgeOn([]) && !$lc::purgeOn(['le_auto_cleanup' => '']));
+$check('le cleanup: invalid public_host is named, not silently dropped', $lc::unprotectedHost(['public_host' => 'Autodiscover.fox1.de.']) === 'Autodiscover.fox1.de.'
+    && $lc::unprotectedHost(['public_host' => 'autodiscover.fox1.de']) === '' && $lc::unprotectedHost([]) === '' && $lc::hostValid('A.DE') && !$lc::hostValid('a..de') && !$lc::hostValid('a.de,b'));
+$check('le cleanup: Next Update parsed from openssl output', abs($lc::nextUpdate("verify OK\nnextUpdate=Oct 24 08:16:14 2026 GMT\nlastUpdate=x") - gmmktime(8, 16, 14, 10, 24, 2026)) < 2
+    && $lc::nextUpdate('verify OK') === null && $lc::nextUpdate('nextUpdate=garbage') === null);
+$rev = $lc::revocation($pem_good . "\n" . $ca_pem, $serve($crl_pem), '', time() + 3 * 86400);
+$check('le cleanup: a CRL past its Next Update is not believed (unknown, not ok)', $rev['state'] === 'unknown' && str_contains($rev['msg'], 'stale'));
+// root -> intermediate -> leaf: the CRL is signed by the intermediate, the chain file holds intermediate and root
+$int_key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+file_put_contents("$cad/int.cnf", "[req]\ndistinguished_name=dn\n[dn]\n[ca_ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n");
+$int_crt = openssl_csr_sign(openssl_csr_new(['commonName' => 'test intermediate'], $int_key, ['config' => "$cad/int.cnf"]), $ca_crt, $ca_key, 2, ['config' => "$cad/int.cnf", 'x509_extensions' => 'ca_ext'], 5);
+openssl_x509_export($int_crt, $int_pem);
+openssl_pkey_export($int_key, $int_key_pem);
+file_put_contents("$cad/int.crt", $int_pem);
+file_put_contents("$cad/int.key", $int_key_pem);
+openssl_x509_export(openssl_csr_sign(openssl_csr_new(['commonName' => 'leaf2.test'], $k, ['config' => "$cad/ext.cnf"]), $int_crt, $int_key, 1, ['config' => "$cad/ext.cnf", 'x509_extensions' => 'crl'], 0x2B2B), $pem_leaf2);
+file_put_contents("$cad/leaf2.crt", $pem_leaf2);
+file_put_contents("$cad/index2.txt", '');
+file_put_contents("$cad/crlnumber2", "01\n");
+file_put_contents("$cad/int-ca.cnf", "[ca]\ndefault_ca=x\n[x]\ndatabase=$cad/index2.txt\ncrlnumber=$cad/crlnumber2\ndefault_md=sha256\ndefault_crl_days=1\nprivate_key=$cad/int.key\ncertificate=$cad/int.crt\n");
+exec('openssl ca -config ' . escapeshellarg("$cad/int-ca.cnf") . ' -revoke ' . escapeshellarg("$cad/leaf2.crt") . ' 2>&1 && openssl ca -config ' . escapeshellarg("$cad/int-ca.cnf") . ' -gencrl -out ' . escapeshellarg("$cad/crl2.pem") . ' 2>&1', $crl2_out, $crl2_ret);
+$crl2_pem = $crl2_ret === 0 ? file_get_contents("$cad/crl2.pem") : '';
+$check('le cleanup: chain with intermediate and root verifies the CRL of the intermediate; root alone does not', $crl2_ret === 0
+    && $lc::revocation($pem_leaf2 . "\n" . $int_pem . "\n" . $ca_pem, $serve($crl2_pem))['state'] === 'revoked'
+    && $lc::revocation($pem_leaf2 . "\n" . $ca_pem, $serve($crl2_pem))['state'] === 'unknown');
+$check('le cleanup: pem blocks split a chain file', count($lc::pemBlocks($pem_bad . "\n" . $ca_pem)) === 2 && $lc::pemBlocks('x') === []);
 require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
 echo "-- Backup and install log\n";
 $tzd = $tmpdir(0700);
