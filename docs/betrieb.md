@@ -105,7 +105,7 @@ und `signing`) trägt `public_host` und `autoconfig.*` dort ein; `cli.php check`
 und meldet ein widerrufenes Zertifikat als Fehler. Die CRL wird nur geglaubt, wenn ihre Signatur gegen das
 Aussteller-Zertifikat aus der Kette stimmt und ihr „Next Update“ noch nicht erreicht ist (die URL ist
 unverschlüsseltes HTTP, eine alte echte CRL von vor dem Widerruf zählt nicht); höchstens 16 MB, 5 Sekunden
-je CRL. Ohne ausgehendes HTTP steht am Zertifikat nur „revocation not checked“. Beim `purge` werden die Einträge wieder entfernt.
+je CRL, keine Weiterleitungen, nur die http(s)-URL aus dem Zertifikat. Ohne ausgehendes HTTP steht am Zertifikat nur „revocation not checked“. Beim `purge` werden die Einträge wieder entfernt.
 
 ### Zertifikate neu ausstellen
 

@@ -230,6 +230,10 @@ $verified = openssl_cms_verify($sd . '/signed.der', 0, $sd . '/signer.pem', [$sd
 $check('sign: signature verifies up to the root (intermediate included)', $verified === true);
 $unsigned = $r->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', true)->body;
 $check('sign: signed content is the same profile', $verified && file_get_contents($sd . '/content.xml') === $unsigned);
+require_once __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/page.inc.php';
+$check('preview: plist unwrapped from the signed profile, unsigned passed through, junk empty',
+    autodiscover_unwrap_profile(file_get_contents($sd . '/signed.der')) === file_get_contents($sd . '/content.xml')
+    && autodiscover_unwrap_profile("<?xml version=\"1.0\"?><plist/>") === "<?xml version=\"1.0\"?><plist/>" && autodiscover_unwrap_profile("\x30\x82junk") === '' && autodiscover_unwrap_profile('') === '');
 $check('sign: signer is the leaf certificate', $verified && str_contains((string) file_get_contents($sd . '/signer.pem'), trim(explode("\n", trim($leaf_pem))[1])));
 $check('sign: no temp files left', count(glob($sd . '/plist*')) + count(glob($sd . '/signed*')) === 1);
 $cmds = autodiscover_profile_signing::commands('autodiscover.hoster.tld', '/etc/x/signing', 'ispautodiscover');
@@ -576,6 +580,9 @@ $crl2_pem = $crl2_ret === 0 ? file_get_contents("$cad/crl2.pem") : '';
 $check('le cleanup: chain with intermediate and root verifies the CRL of the intermediate; root alone does not', $crl2_ret === 0
     && $lc::revocation($pem_leaf2 . "\n" . $int_pem . "\n" . $ca_pem, $serve($crl2_pem))['state'] === 'revoked'
     && $lc::revocation($pem_leaf2 . "\n" . $ca_pem, $serve($crl2_pem))['state'] === 'unknown');
+$fo = $lc::fetchOptions();
+$check('le cleanup: CRL fetch follows no redirect and takes http(s) only', $fo['http']['follow_location'] === 0 && $fo['http']['max_redirects'] === 0 && $fo['https']['follow_location'] === 0
+    && $lc::fetch('file:///etc/passwd') === false && $lc::fetch('ftp://x/') === false);
 $check('le cleanup: pem blocks split a chain file', count($lc::pemBlocks($pem_bad . "\n" . $ca_pem)) === 2 && $lc::pemBlocks('x') === []);
 echo "-- Root-only extension files (cron)\n";
 $w = autodiscover_installer::cron_wrapper('/usr/local/ispconfig/extensions/autodiscover');

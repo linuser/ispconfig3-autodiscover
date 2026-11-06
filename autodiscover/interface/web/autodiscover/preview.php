@@ -127,6 +127,8 @@ function autodiscover_preview_request($client, $email, $domain, $public_host) {
 /** The values a client takes from the answer: server, port, encryption, user name. */
 function autodiscover_preview_values($client, $body, $h) {
 	$values = array();
+	// a signed profile is DER with the plist inside: the values are the same
+	if($client == 'apple') $body = autodiscover_unwrap_profile($body);
 	libxml_use_internal_errors(true);
 	$xml = @simplexml_load_string($body, 'SimpleXMLElement', LIBXML_NONET);
 	if(!$xml) return $values;

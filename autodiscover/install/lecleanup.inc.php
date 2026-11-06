@@ -206,9 +206,18 @@ class autodiscover_le_cleanup {
 
 	/** Fetches the CRL (DER or PEM) with a short timeout and a size limit; false when it cannot be read. */
 	public static function fetch($url) {
-		$ctx = stream_context_create(array('http' => array('timeout' => self::TIMEOUT, 'ignore_errors' => false), 'https' => array('timeout' => self::TIMEOUT)));
+		// only the URL the certificate names: no redirects (they could point anywhere, even at
+		// this host), no other schemes
+		if(!preg_match('#^https?://#i', (string)$url)) return false;
+		$ctx = stream_context_create(self::fetchOptions());
 		$data = @file_get_contents($url, false, $ctx, 0, self::MAX_BYTES);
 		return ($data === false || $data === '' || strlen($data) >= self::MAX_BYTES) ? false : $data;
+	}
+
+	/** Stream context options of fetch(): short timeout, no redirects. */
+	public static function fetchOptions() {
+		$http = array('timeout' => self::TIMEOUT, 'ignore_errors' => false, 'follow_location' => 0, 'max_redirects' => 0, 'user_agent' => 'ispconfig-autodiscover-check');
+		return array('http' => $http, 'https' => $http);
 	}
 
 	/**

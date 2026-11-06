@@ -91,3 +91,15 @@ function autodiscover_public() {
 		'profile_signing' => isset($public['profile_signing']) && is_array($public['profile_signing']) ? $public['profile_signing'] : array(),
 	);
 }
+
+/**
+ * The plist inside a signed Apple profile (CMS SignedData, DER, content attached) for the
+ * preview; an unsigned profile is returned as it is. '' when no plist is in there.
+ */
+function autodiscover_unwrap_profile($body) {
+	$body = (string)$body;
+	if(ltrim($body) === '' ) return '';
+	if(ltrim($body)[0] == '<') return $body;
+	// the profile ends with a newline after </plist>; what follows in the DER is a tag byte, never 0x0a
+	return preg_match('#<\?xml.*?</plist>\n?#s', $body, $m) ? $m[0] : '';
+}
