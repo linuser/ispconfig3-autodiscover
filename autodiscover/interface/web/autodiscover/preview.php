@@ -57,7 +57,7 @@ if($email != '' && $public_host != '') {
 		$app->tpl->setVar('error', $h($wb['not_own_domain_txt']));
 	} else {
 		$domain = strtolower(substr($email, strpos($email, '@') + 1));
-		$res = autodiscover_preview_request($client, $email, $domain, $public_host);
+		$res = autodiscover_preview_request($client, $email, $domain, $public_host, isset($public['autoconfig_tls']['names']) ? (array)$public['autoconfig_tls']['names'] : array());
 		$app->tpl->setVar(array(
 			'show_result' => 1,
 			'request' => $h($res['request']),
@@ -82,7 +82,7 @@ $app->tpl_defaults();
 $app->tpl->pparse();
 
 /** Requests the responder like the client, but connects to 127.0.0.1. */
-function autodiscover_preview_request($client, $email, $domain, $public_host) {
+function autodiscover_preview_request($client, $email, $domain, $public_host, $tls_names = array()) {
 	$from_responder = false;
 	$opts = array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
 		CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$from_responder) {
@@ -90,10 +90,12 @@ function autodiscover_preview_request($client, $email, $domain, $public_host) {
 			return strlen($line);
 		});
 	if($client == 'thunderbird' || $client == 'android') {
-		// Thunderbird falls back to plain HTTP for autoconfig.<domain>; Thunderbird for
-		// Android (K-9) does the same, but without the address (includeEmailAddress = false)
-		$url = 'http://autoconfig.'.$domain.'/mail/config-v1.1.xml'.($client == 'thunderbird' ? '?emailaddress='.rawurlencode($email) : '');
-		$opts[CURLOPT_RESOLVE] = array('autoconfig.'.$domain.':80:127.0.0.1');
+		// Thunderbird asks autoconfig.<domain> over HTTPS (certificate from autoconfig_tls), plain
+		// HTTP only in legacy mode; Thunderbird for Android (K-9) asks without the address
+		// (includeEmailAddress = false). Same as the clients: HTTPS when the certificate covers the name.
+		$https = in_array('autoconfig.'.$domain, $tls_names, true);
+		$url = ($https ? 'https' : 'http').'://autoconfig.'.$domain.'/mail/config-v1.1.xml'.($client == 'thunderbird' ? '?emailaddress='.rawurlencode($email) : '');
+		$opts[CURLOPT_RESOLVE] = array('autoconfig.'.$domain.':'.($https ? 443 : 80).':127.0.0.1');
 		$request = 'GET '.$url;
 	} elseif($client == 'outlook') {
 		$url = 'https://'.$public_host.'/autodiscover/autodiscover.xml';

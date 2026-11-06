@@ -4,11 +4,13 @@
 
 `HOST` = `public_host`, `IP` = IP des Servers, `ADR` = eine Adresse einer Maildomain.
 
-Thunderbird (HTTP über `autoconfig.<domain>`, auch ohne DNS-Eintrag testbar):
+Thunderbird (HTTPS über `autoconfig.<domain>`, mit `autoconfig_tls`; auch ohne DNS-Eintrag testbar):
 
 ```sh
-curl -s -H "Host: autoconfig.kunde.de" "http://IP/mail/config-v1.1.xml?emailaddress=ADR"
+curl -s --resolve "autoconfig.kunde.de:443:IP" "https://autoconfig.kunde.de/mail/config-v1.1.xml?emailaddress=ADR"
 ```
+
+Über HTTP antwortet der Responder nur mit `autoconfig_http => true` (sonst 403).
 
 Outlook:
 
@@ -56,8 +58,8 @@ eingeben, die Einstellungen holt die App über `autoconfig.<domain>` selbst (auf
 - **Thunderbird für Android** (früher K-9 Mail) nutzt dieselbe Autoconfig wie Thunderbird: nur Adresse und
   Passwort eingeben. Die App fragt `autoconfig.<domain>` zuerst per HTTPS, dann per HTTP und **ohne** die
   Adresse an (so im Quellcode der App, `includeEmailAddress = false`); der Responder antwortet dann anhand
-  des Hostnamens mit `%EMAILADDRESS%` als Benutzername. Weil die Antwort über HTTP kommt, kann die App sie als
-  nicht verifiziert kennzeichnen.
+  des Hostnamens mit `%EMAILADDRESS%` als Benutzername. Über HTTPS (`autoconfig_tls`) gelten die Werte in der
+  App als verifiziert; ohne HTTPS und ohne `autoconfig_http` bekommt sie keine Antwort.
 - **Gmail, Samsung E-Mail** und andere Android-Apps haben keine automatische Einrichtung für eigene Domains
   (Android kennt kein Gegenstück zum Apple-Konfigurationsprofil). Dafür gibt es die **Einrichtungsseite**
   `https://<public_host>/setup?email=<adresse>` mit allen Werten und kurzen Anleitungen, auf Deutsch oder
@@ -140,7 +142,7 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
 | Outlook: `<ErrorCode>600</ErrorCode>` | dasselbe für Outlook |
 | 404 ohne Text | Pfad oder Hostname wird nicht bedient (z. B. Apple-Profil über HTTP) |
 | 302 auf `https://HOST/…` | Outlook über HTTP, wird bewusst auf HTTPS umgeleitet |
-| 403 `HTTPS required` | Apple-Profil bzw. Autodiscover v2 über HTTP |
+| 403 `HTTPS required` | Apple-Profil bzw. Autodiscover v2 über HTTP; mit Zusatz `autoconfig_http is off`: Thunderbird-Autoconfig über HTTP, siehe [Konfiguration](konfiguration.md) |
 | 503 `Temporarily unavailable` | Remote-API nicht erreichbar oder Login falsch, siehe Logs |
 | 429 `Too many requests` | zu viele Anfragen von dieser Adresse (`rate_limit`); `Retry-After` sagt, wie viele Sekunden bis zur nächsten erlaubten Anfrage. Im Log einmal pro Zeitfenster: `autodiscover: rate limit reached for <IP>` |
 

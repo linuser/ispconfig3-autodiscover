@@ -137,8 +137,8 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
    diesem Zertifikat, die Prüfung bleibt an.
 4. Systembenutzer `ispautodiscover` und PHP-FPM-Pool anlegen (fehlt das Socket-Verzeichnis, weil noch keine
    Website PHP-FPM nutzt, wird es angelegt; `php-fpm -t`, dann Reload). Entsteht der Socket nicht, wird der
-   Pool wieder entfernt, PHP-FPM neu gestartet und der Pool `apps` genutzt. Rechte von Konfiguration,
-   Signierschlüssel und Cache auf diesen Benutzer setzen.
+   Pool wieder entfernt, PHP-FPM neu gestartet und `enable` bricht mit dem Grund ab (Pool `apps` nur mit
+   `shared_pool`). Rechte von Konfiguration, Signierschlüssel und Cache auf diesen Benutzer setzen.
 5. `public_host` (bei eigenem Namen oder Signieren) und `autoconfig.*` (bei `autoconfig_tls`) in die
    ISPConfig-Liste „Domains, die nie bereinigt werden“ eintragen (System → Server-Konfiguration → Web,
    `le_auto_cleanup_denylist`, über den Master und das Datalog wie das Panel). ISPConfig widerruft und

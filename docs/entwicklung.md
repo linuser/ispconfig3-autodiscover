@@ -6,7 +6,11 @@
 autodiscover/                      Extension-Paket
   version                          Versionsnummer
   install/installer.php            Klasse autodiscover_installer (enable/disable/uninstall)
-  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|certs|signing|purge
+  install/cli.php                  Kommandozeile install|enable|disable|uninstall|status|check|certs|signing|purge|client-access
+  install/check.inc.php            Kompatibilitätscheck (Version, Tabellen, Framework, Pool, Zertifikate, CRL, Deny-Liste)
+  install/lecleanup.inc.php        ISPConfig-Zertifikatsbereinigung: Deny-Liste schreiben, CRL prüfen
+  install/backup.inc.php           Sicherung von ISPConfig und Datenbank vor install/uninstall
+  install/journal.inc.php          Protokoll /var/log/ispconfig-autodiscover.log
   install/autoconfig_tls.inc.php   Zertifikat für autoconfig.<domain> (Namen, DNS-Prüfung, acme.sh, vhost-Block)
   install/profile_signing.inc.php  Zertifikat zum Signieren der Apple-Profile (acme.sh, RSA)
   install/remove.inc.php           vollständiges Entfernen (cli.php purge): Plan und Ausführung
@@ -17,6 +21,9 @@ autodiscover/                      Extension-Paket
   interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), preview.php (Vorschau), info.php (Info), Sprachdateien
     js/qrcode.js                   qrcode-generator 2.0.4 (MIT), QR-Codes in der Vorschau
     lib/about.conf.php             Autor, Website, Lizenz für die Info-Seite
+    lib/page.inc.php               gemeinsame Teile der Panel-Seiten (Zugriff, Scoping, curl, Profil entpacken)
+    lib/servers.inc.php            Multiserver-Status für die Info-Seite
+    lib/module.conf.php            Modul-Definition für das Panel-Menü
     lib/dns_check.inc.php          Auswertung der DNS-Einträge (ok / zeigt woandershin / fehlt), ohne DNS testbar
     lib/classes/remote.d/          Remote-API-Funktion autodiscover_lookup
     lib/remote.conf.php            Funktionsgruppe "Autodiscover functions" für die Remote-User-Maske
@@ -24,6 +31,7 @@ autodiscover/                      Extension-Paket
     index.php                      Front-Controller
     lib/responder.inc.php          Routing, XML/Plist für die Clients, Einrichtungsseite /setup (AutodiscoverResponder)
     lib/lookup.inc.php             API-Client, Cache (AutodiscoverStore, AutodiscoverCachedLookup)
+    lib/ratelimit.inc.php          Rate-Limiting je Client-Adresse (AutodiscoverRateLimit)
     lib/signer.inc.php             Signieren der Apple-Profile (AutodiscoverSigner, CMS/DER)
   nginx/, apache/                  vhost-Vorlagen
   conf/config.sample.php           Vorlage für /etc/ispconfig-autodiscover/config.php
@@ -33,6 +41,7 @@ tests/
   e2e/common.sh                    gemeinsame E2E-Teile und Checks
   e2e/apache.sh, e2e/nginx.sh      E2E mit echtem Webserver
   e2e/mock-api.php                 Attrappe der ISPConfig JSON-API
+  e2e/provision-view.sh            Multiserver-View gegen eine echte MariaDB (CI-Service)
 .gitlab-ci.yml                     Unit- und E2E-Tests auf Debian 13 bei jedem Push
 tools/deploy.sh                    Extension auf einen Server kopieren und installieren
 tools/remove.sh                    Extension von einem Server entfernen (alles oder nur deinstallieren)

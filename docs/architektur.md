@@ -6,7 +6,7 @@
 Mailprogramm / Browser
   │  HTTPS public_host         (Outlook über SRV, Apple-Profil, Autodiscover v2, Einrichtungsseite /setup)
   │  HTTPS autoconfig.<domain> (Thunderbird, Thunderbird für Android – mit autoconfig_tls)
-  │  HTTP  autoconfig.<domain> (Thunderbird, Fallback)
+  │  HTTP  autoconfig.<domain> (nur mit autoconfig_http, Legacy) und ACME-Challenge
   ▼
 nginx / Apache  ── vhost 999-/000-ispconfig-autodiscover.vhost
   │  nur die Autodiscover-Pfade, alles andere 404
@@ -42,8 +42,9 @@ ISPConfig-Tabellen liest.
 | vhost-Vorlagen | `autodiscover/nginx/`, `autodiscover/apache/` | `sites-available` + Link in `sites-enabled` |
 | Konfigurationsvorlage | `autodiscover/conf/config.sample.php` | `/etc/ispconfig-autodiscover/config.php` |
 
-Der Responder wird nach `/var/www` kopiert statt aus dem Extension-Verzeichnis ausgeführt, weil dieses nur
-für den Benutzer `ispconfig` lesbar ist, der Responder aber als `ispapps` läuft.
+Der Responder wird nach `/var/www` kopiert statt aus dem Extension-Verzeichnis ausgeführt: das
+Extension-Verzeichnis gehört root (von dort läuft `cli.php` per Cron), der Responder läuft als
+`ispautodiscover` im eigenen Pool.
 
 ## Angelegte Dateien und Einträge
 
@@ -89,7 +90,7 @@ Indirekt über ISPConfig-Frameworks: `remote_session`, `attempts_login` (API-Log
 |---|---|
 | Eigene API-Funktion statt `mail_domain_get`/`mail_user_get` | Die Core-Funktionsgruppen erlauben auch Anlegen und Löschen. Der öffentliche Responder soll nur lesen können. |
 | Responder über die API statt direkt auf die Datenbank | Keine DB-Zugangsdaten im öffentlichen Teil; funktioniert auch auf Servern ohne Master-Datenbank. |
-| SRV für Outlook, `autoconfig` über HTTP für Thunderbird | Grundausstattung ohne Zertifikat pro Kundendomain. |
+| SRV für Outlook, `autoconfig` über HTTPS für Thunderbird | `autoconfig_tls` holt ein Sammelzertifikat für alle `autoconfig.<domain>`; HTTP nur als Legacy-Schalter, weil auf dem Netzweg manipulierbar. |
 | Optional ein Sammelzertifikat für alle `autoconfig.<domain>` | Thunderbird für Android übernimmt Einstellungen laut Quellcode nur per HTTPS (oder DNSSEC-signiertem MX) als verifiziert. Nur Namen, die auf den Server zeigen; neu ausgestellt nur bei Änderungen. |
 | Nur Postfächer, die es gibt | Nichts wird für Adressen erzeugt, die noch nicht angelegt sind. Anfragen ohne Adresse bekommen die Domain-Einstellungen. |
 | Cache nur für Anfragen ohne Adresse | Adressen brauchen die Postfach-Prüfung; der Cache bleibt auf die Zahl der Maildomains begrenzt. |

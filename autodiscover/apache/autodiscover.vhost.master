@@ -4,7 +4,8 @@
 
 <VirtualHost *:80>
 	ServerName {PUBLIC_HOST}
-	# autoconfig.<customer domain> is reached via CNAME; Thunderbird accepts plain HTTP there.
+	# autoconfig.<customer domain> is reached via CNAME; HTTPS for it comes with autoconfig_tls,
+	# plain HTTP answers only with autoconfig_http (the responder decides).
 	ServerAlias autoconfig.* autodiscover.*
 	DocumentRoot {ROOT}
 
@@ -24,7 +25,7 @@
 
 	RewriteEngine On
 	RewriteRule ^/\.well-known/acme-challenge/ - [L]
-	# HTTP: Thunderbird, and Outlook gets a redirect to HTTPS. The rest is HTTPS only.
+	# HTTP: the ACME challenge, Outlook gets a redirect to HTTPS, Thunderbird only in legacy mode. The rest is HTTPS only.
 	RewriteCond %{REQUEST_URI} !^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml|setup)$ [NC]
 	RewriteRule ^ - [R=404,L]
 	RewriteRule ^ /index.php [L]

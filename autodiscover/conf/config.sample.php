@@ -9,7 +9,7 @@
 
 return [
 	// Host clients reach over HTTPS (Outlook SRV target, Autodiscover v2 URL).
-	// Must match the certificate configured in the nginx vhost.
+	// Must match the certificate the vhost uses (ISPConfig's panel certificate or an own one).
 	'public_host' => 'autodiscover.example.com',
 
 	// ISPConfig remote JSON API. The remote user only needs the function

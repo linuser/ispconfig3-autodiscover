@@ -35,7 +35,7 @@ function autodiscover_eval_srv($records, $target, $port) {
 }
 
 /**
- * autoconfig.<domain>: only HTTP is used, so any name is fine as long as it
+ * autoconfig.<domain>: the certificate (autoconfig_tls) is for autoconfig.<domain> itself, so any target name is fine as long as it
  * resolves to the addresses of the public host (CNAME or A/AAAA).
  * @param array $ips addresses autoconfig.<domain> resolves to
  * @param array $public_ips addresses of the public host

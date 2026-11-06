@@ -29,14 +29,9 @@ interface AutodiscoverLookup
 }
 
 /**
- * Private key/value store for the lookup cache and the API session.
- *
- * Files in a directory that must belong to
- * the PHP user and be closed to everyone else (0700). A shared directory
- * such as /tmp is refused: other local users could plant entries there.
- */
-/*
- * Cache and counters live in a directory that belongs to the PHP user alone (0700).
+ * Private key/value store for the lookup cache, the API session and the rate limit
+ * counters: files in a directory that belongs to the PHP user alone (0700). A shared
+ * directory such as /tmp is refused, other local users could plant entries there.
  * Never APCu: its shared memory belongs to the PHP-FPM master process and is inherited
  * by the workers of every pool, so any customer website with PHP on the same server
  * could plant cached mail settings, read the API session or reset the rate limit.

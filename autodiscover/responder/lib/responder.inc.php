@@ -26,9 +26,9 @@ final class AutodiscoverResponse
  *                  GET  /autodiscover/autodiscover.json (v2, points to v1)
  *  - Apple:        GET  /email.mobileconfig?email=...
  *
- * Over plain HTTP only Thunderbird is answered (it falls back to HTTP for
- * autoconfig.<domain>); Outlook is redirected to HTTPS, Apple refused, so a
- * network attacker cannot hand out a forged profile on port 80.
+ * Over plain HTTP nothing is answered unless the operator turned autoconfig_http
+ * on (Thunderbird legacy mode); Outlook is redirected to HTTPS, Apple refused, so a
+ * network attacker cannot hand out a forged profile or forged settings on port 80.
  */
 final class AutodiscoverResponder
 {

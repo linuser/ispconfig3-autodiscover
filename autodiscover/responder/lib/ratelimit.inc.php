@@ -18,13 +18,13 @@ final class AutodiscoverRateLimit
 	private const DEFAULT_LIMITS = [60 => 30, 3600 => 300];
 	private const DEFAULT_EXEMPT = ['127.0.0.1', '::1'];
 
+	/** @var list<string> exempt addresses as store keys (so ::ffff:127.0.0.1 matches 127.0.0.1) */
+	private readonly array $exempt_keys;
+
 	/**
 	 * @param array<int,int> $limits window in seconds => maximum requests
 	 * @param list<string> $exempt addresses that are never limited
 	 */
-	/** @var list<string> exempt addresses as store keys (so ::ffff:127.0.0.1 matches 127.0.0.1) */
-	private readonly array $exempt_keys;
-
 	public function __construct(
 		private readonly AutodiscoverStore $store,
 		private readonly array $limits,
