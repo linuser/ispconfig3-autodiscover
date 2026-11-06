@@ -24,7 +24,7 @@ class autodiscover_le_cleanup {
 	// per CRL; check runs before every install and daily, a server without outbound HTTP must not stall it
 	const TIMEOUT = 5;
 	// CRL shards of Let's Encrypt are a few hundred KB; anything near this is not a CRL
-	const MAX_BYTES = 16777216;
+	const MAX_BYTES = 4194304;
 
 	/** Patterns the list needs for the certificates this extension keeps in acme.sh. */
 	public static function wanted($cfg, $hostname) {
@@ -207,11 +207,37 @@ class autodiscover_le_cleanup {
 	/** Fetches the CRL (DER or PEM) with a short timeout and a size limit; false when it cannot be read. */
 	public static function fetch($url) {
 		// only the URL the certificate names: no redirects (they could point anywhere, even at
-		// this host), no other schemes
+		// this host), no other schemes, and a deadline for the whole transfer (a slow drip
+		// must not hold the daily check or an install for hours)
 		if(!preg_match('#^https?://#i', (string)$url)) return false;
-		$ctx = stream_context_create(self::fetchOptions());
-		$data = @file_get_contents($url, false, $ctx, 0, self::MAX_BYTES);
-		return ($data === false || $data === '' || strlen($data) >= self::MAX_BYTES) ? false : $data;
+		if(function_exists('curl_init')) {
+			$ch = curl_init($url);
+			curl_setopt_array($ch, array(
+				CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_MAXREDIRS => 0,
+				CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => 0,
+				CURLOPT_CONNECTTIMEOUT => self::TIMEOUT, CURLOPT_TIMEOUT => self::TIMEOUT * 2,
+				CURLOPT_MAXFILESIZE => self::MAX_BYTES, CURLOPT_USERAGENT => 'ispconfig-autodiscover-check',
+			));
+			$data = curl_exec($ch);
+			$code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+			curl_close($ch);
+			return ($data === false || $data === '' || $code != 200 || strlen($data) >= self::MAX_BYTES) ? false : $data;
+		}
+		$fh = @fopen($url, 'r', false, stream_context_create(self::fetchOptions()));
+		if($fh === false) return false;
+		stream_set_timeout($fh, self::TIMEOUT);
+		$data = '';
+		$deadline = time() + self::TIMEOUT * 2;
+		while(!feof($fh) && strlen($data) < self::MAX_BYTES && time() < $deadline) {
+			$chunk = fread($fh, 65536);
+			if($chunk === false) break;
+			$data .= $chunk;
+			$meta = stream_get_meta_data($fh);
+			if(!empty($meta['timed_out'])) { $data = ''; break; }
+		}
+		$done = feof($fh);
+		fclose($fh);
+		return ($data === '' || !$done || strlen($data) >= self::MAX_BYTES) ? false : $data;
 	}
 
 	/** Stream context options of fetch(): short timeout, no redirects. */

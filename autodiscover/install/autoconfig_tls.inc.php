@@ -58,6 +58,27 @@ class autodiscover_autoconfig_tls {
 		return $here;
 	}
 
+	// Issues per window before a changed name set has to wait (Let's Encrypt: 50 per registered domain and week)
+	const MAX_ISSUES = 5;
+	const ISSUE_WINDOW_DAYS = 7;
+
+	/** Timestamps from the autoconfig.issued file (one per line). */
+	public static function issueTimes($text) {
+		$t = array();
+		foreach(preg_split('/\s+/', trim((string)$text)) as $v) if(ctype_digit($v)) $t[] = (int)$v;
+		return $t;
+	}
+
+	/** Timestamps inside the window. */
+	public static function recentIssues($times, $now) {
+		return array_values(array_filter($times, function($t) use ($now) { return $t > $now - self::ISSUE_WINDOW_DAYS * 86400; }));
+	}
+
+	/** May another certificate be issued now? */
+	public static function reissueAllowed($times, $now) {
+		return count(self::recentIssues($times, $now)) < self::MAX_ISSUES;
+	}
+
 	/** DNS names in a PEM certificate (SAN, else CN), lowercase and sorted. */
 	public static function certNames($pem) {
 		$cert = @openssl_x509_parse($pem);
@@ -200,6 +221,14 @@ class autodiscover_autoconfig_tls {
 		}
 		$ordered = array_merge(array($main), array_values(array_diff($names, array($main))));
 
+		// Every change of the name set means acme.sh --issue --force; a client adding and
+		// removing mail domains must not burn the Let's Encrypt limits for everyone
+		$log_file = $ssl_dir.'/autoconfig.issued';
+		$issued = self::issueTimes(is_file($log_file) ? file_get_contents($log_file) : '');
+		if(!self::reissueAllowed($issued, time())) {
+			return array('changed' => false, 'ok' => true, 'names' => $current, 'message' => 'names changed, but '.self::MAX_ISSUES.' certificates were issued in the last '.self::ISSUE_WINDOW_DAYS.' days: postponed (Let\'s Encrypt limits)');
+		}
+
 		exec(self::issueCommand($ordered), $out, $ret);
 		if($ret != 0) {
 			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh --issue failed: '.implode(' ', array_slice($out, -5)));
@@ -210,6 +239,7 @@ class autodiscover_autoconfig_tls {
 			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh --install-cert failed: '.implode(' ', array_slice($out2, -5)));
 		}
 		file_put_contents($main_file, $main."\n");
+		file_put_contents($log_file, implode("\n", self::recentIssues(array_merge($issued, array(time())), time()))."\n");
 		return array('changed' => true, 'ok' => true, 'names' => $names, 'message' => 'certificate issued for '.count($names).' names');
 	}
 }

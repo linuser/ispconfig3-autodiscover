@@ -455,8 +455,10 @@ final class AutodiscoverResponder
 		if (!preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain)) {
 			return null;
 		}
-		if ($placeholder && $local === '%emailaddress%') {
-			return '%EMAILADDRESS%@' . $domain;
+		if ($local === '%emailaddress%') {
+			// Thunderbird's token only where a domain-only answer is meant; everywhere else it
+			// would skip the mailbox check and hand out settings with a junk login
+			return $placeholder ? '%EMAILADDRESS%@' . $domain : null;
 		}
 		if (!preg_match('/^[a-z0-9.!#$%&\'*+\/=?^_`{|}~-]{1,64}$/', $local)) {
 			return null;

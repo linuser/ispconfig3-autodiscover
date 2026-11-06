@@ -111,7 +111,7 @@ class autodiscover_check {
 		// other servers see only the view (their own row); a master without the extension has neither
 		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", autodiscover_provision::VIEW);
 		if(empty($has['n'])) return '';
-		$row = $app->dbmaster->queryOneRecord('SELECT api_ca FROM '.autodiscover_provision::VIEW.' WHERE server_id = ?', $conf['server_id']);
+		$row = $app->dbmaster->queryOneRecord(autodiscover_provision::sql('ca'), $conf['server_id']);
 		return autodiscover_installer::sync_master_pin('/etc/ispconfig-autodiscover', $row);
 	}
 

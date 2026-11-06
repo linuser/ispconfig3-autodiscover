@@ -80,6 +80,15 @@ $check('ol: GET rejected', $res->status === 405);
 
 $res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], str_replace('custom@kunde.de', 'a@fremd.de', $req), 'x', true);
 $check('ol: unknown domain gives error 600', str_contains($res->body, '<ErrorCode>600</ErrorCode>'));
+$n_ph = count($lookup->calls);
+$res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], str_replace('custom@kunde.de', '%EMAILADDRESS%@kunde.de', $req), 'x', true);
+$ph_ol = str_contains($res->body, '<ErrorCode>600</ErrorCode>');
+$ph_apple = $r->handle('GET', '/email.mobileconfig', ['email' => '%EMAILADDRESS%@kunde.de'], '', 'x', true)->status;
+$ph_setup = $r->handle('GET', '/setup', ['email' => '%emailaddress%@kunde.de'], '', 'autodiscover.hoster.tld', true)->body;
+$ph_tb = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => '%EMAILADDRESS%@kunde.de'], '', 'x', true)->status;
+$check('placeholder local part is no address: Outlook 600, Apple 404, setup without account, Thunderbird 404, no lookup', $ph_ol && $ph_apple === 404 && $ph_tb === 404
+    && !str_contains($ph_setup, '%EMAILADDRESS%') && !str_contains($ph_setup, 'mx.hoster.tld') && count($lookup->calls) === $n_ph);
+$check('placeholder still answers the domain-only Thunderbird request via the host name', $r->handle('GET', '/mail/config-v1.1.xml', [], '', 'autoconfig.kunde.de', true)->status === 200);
 $check('ol: error answer also uses Response', str_contains($res->body, '<Response>') && !str_contains($res->body, 'AutodiscoverResponse'));
 $req_ns = '<?xml version="1.0"?><a:Autodiscover xmlns:a="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><a:Request><a:EMailAddress xml:space="preserve"> custom@kunde.de </a:EMailAddress><a:AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</a:AcceptableResponseSchema></a:Request></a:Autodiscover>';
 $res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], $req_ns, 'autodiscover.hoster.tld', true);
@@ -387,6 +396,12 @@ $check('php: fcgid binary asked with -v', autodiscover_installer::pool_php_versi
 
 echo "-- autoconfig TLS certificate\n";
 require_once __DIR__ . '/../autodiscover/install/autoconfig_tls.inc.php';
+$at = 'autodiscover_autoconfig_tls';
+$d0 = 1800000000;
+$check('autoconfig: reissue throttle (5 per 7 days), old entries fall out of the window, file format', $at::reissueAllowed([], $d0) && $at::reissueAllowed([$d0 - 86400, $d0 - 2 * 86400, $d0 - 3 * 86400, $d0 - 4 * 86400], $d0)
+    && !$at::reissueAllowed([$d0 - 86400, $d0 - 2 * 86400, $d0 - 3 * 86400, $d0 - 4 * 86400, $d0 - 5 * 86400], $d0)
+    && $at::reissueAllowed([$d0 - 8 * 86400, $d0 - 2 * 86400, $d0 - 3 * 86400, $d0 - 4 * 86400, $d0 - 5 * 86400], $d0)
+    && $at::recentIssues($at::issueTimes("1799000000\n$d0\nx\n"), $d0) === [$d0] && $at::issueTimes('') === []);
 $names = autodiscover_autoconfig_tls::wantedNames(['Kunde.de', 'ohnepostfach.de', 'alias.de', 'b.de'],
     ['kunde.de' => 3, 'b.de' => 1]);
 $check('tls: only domains with mailboxes of their own, sorted', $names === ['autoconfig.b.de', 'autoconfig.kunde.de']);
@@ -663,8 +678,20 @@ $stmts = autodiscover_provision::statements(file_get_contents(__DIR__ . '/../aut
 $check('provision: sql file holds the table and the own-row view with CHECK OPTION, comments dropped', count($stmts) === 2
     && str_starts_with($stmts[0], 'CREATE TABLE IF NOT EXISTS `autodiscover_provision`') && str_starts_with($stmts[1], 'CREATE OR REPLACE SQL SECURITY DEFINER VIEW `autodiscover_provision_own`')
     && str_contains($stmts[1], "SUBSTRING_INDEX(USER(), '@', 1), 8)") && str_ends_with($stmts[1], 'WITH CHECK OPTION') && !str_contains(implode('', $stmts), '--'));
-$check('provision: master code uses the table, server code the view', !str_contains(file_get_contents(__DIR__ . '/../autodiscover/install/installer.php'), "dbmaster->query(\"UPDATE autodiscover_provision")
-    && substr_count(file_get_contents(__DIR__ . '/../autodiscover/install/installer.php'), 'autodiscover_provision::VIEW') === 5);
+$inst_src = file_get_contents(__DIR__ . '/../autodiscover/install/installer.php');
+$check('provision: server code goes through sql() only (no inline statement on the view or the table)', substr_count($inst_src, 'autodiscover_provision::sql(') === 5
+    && !preg_match('/dbmaster->query\\(["\'][^"\']*autodiscover_provision/', $inst_src) && !str_contains($inst_src, "autodiscover_provision::VIEW.'"));
+$check('provision: statements as really sent (a wrong quote once turned them into literal text)',
+    autodiscover_provision::sql('pick_up') === "UPDATE `autodiscover_provision_own` SET api_password = '', picked_up = ? WHERE server_id = ?"
+    && autodiscover_provision::sql('request') === "UPDATE `autodiscover_provision_own` SET api_password = '', picked_up = 0 WHERE server_id = ?"
+    && autodiscover_provision::sql('request_new') === "INSERT INTO `autodiscover_provision_own` (server_id) VALUES (?)"
+    && autodiscover_provision::sql('row') === "SELECT * FROM `autodiscover_provision_own` WHERE server_id = ?"
+    && autodiscover_provision::sql('ca') === "SELECT api_ca FROM `autodiscover_provision_own` WHERE server_id = ?"
+    && (function () { try { autodiscover_provision::sql('x'); return false; } catch (InvalidArgumentException) { return true; } })());
+$check('uninstall: secrets become root-only before the user goes', autodiscover_installer::secret_paths('/etc/ispconfig-autodiscover', '/etc/ispconfig-autodiscover/signing')
+    === ['/etc/ispconfig-autodiscover' => 0700, '/etc/ispconfig-autodiscover/config.php' => 0600, '/etc/ispconfig-autodiscover/signing' => 0700,
+        '/etc/ispconfig-autodiscover/signing/profile.key' => 0600, '/etc/ispconfig-autodiscover/signing/profile.crt' => 0600, '/etc/ispconfig-autodiscover/signing/chain.crt' => 0600]
+    && autodiscover_installer::secret_paths('/etc/ispconfig-autodiscover', null) === ['/etc/ispconfig-autodiscover' => 0700, '/etc/ispconfig-autodiscover/config.php' => 0600]);
 $check('provision: revoke statements for purge', autodiscover_provision::grantStatements('dbispconfig', [['User' => 'ispcsrv2', 'Host' => '10.0.0.2']], 'REVOKE')
     === ["REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv2'@'10.0.0.2'",
         "REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision_own` FROM 'ispcsrv2'@'10.0.0.2'"]);

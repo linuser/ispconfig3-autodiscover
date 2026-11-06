@@ -63,6 +63,8 @@ class autodiscover_installer extends extension_installer_base {
 		if($reload && isset($web['server_type'])) $this->reload_webserver($web['server_type']);
 		$this->write_cron(false);
 		$this->remove_pool();
+		// the GID of the deleted user would be reused by the next system account: nothing stays readable for it
+		$this->lock_secrets();
 		if(posix_getpwnam(self::RUN_USER)) exec('userdel '.escapeshellarg(self::RUN_USER).' 2>&1');
 		@unlink(self::LOGROTATE);
 		$this->note('uninstalled: '.$this->web_root.', '.$this->cache_dir.', vhost, PHP-FPM pool and user '.self::RUN_USER.' removed; '.$this->conf_dir.' and remote user kept');
@@ -285,13 +287,13 @@ class autodiscover_installer extends extension_installer_base {
 		$file = $this->conf_dir.'/config.php';
 		$cfg = include $file;
 		// through the view: this server's row only, whatever the query says
-		$row = $app->dbmaster->queryOneRecord('SELECT * FROM '.autodiscover_provision::VIEW.' WHERE server_id = ?', $conf['server_id']);
+		$row = $app->dbmaster->queryOneRecord(autodiscover_provision::sql('row'), $conf['server_id']);
 		if($row && $row['api_password'] !== '') {
 			// hand-made credentials (own remote user in config.php) stay; the master's offer is discarded
 			$manual = isset($cfg['api_password'], $cfg['api_user']) && $cfg['api_password'] !== 'change-me'
 				&& strpos((string)$cfg['api_user'], autodiscover_provision::USER_PREFIX) !== 0;
 			if($manual) {
-				$app->dbmaster->query("UPDATE '.autodiscover_provision::VIEW.' SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
+				$app->dbmaster->query(autodiscover_provision::sql('pick_up'), time(), $conf['server_id']);
 				$this->note('multiserver: credentials offered by the master discarded, config.php keeps its own api_user "'.$cfg['api_user'].'"');
 				return true;
 			}
@@ -307,7 +309,7 @@ class autodiscover_installer extends extension_installer_base {
 			} elseif(is_file($pin)) {
 				unlink($pin);
 			}
-			$app->dbmaster->query("UPDATE '.autodiscover_provision::VIEW.' SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
+			$app->dbmaster->query(autodiscover_provision::sql('pick_up'), time(), $conf['server_id']);
 			$this->reload_pool = true;
 			$this->note('multiserver: API credentials of '.$row['api_user'].' taken over from the master ('.$row['api_url'].'), replacing api_user "'.(isset($cfg['api_user']) ? $cfg['api_user'] : '').'"');
 			$app->log('autodiscover: API credentials taken over from the master', LOGLEVEL_ERROR);
@@ -315,9 +317,9 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		if(isset($cfg['api_password']) && $cfg['api_password'] === 'change-me') {
 			if($row) {
-				$app->dbmaster->query("UPDATE '.autodiscover_provision::VIEW.' SET api_password = '', picked_up = 0 WHERE server_id = ?", $conf['server_id']);
+				$app->dbmaster->query(autodiscover_provision::sql('request'), $conf['server_id']);
 			} else {
-				$app->dbmaster->query("INSERT INTO '.autodiscover_provision::VIEW.' (server_id) VALUES (?)", $conf['server_id']);
+				$app->dbmaster->query(autodiscover_provision::sql('request_new'), $conf['server_id']);
 			}
 			return $this->fail('no API credentials yet: run "cli.php enable" on the master server, then "cli.php enable" here again');
 		}
@@ -424,6 +426,29 @@ class autodiscover_installer extends extension_installer_base {
 			chmod($signing, $shared_pool ? 0700 : 0750);
 			foreach(glob($signing.'/*') as $f) chmod($f, $shared_pool ? 0600 : 0640);
 		}
+	}
+
+	/** config.php, signing key and the config dir root-only (uninstall keeps them, nobody else may read them). */
+	private function lock_secrets() {
+		$cfg = is_file($this->conf_dir.'/config.php') ? include $this->conf_dir.'/config.php' : array();
+		$paths = self::secret_paths($this->conf_dir, self::signing_dir($cfg, $this->conf_dir));
+		foreach($paths as $path => $mode) {
+			if(!file_exists($path) || is_link($path)) continue;
+			chown($path, 'root');
+			chgrp($path, 'root');
+			chmod($path, $mode);
+		}
+		$this->note('config.php, signing key and '.$this->conf_dir.' set to root-only (user '.self::RUN_USER.' is removed)');
+	}
+
+	/** Paths and modes lock_secrets() applies; pure, tested. */
+	public static function secret_paths($conf_dir, $signing_dir) {
+		$paths = array($conf_dir => 0700, $conf_dir.'/config.php' => 0600);
+		if($signing_dir !== null) {
+			$paths[$signing_dir] = 0700;
+			foreach(array('profile.key', 'profile.crt', 'chain.crt') as $f) $paths[$signing_dir.'/'.$f] = 0600;
+		}
+		return $paths;
 	}
 
 	/**
@@ -808,20 +833,27 @@ class autodiscover_installer extends extension_installer_base {
 		}
 
 		list($available, $enabled) = $this->vhost_paths($web);
+		// a vhost that served until now must survive a failed test of the new one
+		$old = is_file($available) ? file_get_contents($available) : null;
 		file_put_contents($available, $vhost);
 		$was_enabled = is_link($enabled);
 		if(!$was_enabled) symlink($available, $enabled);
+		$restore = function() use ($available, $enabled, $old, $was_enabled) {
+			if($old !== null) file_put_contents($available, $old);
+			elseif(is_file($available)) unlink($available);
+			if(!$was_enabled && is_link($enabled)) unlink($enabled);
+		};
 
 		// Never leave the web server with a broken config
 		exec($test, $out, $ret);
 		if($ret == 127) {
 			// the test tool itself is missing (PATH?): that says nothing about the config, keep the vhost as it was
-			if(!$was_enabled) unlink($enabled);
+			$restore();
 			return $this->fail('config test tool not found ('.$test.'), vhost '.($was_enabled ? 'left as it was' : 'not enabled'));
 		}
 		if($ret != 0) {
-			unlink($enabled);
-			return $this->fail('config test failed, vhost disabled: '.implode(' ', $out));
+			$restore();
+			return $this->fail('config test failed, '.($old !== null && $was_enabled ? 'previous vhost kept' : 'vhost disabled').': '.implode(' ', $out));
 		}
 		$this->reload_webserver($web['server_type']);
 		// A vhost loaded earlier with the same name wins (AlmaLinux: conf.d/ssl.conf takes the hostname)

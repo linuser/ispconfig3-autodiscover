@@ -67,6 +67,23 @@ class autodiscover_provision {
 	// what the other servers read and write: their own row only (USER() is the connecting account)
 	const VIEW = 'autodiscover_provision_own';
 
+	/**
+	 * The statements a server runs on its own row (through the view), tested for what is
+	 * really sent: a wrong quote once turned them into literal nonsense that db::query()
+	 * only logged.
+	 */
+	public static function sql($what) {
+		$v = '`'.self::VIEW.'`';
+		switch($what) {
+			case 'pick_up':  return "UPDATE $v SET api_password = '', picked_up = ? WHERE server_id = ?";   // taken over: blank the password
+			case 'request':  return "UPDATE $v SET api_password = '', picked_up = 0 WHERE server_id = ?";  // ask the master for new credentials
+			case 'request_new': return "INSERT INTO $v (server_id) VALUES (?)";                              // same, no row yet
+			case 'row':      return "SELECT * FROM $v WHERE server_id = ?";
+			case 'ca':       return "SELECT api_ca FROM $v WHERE server_id = ?";
+		}
+		throw new InvalidArgumentException('unknown provision statement '.$what);
+	}
+
 	/** SQL statements of a file: ";" at a line end separates, "--" lines are comments. */
 	public static function statements($sql) {
 		$lines = array_filter(explode("\n", str_replace("\r", '', (string)$sql)), function($l) { return strpos(ltrim($l), '--') !== 0; });

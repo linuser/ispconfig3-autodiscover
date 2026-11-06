@@ -85,7 +85,11 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
 ```
 
 Nimmt nur Domains auf, deren `autoconfig`-Eintrag schon auf den Server zeigt; neue Domains kommen beim
-nächsten täglichen Lauf (`/etc/cron.d/ispconfig-autodiscover`) dazu. Status und abgedeckte Namen stehen auf
+nächsten täglichen Lauf (`/etc/cron.d/ispconfig-autodiscover`) dazu. Jede Änderung der Namensliste ist eine
+Neuausstellung (`acme.sh --issue --force`); damit ein Kunde durch An- und Abmelden von Maildomains nicht das
+Let's-Encrypt-Limit für alle verbraucht, sind höchstens 5 Ausstellungen in 7 Tagen erlaubt (Zeitpunkte in
+`/etc/ispconfig-autodiscover/ssl/autoconfig.issued`), danach meldet `certs` „postponed“ und versucht es am
+nächsten Tag wieder. Status und abgedeckte Namen stehen auf
 der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
 
 ## ISPConfig bereinigt fremde Zertifikate

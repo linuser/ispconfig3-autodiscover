@@ -6,10 +6,13 @@
 set -eu
 here=$(cd "$(dirname "$0")/../.." && pwd)
 host=${DB_HOST:-mariadb}
-rootpw=${DB_ROOT_PASSWORD:-root}
 db=adviewtest
-m() { mariadb -h "$host" -u root -p"$rootpw" "$@"; }
-s2() { mariadb -h "$host" -u ispcsrv2 -px2 "$db" "$@"; }
+# destructive (drops the test database and the accounts ispcsrv2/ispcsrv3): only against the
+# CI service or a local throwaway server, never a real master by accident
+case "$host" in mariadb|127.0.0.1|localhost|::1) ;; *) [ "${E2E_DESTRUCTIVE:-}" = 1 ] || { echo "refusing DB_HOST=$host (set E2E_DESTRUCTIVE=1 for a throwaway server)"; exit 2; };; esac
+# passwords via the environment, not on the command line (ps)
+m() { MYSQL_PWD=${DB_ROOT_PASSWORD:-root} mariadb -h "$host" -u root "$@"; }
+s2() { MYSQL_PWD=x2 mariadb -h "$host" -u ispcsrv2 "$db" "$@"; }
 fail=0
 expect() { # name, expected, actual
 	if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; fail=1; fi
