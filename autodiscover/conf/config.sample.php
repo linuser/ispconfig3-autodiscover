@@ -43,6 +43,12 @@ return [
 	// fix it by hand, but the login name is not revealed to anyone who asks.
 	'expose_custom_login' => false,
 
+	// Without an own PHP-FPM pool (Apache with mod_fcgid only, or a pool that fails) the
+	// responder would have to run in the shared "apps" pool, where phpMyAdmin and Roundcube
+	// could read this file (API password). enable stops then; true accepts it (the signing
+	// key stays root-only, Apple profiles are delivered unsigned).
+	'shared_pool' => false,
+
 	// Cache for lookups, the API session and the rate limit counters: this directory only
 	// (never APCu, whose memory is shared with every other PHP-FPM pool on the server).
 	// It must belong to the responder's PHP user (ispautodiscover) with mode 0700, otherwise caching

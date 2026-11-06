@@ -38,6 +38,8 @@ class autodiscover_installer extends extension_installer_base {
 	// The responder uses PHP 8.1 syntax (readonly properties, match)
 	const MIN_PHP = '8.1';
 	const LOGROTATE = '/etc/logrotate.d/ispconfig-autodiscover';
+	// root-only wrapper the cron jobs call: refuses to run cli.php when the extension files are not root's
+	const CRON_WRAPPER = '/usr/local/sbin/ispconfig-autodiscover';
 	// cron.d jobs run with PATH=/usr/bin:/bin; nginx, apache2ctl, php-fpm, useradd live in /usr/sbin
 	const PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 
@@ -74,6 +76,8 @@ class autodiscover_installer extends extension_installer_base {
 			return $this->fail('copying the panel files (file.list) failed');
 		}
 		$this->note('panel module and remote API function copied into ISPConfig (file.list)');
+		// cli.php runs as root from here (cron): nobody but root may own or write these files
+		$this->secure_extension_dir();
 
 		$app->uses('getconf');
 		$server = $app->getconf->get_server_config($conf['server_id'], 'server');
@@ -125,7 +129,12 @@ class autodiscover_installer extends extension_installer_base {
 		}
 
 		$pool = $this->setup_pool($web);
-		$this->apply_permissions($pool['user'], $pool['group'], $cfg);
+		if($pool['socket'] === null && empty($cfg['shared_pool'])) {
+			return $this->fail('no own PHP-FPM pool ('.$pool['reason'].'): the responder would run in the shared apps pool, where phpMyAdmin and Roundcube could read config.php. '
+				.'Fix PHP-FPM, or set \'shared_pool\' => true in '.$this->conf_dir.'/config.php to accept that (Apple profiles then stay unsigned)');
+		}
+		if($pool['socket'] === null) $this->note('shared apps pool accepted by config.php (shared_pool): config.php readable by group ispapps, signing key stays root-only, profiles unsigned');
+		$this->apply_permissions($pool['user'], $pool['group'], $cfg, $pool['socket'] === null);
 		$this->note('PHP: '.($pool['socket'] ? 'own PHP-FPM pool '.self::POOL.' as '.self::RUN_USER.' ('.$pool['socket'].')' : 'fallback to the apps pool (ispapps)').'; config.php and signing key readable by group '.$pool['group'].' only');
 		$this->deploy_responder($pool['group']);
 		$this->ensure_cache_dir($pool['user']);
@@ -399,7 +408,7 @@ class autodiscover_installer extends extension_installer_base {
 	/**
 	 * config.php (API password) and the signing key: root plus the pool group, nobody else.
 	 */
-	private function apply_permissions($user, $group, $cfg) {
+	private function apply_permissions($user, $group, $cfg, $shared_pool = false) {
 		chown($this->conf_dir, 'root');
 		chgrp($this->conf_dir, $group);
 		chmod($this->conf_dir, 0751);
@@ -410,39 +419,92 @@ class autodiscover_installer extends extension_installer_base {
 		if($signing === null) {
 			$this->fail('signing_dir in config.php must be a directory below '.$this->conf_dir.', permissions not changed');
 		} elseif(is_dir($signing)) {
-			exec('chown -R '.escapeshellarg('root:'.$group).' '.escapeshellarg($signing));
-			chmod($signing, 0750);
-			foreach(glob($signing.'/*') as $f) chmod($f, 0640);
+			// never hand the signing key to the shared apps group: unsigned profiles are the lesser evil
+			exec('chown -R '.escapeshellarg($shared_pool ? 'root:root' : 'root:'.$group).' '.escapeshellarg($signing));
+			chmod($signing, $shared_pool ? 0700 : 0750);
+			foreach(glob($signing.'/*') as $f) chmod($f, $shared_pool ? 0600 : 0640);
 		}
 	}
 
 	/**
+	 * The extension directory as ISPConfig's installer creates it: root:root, 0750/0640.
+	 * The daily cron runs cli.php from here as root, so the panel user (ispconfig) must not
+	 * be able to change a file or swap the directory through a writable parent.
+	 */
+	private function secure_extension_dir() {
+		$dir = $this->extension_basedir.'/autodiscover';
+		$parent = dirname($dir);
+		foreach(array($parent, $dir) as $d) {
+			if(!is_dir($d) || is_link($d)) continue;
+			$st = stat($d);
+			if($st['uid'] != 0 || $st['gid'] != 0 || ($st['mode'] & 0027)) {
+				exec('chown root:root '.escapeshellarg($d));
+				chmod($d, 0750);
+				$this->note('ownership of '.$d.' set to root:root 0750 (was uid '.$st['uid'].', mode '.decoct($st['mode'] & 07777).')');
+			}
+		}
+		$bad = self::insecure_paths($dir);
+		if(!empty($bad)) {
+			exec('chown -R root:root '.escapeshellarg($dir).' && chmod -R u=rwX,g=rX,o= '.escapeshellarg($dir));
+			$this->note(count($bad).' extension files were not root-owned or were writable by others (e.g. '.$bad[0].'): set to root:root, 0750/0640');
+		}
+	}
+
+	/**
+	 * Files below $dir that do not belong to $uid or that group/others may write, plus symlinks.
+	 * @return array paths, empty when the tree is clean
+	 */
+	public static function insecure_paths($dir, $uid = 0) {
+		$out = array();
+		exec('find '.escapeshellarg($dir).' \\( -not -user '.escapeshellarg(posix_getpwuid((int)$uid)['name']).' -o -perm -g+w -o -perm -o+w -o -type l \\) -print 2>/dev/null', $out);
+		return array_values(array_filter($out, 'strlen'));
+	}
+
+	/** The root-only shell wrapper the cron jobs call; refuses when the tree is not root's. */
+	public static function cron_wrapper($dir) {
+		return "#!/bin/sh\n"
+			."# Managed by the ISPConfig autodiscover extension.\n"
+			."# Runs cli.php as root only while every file of the extension belongs to root and nobody\n"
+			."# else may write it: the panel user must never get to change code that root runs.\n"
+			."dir=".escapeshellarg($dir)."\n"
+			."parent=\$(dirname \"\$dir\")\n"
+			."if [ -L \"\$dir\" ] || [ -L \"\$parent\" ]; then echo \"refused: \$dir or its parent is a symlink\" >&2; exit 1; fi\n"
+			."bad=\$(find \"\$parent\" -maxdepth 0 \\( -not -user root -o -perm -g+w -o -perm -o+w \\) -print; find \"\$dir\" \\( -not -user root -o -perm -g+w -o -perm -o+w -o -type l \\) -print | head -n 1)\n"
+			."if [ -n \"\$bad\" ]; then\n"
+			."\techo \"refused: not root-owned or writable by others: \$bad (run cli.php enable as root)\" >&2\n"
+			."\tlogger -t ispconfig-autodiscover \"cron refused: \$bad not root-owned or writable by others\" 2>/dev/null\n"
+			."\texit 1\n"
+			."fi\n"
+			."exec /usr/bin/php \"\$dir/install/cli.php\" \"\$@\"\n";
+	}
+
+	/**
 	 * Own PHP-FPM pool for the responder (same PHP version as the ISPConfig pools).
-	 * Falls back to the shared apps pool when there is no PHP-FPM for it (e.g. Apache
-	 * with mod_fcgid only).
-	 * @return array{user: string, group: string, socket: string|null}
+	 * Without one (e.g. Apache with mod_fcgid only, or a failed pool) the result names the
+	 * shared apps pool and the reason; enable() accepts that only with shared_pool in config.php.
+	 * @return array{user: string, group: string, socket: string|null, reason: string}
 	 */
 	private function setup_pool($web) {
 		global $app;
 
-		$fallback = array('user' => 'ispapps', 'group' => 'ispapps', 'socket' => null);
+		$fallback = array('user' => 'ispapps', 'group' => 'ispapps', 'socket' => null, 'reason' => '');
 		$fpm = self::fpm_setup($web);
-		if($fpm === null || !is_dir($fpm['pool_dir'])) return $fallback;
+		if($fpm === null || !is_dir($fpm['pool_dir'])) return array('reason' => 'no PHP-FPM pool directory in the ISPConfig web settings (mod_fcgid only?)') + $fallback;
 		$version = self::pool_php_version($web, true);
-		if($version === null || !self::php_version_ok($version)) return $fallback;
+		if($version === null || !self::php_version_ok($version)) return array('reason' => 'PHP-FPM version '.($version ?: 'unknown').' is older than '.self::MIN_PHP) + $fallback;
 		$socket_dir = $fpm['socket_dir'];
 		$pool_dir = $fpm['pool_dir'];
 
 		if(!posix_getpwnam(self::RUN_USER)) {
 			exec('useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin '.escapeshellarg(self::RUN_USER).' 2>&1', $out, $ret);
 			if($ret != 0) {
-				$app->log('autodiscover: useradd '.self::RUN_USER.' failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
-				return $fallback;
+				$app->log('autodiscover: useradd '.self::RUN_USER.' failed: '.implode(' ', $out), LOGLEVEL_ERROR);
+				return array('reason' => 'useradd '.self::RUN_USER.' failed: '.implode(' ', $out)) + $fallback;
 			}
 		}
 
 		// ISPConfig creates the socket dir only with the first PHP-FPM website; without it FPM does not start
-		if(!is_dir($socket_dir) && !mkdir($socket_dir, 0755, true)) return $fallback;
+		if(!is_dir($socket_dir) && !mkdir($socket_dir, 0755, true)) return array('reason' => 'socket directory '.$socket_dir.' cannot be created') + $fallback;
 		$socket = $socket_dir.'/'.self::POOL.'.sock';
 		$web_user = posix_getpwnam('www-data') ? 'www-data' : ($web['server_type'] == 'nginx' ? 'nginx' : 'apache');
 		$pool_file = $pool_dir.'/'.self::POOL.'.conf';
@@ -455,8 +517,8 @@ class autodiscover_installer extends extension_installer_base {
 			exec(escapeshellarg($fpm['binary']).' -t 2>&1', $out, $ret);
 			if($ret != 0) {
 				if($old === null) unlink($pool_file); else file_put_contents($pool_file, $old);
-				$app->log('autodiscover: '.$fpm['binary'].' -t failed, using the apps pool: '.implode(' ', $out), LOGLEVEL_ERROR);
-				return $fallback;
+				$app->log('autodiscover: '.$fpm['binary'].' -t failed: '.implode(' ', $out), LOGLEVEL_ERROR);
+				return array('reason' => $fpm['binary'].' -t rejected the pool: '.implode(' ', array_slice($out, -3))) + $fallback;
 			}
 			self::reload_fpm($fpm['service']);
 			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
@@ -467,8 +529,8 @@ class autodiscover_installer extends extension_installer_base {
 			// php-fpm -t does not bind the socket: drop the pool so FPM (and every website on it) comes back
 			unlink($pool_file);
 			self::reload_fpm($fpm['service']);
-			$app->log('autodiscover: socket '.$socket.' missing, pool removed, using the apps pool', LOGLEVEL_ERROR);
-			return $fallback;
+			$app->log('autodiscover: socket '.$socket.' missing, pool removed', LOGLEVEL_ERROR);
+			return array('reason' => 'socket '.$socket.' did not appear after the reload, pool removed again') + $fallback;
 		}
 		return array('user' => self::RUN_USER, 'group' => self::RUN_USER, 'socket' => $socket);
 	}
@@ -653,13 +715,21 @@ class autodiscover_installer extends extension_installer_base {
 				unlink($file);
 				$this->note('cron job '.$file.' removed');
 			}
+			@unlink(self::CRON_WRAPPER);
 			return;
 		}
-		$cli = $this->extension_basedir.'/autodiscover/install/cli.php';
+		$wrapper = self::cron_wrapper($this->extension_basedir.'/autodiscover');
+		if(!is_file(self::CRON_WRAPPER) || file_get_contents(self::CRON_WRAPPER) !== $wrapper) {
+			file_put_contents(self::CRON_WRAPPER, $wrapper);
+			$this->note('cron wrapper '.self::CRON_WRAPPER.' written (runs cli.php only while the extension files are root-owned)');
+		}
+		chown(self::CRON_WRAPPER, 'root');
+		chgrp(self::CRON_WRAPPER, 'root');
+		chmod(self::CRON_WRAPPER, 0755);
 		$content = "# Managed by the ISPConfig autodiscover extension\n"
 			."SHELL=/bin/sh\nPATH=".self::PATH."\n"
-			."7 5 * * * root /usr/bin/php ".$cli." check --quiet >/dev/null 2>&1\n"
-			.($certs ? "17 5 * * * root /usr/bin/php ".$cli." certs >/dev/null 2>&1\n" : '');
+			."7 5 * * * root ".self::CRON_WRAPPER." check --quiet >/dev/null 2>&1\n"
+			.($certs ? "17 5 * * * root ".self::CRON_WRAPPER." certs >/dev/null 2>&1\n" : '');
 		if(!is_file($file) || file_get_contents($file) !== $content) {
 			file_put_contents($file, $content);
 			$this->note('cron job '.$file.' written (daily check'.($certs ? ' and "cli.php certs"' : '').')');

@@ -9,8 +9,10 @@
   die Version und legt sonst keinen vhost an)
 - **PHP-FPM** in der Version der ISPConfig-Pools: der Installer legt einen eigenen Pool
   `ispconfig-autodiscover` mit Benutzer `ispautodiscover` an. Ohne PHP-FPM (Apache nur mit mod_fcgid)
-  läuft der Responder im Pool `apps` bzw. über den fcgid-Starter des Apps-vhosts – dann mit schwächerer
-  Trennung, siehe [Sicherheit](sicherheit.md).
+  oder wenn der Pool nicht startet, **bricht `enable` ab**: im Pool `apps` könnten phpMyAdmin und Roundcube
+  `config.php` lesen. Wer das in Kauf nimmt, setzt `'shared_pool' => true` in `config.php`; der Responder
+  läuft dann im Pool `apps` bzw. über den fcgid-Starter, der Signierschlüssel bleibt root-only und die
+  Apple-Profile kommen unsigniert, siehe [Sicherheit](sicherheit.md).
 - `public_host` (Standard: Hostname des Servers) darf auf Port 80/443 von keinem anderen vhost beansprucht
   werden – weder von einer Website noch von einer Datei in `/etc/nginx/conf.d`; prüfen mit
   `nginx -T | grep server_name` (siehe [Konfiguration](konfiguration.md#eigener-hostname-und-zertifikat))
@@ -146,6 +148,11 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
 7. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
    `/var/lib/ispconfig-autodiscover` anlegen; den täglichen Cron-Job
    `/etc/cron.d/ispconfig-autodiscover` anlegen (Kompatibilitätscheck, mit `autoconfig_tls` auch `certs`).
+   Der Cron ruft nicht `cli.php` direkt, sondern den Wrapper `/usr/local/sbin/ispconfig-autodiscover`
+   (root, 0755): er führt `cli.php` als root nur aus, wenn das Extension-Verzeichnis samt Elternverzeichnis
+   root gehört, nichts davon für Gruppe oder andere schreibbar ist und kein Symlink darin liegt. Vorher
+   setzt `enable` genau diese Rechte (root:root, 0750/0640, wie ISPConfigs eigener Installer) – der
+   Panel-Benutzer `ispconfig` darf nie Code ändern können, der als root läuft.
 8. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
 

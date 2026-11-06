@@ -9,8 +9,10 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 # active/license/dbversion are state files of the extension framework on the server
 rsync -a --delete --exclude .DS_Store --exclude /active --exclude /license --exclude /dbversion \
 	"$here/autodiscover/" "$target:/usr/local/ispconfig/extensions/autodiscover/"
+# root:root like ISPConfig's own installer: cli.php runs from here as root (cron), so the
+# panel user (ispconfig) must never be able to write these files
 ssh "$target" '
-	chown -R ispconfig:ispconfig /usr/local/ispconfig/extensions/autodiscover
+	chown -R root:root /usr/local/ispconfig/extensions/autodiscover
 	chmod -R u=rwX,g=rX,o= /usr/local/ispconfig/extensions/autodiscover
 	php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install
 '

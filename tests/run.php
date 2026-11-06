@@ -565,6 +565,25 @@ $check('le cleanup: chain with intermediate and root verifies the CRL of the int
     && $lc::revocation($pem_leaf2 . "\n" . $int_pem . "\n" . $ca_pem, $serve($crl2_pem))['state'] === 'revoked'
     && $lc::revocation($pem_leaf2 . "\n" . $ca_pem, $serve($crl2_pem))['state'] === 'unknown');
 $check('le cleanup: pem blocks split a chain file', count($lc::pemBlocks($pem_bad . "\n" . $ca_pem)) === 2 && $lc::pemBlocks('x') === []);
+echo "-- Root-only extension files (cron)\n";
+$w = autodiscover_installer::cron_wrapper('/usr/local/ispconfig/extensions/autodiscover');
+$check('cron wrapper: refuses symlinks, non-root owners and writable files before exec', str_starts_with($w, "#!/bin/sh\n")
+    && str_contains($w, "dir='/usr/local/ispconfig/extensions/autodiscover'") && str_contains($w, '-L "$dir" ] || [ -L "$parent" ]')
+    && str_contains($w, '-not -user root -o -perm -g+w -o -perm -o+w -o -type l') && str_contains($w, 'exit 1') && str_ends_with($w, 'exec /usr/bin/php "$dir/install/cli.php" "$@"' . "\n"));
+$own = $tmpdir(0750);
+mkdir("$own/install", 0750);
+file_put_contents("$own/install/cli.php", 'x');
+chmod("$own/install/cli.php", 0640);
+$me = posix_geteuid();
+$check('insecure paths: clean tree is clean', autodiscover_installer::insecure_paths($own, $me) === []);
+file_put_contents("$own/install/x.php", 'x');
+chmod("$own/install/x.php", 0664);
+symlink('/etc/hostname', "$own/link");
+$found = autodiscover_installer::insecure_paths($own, $me);
+sort($found);
+$check('insecure paths: group-writable file and symlink are found, nothing else', $found === ["$own/install/x.php", "$own/link"]);
+$check('insecure paths: a tree of another user is entirely foreign', count(autodiscover_installer::insecure_paths($own, $me == 0 ? 1 : 0)) >= 3);
+
 require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
 echo "-- Backup and install log\n";
 $tzd = $tmpdir(0700);

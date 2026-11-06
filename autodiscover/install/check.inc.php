@@ -198,7 +198,8 @@ class autodiscover_check {
 			$apps_sock = rtrim((string)(isset($web['php_fpm_socket_dir']) ? $web['php_fpm_socket_dir'] : ''), '/').'/apps.sock';
 			$php = autodiscover_installer::pool_php_version($web, file_exists($apps_sock));
 			$bin = file_exists($apps_sock) ? 'php' : (!empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : 'php');
-			self::add($results, 'php_pool', 'warn', 'PHP-FPM not usable as ISPConfig configured it: responder runs in the apps pool (weaker separation)');
+			self::add($results, 'php_pool', !empty($cfg['shared_pool']) ? 'warn' : 'fail', 'PHP-FPM not usable as ISPConfig configured it: no own pool for the responder'
+				.(!empty($cfg['shared_pool']) ? ' (shared apps pool accepted by shared_pool in config.php: config.php readable by ispapps, profiles unsigned)' : ' – enable stops; fix PHP-FPM or set shared_pool => true in config.php'));
 		}
 		self::add($results, 'php_version', $php !== null && autodiscover_installer::php_version_ok($php) ? 'ok' : 'fail',
 			'PHP of the responder: '.($php ?: 'unknown').($php !== null && autodiscover_installer::php_version_ok($php) ? '' : ' (needs '.autodiscover_installer::MIN_PHP.' or newer)'));
@@ -241,6 +242,20 @@ class autodiscover_check {
 					? 'vhost answers for '.$cfg['public_host']
 					: $other.' answers for '.$cfg['public_host'].' on port 443 first: Outlook and Apple do not reach the responder; use a public_host of its own');
 			}
+		}
+
+		// The cron runs cli.php from the extension dir as root: the panel user must not be able to change it
+		$ext = '/usr/local/ispconfig/extensions/autodiscover';
+		if(is_dir($ext)) {
+			$bad = autodiscover_installer::insecure_paths($ext);
+			$pst = @stat(dirname($ext));
+			if($pst && ($pst['uid'] != 0 || ($pst['mode'] & 022))) $bad[] = dirname($ext).' (parent, uid '.$pst['uid'].')';
+			$wrapper = is_file(autodiscover_installer::CRON_WRAPPER) && !is_link(autodiscover_installer::CRON_WRAPPER)
+				&& ($wst = stat(autodiscover_installer::CRON_WRAPPER)) && $wst['uid'] == 0 && !($wst['mode'] & 022);
+			self::add($results, 'ext_owner', empty($bad) && $wrapper ? 'ok' : 'fail', empty($bad) && $wrapper
+				? 'extension files root-owned and not writable by others; cron runs them through '.autodiscover_installer::CRON_WRAPPER
+				: (!empty($bad) ? count($bad).' extension path(s) not root-owned or writable by others (e.g. '.$bad[0].'): root could run changed code from cron – "cli.php enable" fixes the ownership'
+					: 'cron wrapper '.autodiscover_installer::CRON_WRAPPER.' missing or not root-only – "cli.php enable" writes it'));
 		}
 
 		// Rate limit and cache need the private cache dir (never APCu: shared by all pools)
