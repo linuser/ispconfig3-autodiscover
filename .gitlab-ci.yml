@@ -41,3 +41,17 @@ e2e-apache:
     APACHE_MODULES: /usr/lib/apache2/modules
   script:
     - PHP_FPM=$(ls /usr/sbin/php-fpm* | head -1) sh tests/e2e/apache.sh
+
+# Multiserver: the own-row view against a real MariaDB (the test creates two ispcsrv accounts)
+provision-view:
+  extends: .debian
+  services:
+    - name: mariadb:11
+      alias: mariadb
+  variables:
+    PACKAGES: mariadb-client php-cli
+    MARIADB_ROOT_PASSWORD: root
+    DB_HOST: mariadb
+    DB_ROOT_PASSWORD: root
+  script:
+    - sh tests/e2e/provision-view.sh

@@ -12,7 +12,7 @@ autodiscover/                      Extension-Paket
   install/remove.inc.php           vollständiges Entfernen (cli.php purge): Plan und Ausführung
   install/acme.inc.php             Eigentum von acme.sh-Einträgen (nur eigene anfassen)
   install/provision.inc.php        Multiserver: API-Zugangsdaten vom Master für die anderen Server
-  install/provision.sql            Tabelle autodiscover_provision (legt der Installer auf dem Master an)
+  install/provision.sql            Tabelle autodiscover_provision und View autodiscover_provision_own (legt der Installer auf dem Master an)
   install/file.list                Dateien, die das Framework ins ISPConfig-Verzeichnis kopiert
   interface/web/autodiscover/      Panel-Modul: records.php (DNS-Einträge), preview.php (Vorschau), info.php (Info), Sprachdateien
     js/qrcode.js                   qrcode-generator 2.0.4 (MIT), QR-Codes in der Vorschau

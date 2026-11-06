@@ -25,9 +25,9 @@ Alle anderen Werte wirken sofort.
 | `ports` | 993 / 465 / 587 | IMAPS, SMTP mit TLS (submissions), SMTP mit STARTTLS (submission). |
 | `display_name` | `E-Mail {domain}` | Anzeigename des Kontos bzw. Profils. |
 | `expose_custom_login` | `false` | Eigene Login-Namen (*System → Systemkonfiguration → Einstellungen*, Reiter *Mail*: „Abweichenden Login Namen erlauben“) an Clients ausgeben. Aus: Clients bekommen die Adresse als Benutzernamen. Siehe [Sicherheit](sicherheit.md#eigene-login-namen). |
-| `cache_dir` | `/var/lib/ispconfig-autodiscover` | Cache und API-Session, falls kein APCu geladen ist. Muss dem PHP-User gehören, Rechte 0700, sonst wird nicht gecacht. |
+| `cache_dir` | `/var/lib/ispconfig-autodiscover` | Cache, API-Session und Rate-Limit-Zähler. Muss dem PHP-User gehören, Rechte 0700, sonst wird nicht gecacht und nicht begrenzt. Bewusst kein APCu: dessen Speicher gehört dem PHP-FPM-Master und ist für alle Pools sichtbar, also auch für jede Kunden-Website. |
 | `cache_ttl` | `300` | Sekunden, die eine Domain im Cache bleibt. |
-| `rate_limit` | `[60 => 30, 3600 => 300]` | Anfragen je Client-Adresse (IPv6: je /64) und Zeitfenster in Sekunden; darüber `429`. `[]` schaltet ab. Braucht den Cache (APCu oder `cache_dir`). Fehlt der Eintrag (ältere `config.php`), gelten die Standardwerte. |
+| `rate_limit` | `[60 => 30, 3600 => 300]` | Anfragen je Client-Adresse (IPv6: je /64) und Zeitfenster in Sekunden; darüber `429`. `[]` schaltet ab. Braucht `cache_dir`. Fehlt der Eintrag (ältere `config.php`), gelten die Standardwerte. |
 | `rate_limit_exempt` | `['127.0.0.1', '::1']` | Adressen ohne Limit; Vorschau und Info-Seite fragen vom Server selbst. |
 | `profile_signing` | `false` | Apple-Profile signieren: iOS/macOS zeigen „Signiert von <public_host>“ und „Überprüft“ statt „Nicht signiert“. `cli.php signing` holt dafür per acme.sh ein **eigenes** Let's-Encrypt-Zertifikat für `public_host` mit RSA-Schlüssel (getrennt vom TLS-Schlüssel des vhosts); acme.sh verlängert es und setzt dabei die Rechte neu. Nach dem Einschalten einmal `cli.php signing` aufrufen. |
 | `signing_dir` | `/etc/ispconfig-autodiscover/signing` | Zertifikat, Schlüssel und Zwischenzertifikat für das Signieren (root:ispapps, 0640). |

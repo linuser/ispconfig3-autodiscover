@@ -253,7 +253,8 @@ Siehe [Betrieb → Testen mit curl](betrieb.md#testen-mit-curl) oder im Panel *A
   `/usr/local/ispconfig/server/lib/mysql_clientdb.conf` (Standard, wenn der Master Kundendatenbanken
   verwaltet). ISPConfig 3.3.2 gibt seinem eigenen Datenbankbenutzer keine Rechte zum Anlegen von Tabellen
   und Vergeben von Rechten; damit legt die Extension die Tabelle `autodiscover_provision` an und erlaubt
-  den Server-Benutzern (`ispcsrv<id>`) darauf nur `SELECT, INSERT, UPDATE`. Ohne diese Zugangsdaten wie
+  den Server-Benutzern (`ispcsrv<id>`) `SELECT, INSERT, UPDATE` nur auf der View `autodiscover_provision_own`,
+  die jedem Server genau seine eigene Zeile zeigt (Tabellenrechte aus 0.13.x werden dabei entzogen). Ohne diese Zugangsdaten wie
   früher von Hand: auf dem anderen Server in `config.php` `api_url` (Panel des Masters), `api_user`,
   `api_password` eines Remote-Users mit *Autodiscover functions* eintragen, `api_resolve` auskommentieren.
 - Der Mailserver-Hostname wird pro Maildomain aus deren Server ermittelt; Domains auf verschiedenen

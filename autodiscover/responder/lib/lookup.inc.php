@@ -31,34 +31,34 @@ interface AutodiscoverLookup
 /**
  * Private key/value store for the lookup cache and the API session.
  *
- * Uses APCu when available, else files in a directory that must belong to
+ * Files in a directory that must belong to
  * the PHP user and be closed to everyone else (0700). A shared directory
  * such as /tmp is refused: other local users could plant entries there.
  */
+/*
+ * Cache and counters live in a directory that belongs to the PHP user alone (0700).
+ * Never APCu: its shared memory belongs to the PHP-FPM master process and is inherited
+ * by the workers of every pool, so any customer website with PHP on the same server
+ * could plant cached mail settings, read the API session or reset the rate limit.
+ */
 final class AutodiscoverStore
 {
-	private bool $apcu;
 	private ?string $dir = null;
 
 	public function __construct(?string $dir)
 	{
-		$this->apcu = function_exists('apcu_fetch') && apcu_enabled();
-		if (!$this->apcu && $dir !== null && self::isPrivateDir($dir)) {
+		if ($dir !== null && self::isPrivateDir($dir)) {
 			$this->dir = rtrim($dir, '/');
 		}
 	}
 
 	public function enabled(): bool
 	{
-		return $this->apcu || $this->dir !== null;
+		return $this->dir !== null;
 	}
 
 	public function get(string $key): mixed
 	{
-		if ($this->apcu) {
-			$v = apcu_fetch('autodiscover_' . $key, $ok);
-			return $ok ? $v : null;
-		}
 		if ($this->dir === null) {
 			return null;
 		}
@@ -76,10 +76,6 @@ final class AutodiscoverStore
 
 	public function set(string $key, mixed $value, int $ttl): void
 	{
-		if ($this->apcu) {
-			apcu_store('autodiscover_' . $key, $value, $ttl);
-			return;
-		}
 		if ($this->dir === null) {
 			return;
 		}
@@ -94,25 +90,18 @@ final class AutodiscoverStore
 
 	public function delete(string $key): void
 	{
-		if ($this->apcu) {
-			apcu_delete('autodiscover_' . $key);
-		} elseif ($this->dir !== null) {
+		if ($this->dir !== null) {
 			@unlink($this->dir . '/' . $key);
 		}
 	}
 
 	/**
 	 * Adds one to a counter and returns the new value; atomic, so parallel requests
-	 * cannot slip past a limit (APCu: apcu_inc, dir: flock on the counter file).
+	 * cannot slip past a limit (flock on the counter file).
 	 * A counter that does not exist yet starts at 1 and lives $ttl seconds.
 	 */
 	public function increment(string $key, int $ttl): int
 	{
-		if ($this->apcu) {
-			apcu_add('autodiscover_' . $key, 0, $ttl);
-			$n = apcu_inc('autodiscover_' . $key);
-			return $n === false ? 1 : (int) $n;
-		}
 		if ($this->dir === null) {
 			return 1;
 		}
@@ -141,7 +130,7 @@ final class AutodiscoverStore
 
 	/**
 	 * Deletes entries with this key prefix that were not touched for $max_age seconds
-	 * (dir store only; APCu expires them itself). Judged by mtime, not by content, so a
+	 * Judged by mtime, not by content, so a
 	 * counter that is renewed between look and unlink is not lost.
 	 */
 	public function purgeExpired(string $prefix, int $max_age): void

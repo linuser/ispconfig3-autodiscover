@@ -27,11 +27,11 @@ $responder = new AutodiscoverResponder($lookup, $cfg, $signer);
 // Before any lookup: too many requests from one address get no answer about mailboxes
 $limit = AutodiscoverRateLimit::fromConfig($cfg, $store);
 if ($limit === null && !empty($cfg['rate_limit'] ?? [60 => 30])) {
-	// wanted but no store (cache dir wrong owner/mode, no APCu): once per process, not per request
+	// wanted but no store (cache dir missing or wrong owner/mode): once per process, not per request
 	static $warned = false;
 	if (!$warned) {
 		$warned = true;
-		error_log('autodiscover: rate limit configured but without effect: no APCu and no usable cache_dir');
+		error_log('autodiscover: rate limit configured but without effect: no usable cache_dir (must exist, belong to the PHP user, mode 0700)');
 	}
 }
 $wait = $limit ? $limit->hit((string) ($_SERVER['REMOTE_ADDR'] ?? '')) : 0;

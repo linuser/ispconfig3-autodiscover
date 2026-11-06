@@ -70,12 +70,17 @@ $check('ol: 200', $res->status === 200);
 $check('ol: valid xml', $doc !== null);
 $check('ol: login from lookup', str_contains($res->body, '<LoginName>c-login</LoginName>'));
 $check('ol: imap 993 ssl', str_contains($res->body, '<Port>993</Port>') && str_contains($res->body, '<SSL>on</SSL>'));
+// POX schema of Microsoft: <Autodiscover xmlns=".../responseschema/2006"><Response xmlns=".../outlook/responseschema/2006a">
+$check('ol: POX element is Response in the 2006a namespace, not AutodiscoverResponse', str_contains($res->body, '<Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">')
+    && str_contains($res->body, '</Response>') && !str_contains($res->body, 'AutodiscoverResponse')
+    && $doc->children('http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a')->Response->Account->Protocol->Type == 'IMAP');
 
 $res = $r->handle('GET', '/autodiscover/autodiscover.xml', [], '', 'x', true);
 $check('ol: GET rejected', $res->status === 405);
 
 $res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], str_replace('custom@kunde.de', 'a@fremd.de', $req), 'x', true);
 $check('ol: unknown domain gives error 600', str_contains($res->body, '<ErrorCode>600</ErrorCode>'));
+$check('ol: error answer also uses Response', str_contains($res->body, '<Response>') && !str_contains($res->body, 'AutodiscoverResponse'));
 
 $res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x', true);
 $check('ol v2: points to v1', json_decode($res->body, true)['Url'] === 'https://autodiscover.hoster.tld/autodiscover/autodiscover.xml');
@@ -611,11 +616,20 @@ $check('provision: config gets master URL, user, password; api_resolve off', $c[
 $check('provision: missing line -> null', autodiscover_provision::setApiValues("<?php return ['api_url' => 'x'];", 'a', 'b', 'c') === null);
 $g = autodiscover_provision::grantStatements('dbispconfig', [['User' => 'ispcsrv2', 'Host' => '10.0.0.2'], ['User' => 'root', 'Host' => '%'],
     ['User' => 'ispcsrv3', 'Host' => "x' IDENTIFIED BY 'y"], ['User' => 'ispcsrv4', 'Host' => 'slave.hoster.tld']]);
-$check('provision: grants only for ispcsrv<id>, only SELECT/INSERT/UPDATE on the own table', $g === [
-    "GRANT SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` TO 'ispcsrv2'@'10.0.0.2'",
-    "GRANT SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` TO 'ispcsrv4'@'slave.hoster.tld'"]);
+$check('provision: grants only for ispcsrv<id>, only on the own-row view; table rights of 0.13.x revoked', $g === [
+    "REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv2'@'10.0.0.2'",
+    "GRANT SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision_own` TO 'ispcsrv2'@'10.0.0.2'",
+    "REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv4'@'slave.hoster.tld'",
+    "GRANT SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision_own` TO 'ispcsrv4'@'slave.hoster.tld'"]);
+$stmts = autodiscover_provision::statements(file_get_contents(__DIR__ . '/../autodiscover/install/provision.sql'));
+$check('provision: sql file holds the table and the own-row view with CHECK OPTION, comments dropped', count($stmts) === 2
+    && str_starts_with($stmts[0], 'CREATE TABLE IF NOT EXISTS `autodiscover_provision`') && str_starts_with($stmts[1], 'CREATE OR REPLACE SQL SECURITY DEFINER VIEW `autodiscover_provision_own`')
+    && str_contains($stmts[1], "SUBSTRING_INDEX(USER(), '@', 1), 8)") && str_ends_with($stmts[1], 'WITH CHECK OPTION') && !str_contains(implode('', $stmts), '--'));
+$check('provision: master code uses the table, server code the view', !str_contains(file_get_contents(__DIR__ . '/../autodiscover/install/installer.php'), "dbmaster->query(\"UPDATE autodiscover_provision")
+    && substr_count(file_get_contents(__DIR__ . '/../autodiscover/install/installer.php'), 'autodiscover_provision::VIEW') === 5);
 $check('provision: revoke statements for purge', autodiscover_provision::grantStatements('dbispconfig', [['User' => 'ispcsrv2', 'Host' => '10.0.0.2']], 'REVOKE')
-    === ["REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv2'@'10.0.0.2'"]);
+    === ["REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision` FROM 'ispcsrv2'@'10.0.0.2'",
+        "REVOKE SELECT, INSERT, UPDATE ON `dbispconfig`.`autodiscover_provision_own` FROM 'ispcsrv2'@'10.0.0.2'"]);
 $check('provision: password hash verifies', (function () { $h = autodiscover_provision::hash('secret'); return str_starts_with($h, '$6$') && crypt('secret', $h) === $h; })());
 require __DIR__ . '/../autodiscover/interface/web/autodiscover/lib/servers.inc.php';
 $check('servers: states for the info page', autodiscover_server_state(['api_password' => '', 'picked_up' => 5], true) === 'taken'

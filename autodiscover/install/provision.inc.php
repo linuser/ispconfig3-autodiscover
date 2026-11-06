@@ -64,6 +64,19 @@ class autodiscover_provision {
 	}
 
 	const TABLE = 'autodiscover_provision';
+	// what the other servers read and write: their own row only (USER() is the connecting account)
+	const VIEW = 'autodiscover_provision_own';
+
+	/** SQL statements of a file: ";" at a line end separates, "--" lines are comments. */
+	public static function statements($sql) {
+		$lines = array_filter(explode("\n", str_replace("\r", '', (string)$sql)), function($l) { return strpos(ltrim($l), '--') !== 0; });
+		$out = array();
+		foreach(explode(";\n", implode("\n", $lines)."\n") as $part) {
+			$part = trim($part, " \t\n;");
+			if($part !== '') $out[] = $part;
+		}
+		return $out;
+	}
 
 	/**
 	 * Connection to the master database as MySQL root (mysql_clientdb.conf, present on a
@@ -101,9 +114,13 @@ class autodiscover_provision {
 	public static function setupTable($create_sql, $db_name) {
 		$link = self::rootLink();
 		if(!$link) return $link;
-		$ok = (bool)$link->query($create_sql);
-		foreach(self::grantStatements($db_name, self::serverAccounts($link)) as $sql) {
+		$ok = true;
+		foreach(self::statements($create_sql) as $sql) {
 			if(!$link->query($sql)) $ok = false;
+		}
+		foreach(self::grantStatements($db_name, self::serverAccounts($link)) as $sql) {
+			// REVOKE of the table rights of 0.13.x fails where they were never given: not an error
+			if(!$link->query($sql) && strpos($sql, 'REVOKE') !== 0) $ok = false;
 		}
 		$link->close();
 		return $ok;
@@ -114,7 +131,8 @@ class autodiscover_provision {
 		$link = self::rootLink();
 		if(!$link) return $link;
 		foreach(self::grantStatements($db_name, self::serverAccounts($link), 'REVOKE') as $sql) $link->query($sql);
-		$ok = (bool)$link->query('DROP TABLE IF EXISTS `'.self::TABLE.'`');
+		$ok = (bool)$link->query('DROP VIEW IF EXISTS `'.self::VIEW.'`');
+		if(!$link->query('DROP TABLE IF EXISTS `'.self::TABLE.'`')) $ok = false;
 		$link->close();
 		return $ok;
 	}
@@ -127,16 +145,22 @@ class autodiscover_provision {
 		return $accounts;
 	}
 
-	/** GRANT (or REVOKE) statements for the ispcsrv<id> accounts; anything else is skipped. */
+	/**
+	 * GRANT (or REVOKE) statements for the ispcsrv<id> accounts; anything else is skipped.
+	 * Rights go on the view only; the table rights given by 0.13.x are taken away in both modes.
+	 */
 	public static function grantStatements($db_name, $accounts, $mode = 'GRANT') {
-		$target = '`'.str_replace('`', '``', $db_name).'`.`'.self::TABLE.'`';
+		$db = '`'.str_replace('`', '``', $db_name).'`';
+		$table = $db.'.`'.self::TABLE.'`';
+		$view = $db.'.`'.self::VIEW.'`';
 		$sql = array();
 		foreach($accounts as $a) {
 			if(!preg_match('/^ispcsrv[0-9]+$/', $a['User']) || !preg_match('/^[a-zA-Z0-9.:%_-]+$/', $a['Host'])) continue;
 			$account = "'".$a['User']."'@'".$a['Host']."'";
+			$sql[] = "REVOKE SELECT, INSERT, UPDATE ON ".$table." FROM ".$account;
 			$sql[] = $mode == 'REVOKE'
-				? "REVOKE SELECT, INSERT, UPDATE ON ".$target." FROM ".$account
-				: "GRANT SELECT, INSERT, UPDATE ON ".$target." TO ".$account;
+				? "REVOKE SELECT, INSERT, UPDATE ON ".$view." FROM ".$account
+				: "GRANT SELECT, INSERT, UPDATE ON ".$view." TO ".$account;
 		}
 		return $sql;
 	}

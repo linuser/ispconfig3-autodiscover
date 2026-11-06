@@ -12,7 +12,7 @@ nginx / Apache  ── vhost 999-/000-ispconfig-autodiscover.vhost
   │  nur die Autodiscover-Pfade, alles andere 404
   ▼
 Responder  /var/www/ispconfig-autodiscover/index.php   (eigener PHP-FPM-Pool, Benutzer ispautodiscover)
-  │  Cache: APCu oder /var/lib/ispconfig-autodiscover
+  │  Cache: /var/lib/ispconfig-autodiscover (0700)
   │  HTTPS 127.0.0.1:8080, Zertifikat gegen Hostnamen geprüft
   ▼
 ISPConfig Remote JSON API  /remote/json.php

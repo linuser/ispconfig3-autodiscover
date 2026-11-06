@@ -108,9 +108,10 @@ class autodiscover_check {
 		if(autodiscover_installer::is_master_db_local($conf)) {
 			return autodiscover_installer::sync_panel_pin('/etc/ispconfig-autodiscover');
 		}
-		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'autodiscover_provision'");
+		// other servers see only the view (their own row); a master without the extension has neither
+		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", autodiscover_provision::VIEW);
 		if(empty($has['n'])) return '';
-		$row = $app->dbmaster->queryOneRecord('SELECT api_ca FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
+		$row = $app->dbmaster->queryOneRecord('SELECT api_ca FROM '.autodiscover_provision::VIEW.' WHERE server_id = ?', $conf['server_id']);
 		return autodiscover_installer::sync_master_pin('/etc/ispconfig-autodiscover', $row);
 	}
 
@@ -242,10 +243,10 @@ class autodiscover_check {
 			}
 		}
 
-		// Rate limit needs a store: APCu in the pool or the private cache dir
+		// Rate limit and cache need the private cache dir (never APCu: shared by all pools)
 		if(!empty($cfg) && (!isset($cfg['rate_limit']) || !empty($cfg['rate_limit']))) {
-			$store = in_array('apcu', $mods, true) || self::privateDirOf('/var/lib/ispconfig-autodiscover', autodiscover_installer::run_group());
-			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: no APCu and the cache dir is not private to the pool user (owner and mode 0700)'));
+			$store = self::privateDirOf('/var/lib/ispconfig-autodiscover', autodiscover_installer::run_group());
+			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: the cache dir is not private to the pool user (owner and mode 0700)'));
 		}
 
 		// Clients have the module (client-access on), but new ones would not get it: an ISPConfig

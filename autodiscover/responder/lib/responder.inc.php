@@ -150,7 +150,7 @@ final class AutodiscoverResponder
 		$xml = <<<XML
 			<?xml version="1.0" encoding="utf-8"?>
 			<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006">
-			  <AutodiscoverResponse xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
+			  <Response xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a">
 				<User>
 				  <DisplayName>{$x($acc->email)}</DisplayName>
 				</User>
@@ -180,7 +180,7 @@ final class AutodiscoverResponder
 					<SMTPLast>off</SMTPLast>
 				  </Protocol>
 				</Account>
-			  </AutodiscoverResponse>
+			  </Response>
 			</Autodiscover>
 
 			XML;
@@ -192,13 +192,13 @@ final class AutodiscoverResponder
 		$xml = <<<XML
 			<?xml version="1.0" encoding="utf-8"?>
 			<Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006">
-			  <AutodiscoverResponse>
+			  <Response>
 				<Error Time="{$this->now()}" Id="0">
 				  <ErrorCode>600</ErrorCode>
 				  <Message>Invalid Request</Message>
 				  <DebugData />
 				</Error>
-			  </AutodiscoverResponse>
+			  </Response>
 			</Autodiscover>
 
 			XML;

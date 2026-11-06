@@ -11,7 +11,7 @@ declare(strict_types=1);
  * Requests per client address in fixed time windows. The responder tells whether a
  * mailbox exists, this keeps anyone from trying out addresses at scale. Done here and
  * not in the web server: Apache has no counterpart to nginx limit_req without extra
- * modules. Counters live in the store (APCu or the private cache dir).
+ * modules. Counters live in the store (the private cache dir).
  */
 final class AutodiscoverRateLimit
 {
@@ -89,7 +89,7 @@ final class AutodiscoverRateLimit
 				$wait = max($wait, $until - $now);
 			}
 		}
-		// Counters of past windows would pile up in the cache dir (APCu expires them itself)
+		// Counters of past windows would pile up in the cache dir
 		if (random_int(1, 100) === 1) {
 			$this->store->purgeExpired('rl_', max(array_keys($this->limits)));
 		}

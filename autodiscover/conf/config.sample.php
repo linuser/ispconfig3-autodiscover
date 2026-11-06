@@ -43,7 +43,8 @@ return [
 	// fix it by hand, but the login name is not revealed to anyone who asks.
 	'expose_custom_login' => false,
 
-	// Cache for lookups and the API session: APCu if loaded, else this directory.
+	// Cache for lookups, the API session and the rate limit counters: this directory only
+	// (never APCu, whose memory is shared with every other PHP-FPM pool on the server).
 	// It must belong to the responder's PHP user (ispautodiscover) with mode 0700, otherwise caching
 	// is off. Never point it at a shared directory such as /tmp.
 	'cache_dir' => '/var/lib/ispconfig-autodiscover',
@@ -52,7 +53,7 @@ return [
 	// Requests per client address (IPv6: per /64 network), window in seconds => maximum.
 	// The responder tells whether a mailbox exists; this keeps anyone from trying out
 	// addresses at scale. Over the limit: HTTP 429 with Retry-After. [] turns it off.
-	// Needs the cache (APCu or cache_dir). Behind a reverse proxy all clients share its address.
+	// Needs cache_dir. Behind a reverse proxy all clients share its address.
 	'rate_limit' => [60 => 30, 3600 => 300],
 	// Never limited: the panel's preview and info page ask from this server itself.
 	'rate_limit_exempt' => ['127.0.0.1', '::1'],

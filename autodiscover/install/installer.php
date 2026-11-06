@@ -275,13 +275,14 @@ class autodiscover_installer extends extension_installer_base {
 
 		$file = $this->conf_dir.'/config.php';
 		$cfg = include $file;
-		$row = $app->dbmaster->queryOneRecord('SELECT * FROM autodiscover_provision WHERE server_id = ?', $conf['server_id']);
+		// through the view: this server's row only, whatever the query says
+		$row = $app->dbmaster->queryOneRecord('SELECT * FROM '.autodiscover_provision::VIEW.' WHERE server_id = ?', $conf['server_id']);
 		if($row && $row['api_password'] !== '') {
 			// hand-made credentials (own remote user in config.php) stay; the master's offer is discarded
 			$manual = isset($cfg['api_password'], $cfg['api_user']) && $cfg['api_password'] !== 'change-me'
 				&& strpos((string)$cfg['api_user'], autodiscover_provision::USER_PREFIX) !== 0;
 			if($manual) {
-				$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
+				$app->dbmaster->query("UPDATE '.autodiscover_provision::VIEW.' SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
 				$this->note('multiserver: credentials offered by the master discarded, config.php keeps its own api_user "'.$cfg['api_user'].'"');
 				return true;
 			}
@@ -297,7 +298,7 @@ class autodiscover_installer extends extension_installer_base {
 			} elseif(is_file($pin)) {
 				unlink($pin);
 			}
-			$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
+			$app->dbmaster->query("UPDATE '.autodiscover_provision::VIEW.' SET api_password = '', picked_up = ? WHERE server_id = ?", time(), $conf['server_id']);
 			$this->reload_pool = true;
 			$this->note('multiserver: API credentials of '.$row['api_user'].' taken over from the master ('.$row['api_url'].'), replacing api_user "'.(isset($cfg['api_user']) ? $cfg['api_user'] : '').'"');
 			$app->log('autodiscover: API credentials taken over from the master', LOGLEVEL_ERROR);
@@ -305,9 +306,9 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		if(isset($cfg['api_password']) && $cfg['api_password'] === 'change-me') {
 			if($row) {
-				$app->dbmaster->query("UPDATE autodiscover_provision SET api_password = '', picked_up = 0 WHERE server_id = ?", $conf['server_id']);
+				$app->dbmaster->query("UPDATE '.autodiscover_provision::VIEW.' SET api_password = '', picked_up = 0 WHERE server_id = ?", $conf['server_id']);
 			} else {
-				$app->dbmaster->query("INSERT INTO autodiscover_provision (server_id) VALUES (?)", $conf['server_id']);
+				$app->dbmaster->query("INSERT INTO '.autodiscover_provision::VIEW.' (server_id) VALUES (?)", $conf['server_id']);
 			}
 			return $this->fail('no API credentials yet: run "cli.php enable" on the master server, then "cli.php enable" here again');
 		}
