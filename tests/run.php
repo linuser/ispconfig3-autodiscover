@@ -44,9 +44,9 @@ $tmpdir = function (int $mode): string {
 };
 
 echo "-- Thunderbird\n";
-$res = $r->handle('GET', '/mail/config-v1.1.xml?emailaddress=Max@Kunde.de', ['emailaddress' => 'Max@Kunde.de'], '', 'autoconfig.kunde.de', false);
+$res = $r->handle('GET', '/mail/config-v1.1.xml?emailaddress=Max@Kunde.de', ['emailaddress' => 'Max@Kunde.de'], '', 'autoconfig.kunde.de', true);
 $doc = $xml($res->body);
-$check('tb: 200 over http', $res->status === 200);
+$check('tb: 200 over https', $res->status === 200);
 $check('tb: valid xml', $doc !== null);
 $check('tb: imap host', (string) $doc?->emailProvider->incomingServer->hostname === 'mx.hoster.tld');
 $check('tb: normalised login', (string) $doc?->emailProvider->incomingServer->username === 'max@kunde.de');
@@ -81,6 +81,11 @@ $check('ol: GET rejected', $res->status === 405);
 $res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], str_replace('custom@kunde.de', 'a@fremd.de', $req), 'x', true);
 $check('ol: unknown domain gives error 600', str_contains($res->body, '<ErrorCode>600</ErrorCode>'));
 $check('ol: error answer also uses Response', str_contains($res->body, '<Response>') && !str_contains($res->body, 'AutodiscoverResponse'));
+$req_ns = '<?xml version="1.0"?><a:Autodiscover xmlns:a="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><a:Request><a:EMailAddress xml:space="preserve"> custom@kunde.de </a:EMailAddress><a:AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</a:AcceptableResponseSchema></a:Request></a:Autodiscover>';
+$res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], $req_ns, 'autodiscover.hoster.tld', true);
+$check('ol: request with namespace prefix and attributes is understood', $res->status === 200 && str_contains($res->body, '<LoginName>c-login</LoginName>'));
+$res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], '<Autodiscover><Request><EMailAddressX>custom@kunde.de</EMailAddressX></Request></Autodiscover>', 'x', true);
+$check('ol: a different element name is not mistaken for the address', str_contains($res->body, '<ErrorCode>600</ErrorCode>'));
 
 $res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x', true);
 $check('ol v2: points to v1', json_decode($res->body, true)['Url'] === 'https://autodiscover.hoster.tld/autodiscover/autodiscover.xml');
@@ -100,6 +105,13 @@ $check('http: apple profile refused', $res->status === 403);
 $res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x', false);
 $check('http: outlook v2 refused', $res->status === 403);
 $check('http: refused requests do no lookup', count($lookup->calls) === $n);
+$res = $r->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => 'max@kunde.de'], '', 'autoconfig.kunde.de', false);
+$check('http: thunderbird autoconfig refused by default (autoconfig_http off), no lookup', $res->status === 403 && count($lookup->calls) === $n);
+$r_http = new AutodiscoverResponder($lookup, ['autoconfig_http' => true] + $cfg);
+$res = $r_http->handle('GET', '/mail/config-v1.1.xml', ['emailaddress' => 'max@kunde.de'], '', 'autoconfig.kunde.de', false);
+$check('http: thunderbird autoconfig answered only with autoconfig_http => true', $res->status === 200 && str_contains($res->body, '<incomingServer'));
+$res = $r_http->handle('GET', '/email.mobileconfig', ['email' => 'max@kunde.de'], '', 'x', false);
+$check('http: autoconfig_http does not open the Apple profile over HTTP', $res->status === 403);
 
 echo "-- Setup page (Android and other apps)\n";
 $res = $r->handle('GET', '/setup', ['email' => "o'neil@kunde.de"], '', 'autodiscover.hoster.tld', true, 'de-DE,de;q=0.9');

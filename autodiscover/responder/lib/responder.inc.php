@@ -60,6 +60,13 @@ final class AutodiscoverResponder
 		if (!$https && in_array($path, ['/autodiscover/autodiscover.json', '/email.mobileconfig'], true)) {
 			return new AutodiscoverResponse(403, 'text/plain', "HTTPS required\n");
 		}
+		// Thunderbird asks autoconfig.<domain> over HTTPS first, then HTTP. Over HTTP anyone on the
+		// path can swap the server names; the password then goes, TLS-protected, to the wrong host.
+		// So plain HTTP only when the operator turned it on (autoconfig_tls gives the HTTPS way).
+		if (!$https && empty($this->cfg['autoconfig_http'])
+			&& in_array($path, ['/mail/config-v1.1.xml', '/.well-known/autoconfig/mail/config-v1.1.xml'], true)) {
+			return new AutodiscoverResponse(403, 'text/plain', "HTTPS required (autoconfig_http is off)\n");
+		}
 
 		try {
 			return match (true) {
@@ -137,7 +144,8 @@ final class AutodiscoverResponder
 			return new AutodiscoverResponse(405, 'text/plain', "POST required\n", ['Allow' => 'POST']);
 		}
 		$email = null;
-		if (preg_match('#<EMailAddress>\s*([^<]+?)\s*</EMailAddress>#i', $body, $m)) {
+		// the element may carry a namespace prefix (<a:EMailAddress>) or attributes; both are valid XML
+		if (preg_match('#<(?:[A-Za-z_][\w.-]*:)?EMailAddress(?:\s[^>]*)?>\s*([^<]+?)\s*</(?:[A-Za-z_][\w.-]*:)?EMailAddress\s*>#i', $body, $m)) {
 			$email = self::email(html_entity_decode($m[1], ENT_XML1 | ENT_QUOTES, 'UTF-8'));
 		}
 		$acc = $email ? $this->lookup->find($email) : null;

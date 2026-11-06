@@ -45,6 +45,8 @@ setup_common() {
 	'cache_ttl' => 300, 'cache_dir' => '$tmp/cache', 'expose_custom_login' => false,
 	// all requests come from 127.0.0.1: limit it too, high enough for the checks before rate_limit_check
 	'rate_limit' => [60 => 80], 'rate_limit_exempt' => [],
+	// the e2e checks exercise the port-80 path too (legacy mode, off by default)
+	'autoconfig_http' => true,
 ];
 PHP
 	chmod 644 "$tmp/config.php"

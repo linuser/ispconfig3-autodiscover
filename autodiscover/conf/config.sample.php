@@ -69,6 +69,11 @@ return [
 	// points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for
 	// Android marks settings as verified only when they come over HTTPS.
 	'autoconfig_tls' => false,
+	// Thunderbird autoconfig over plain HTTP (port 80). Off: autoconfig answers only over
+	// HTTPS, so autoconfig_tls is needed for Thunderbird. On: legacy mode, anyone on the
+	// network path can replace the server names in the answer (the password then goes to
+	// the wrong host). Turn it on only knowingly.
+	'autoconfig_http' => false,
 
 	// Sign Apple configuration profiles, so iOS/macOS show "Signed by <public_host>"
 	// and "Verified". "cli.php signing" gets a Let's Encrypt certificate of its own

@@ -331,6 +331,13 @@ class autodiscover_check {
 				: 'multiserver: no MySQL root credentials in mysql_clientdb.conf, other servers need their credentials by hand');
 		}
 
+		// Thunderbird needs one of the two ways to autoconfig.<domain>
+		if(!empty($cfg) && empty($cfg['autoconfig_tls']) && empty($cfg['autoconfig_http'])) {
+			self::add($results, 'autoconfig_way', 'warn', 'Thunderbird autoconfig: neither autoconfig_tls (HTTPS) nor autoconfig_http (legacy, unencrypted) is on in config.php, autoconfig.<domain> answers 403');
+		} elseif(!empty($cfg['autoconfig_http'])) {
+			self::add($results, 'autoconfig_way', empty($cfg['autoconfig_tls']) ? 'warn' : 'ok', 'Thunderbird autoconfig over plain HTTP is on (autoconfig_http): anyone on the network path can swap the server names'.(empty($cfg['autoconfig_tls']) ? '; prefer autoconfig_tls' : ' (HTTPS via autoconfig_tls is on as well)'));
+		}
+
 		// acme.sh only when certificates are wanted
 		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['profile_signing'])) {
 			$acme = is_executable('/root/.acme.sh/acme.sh');
