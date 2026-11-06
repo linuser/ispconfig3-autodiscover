@@ -432,22 +432,32 @@ class autodiscover_installer extends extension_installer_base {
 	 * be able to change a file or swap the directory through a writable parent.
 	 */
 	private function secure_extension_dir() {
-		$dir = $this->extension_basedir.'/autodiscover';
-		$parent = dirname($dir);
-		foreach(array($parent, $dir) as $d) {
-			if(!is_dir($d) || is_link($d)) continue;
+		foreach(self::secure_extension_tree($this->extension_basedir.'/autodiscover') as $line) $this->note($line);
+	}
+
+	/**
+	 * Sets the extension directory and its parent to root:root 0750/0640; cli.php does
+	 * this before the pre-install check, which would otherwise stop on what enable fixes.
+	 * @return array log lines, empty when nothing had to change
+	 */
+	public static function secure_extension_tree($dir) {
+		$lines = array();
+		if(posix_geteuid() != 0 || !is_dir($dir)) return $lines;
+		foreach(array(dirname($dir), $dir) as $d) {
+			if(is_link($d)) continue;
 			$st = stat($d);
 			if($st['uid'] != 0 || $st['gid'] != 0 || ($st['mode'] & 0027)) {
 				exec('chown root:root '.escapeshellarg($d));
 				chmod($d, 0750);
-				$this->note('ownership of '.$d.' set to root:root 0750 (was uid '.$st['uid'].', mode '.decoct($st['mode'] & 07777).')');
+				$lines[] = 'ownership of '.$d.' set to root:root 0750 (was uid '.$st['uid'].', mode '.decoct($st['mode'] & 07777).')';
 			}
 		}
 		$bad = self::insecure_paths($dir);
 		if(!empty($bad)) {
 			exec('chown -R root:root '.escapeshellarg($dir).' && chmod -R u=rwX,g=rX,o= '.escapeshellarg($dir));
-			$this->note(count($bad).' extension files were not root-owned or were writable by others (e.g. '.$bad[0].'): set to root:root, 0750/0640');
+			$lines[] = count($bad).' extension files were not root-owned or were writable by others (e.g. '.$bad[0].'): set to root:root, 0750/0640';
 		}
+		return $lines;
 	}
 
 	/**

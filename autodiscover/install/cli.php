@@ -244,6 +244,13 @@ if($action == 'certs') {
 	$action = 'enable';
 }
 
+// The files just copied here may belong to whoever copied them: root-only before anything runs from them
+if(in_array($action, array('install', 'enable'), true)) {
+	foreach(autodiscover_installer::secure_extension_tree('/usr/local/ispconfig/extensions/'.$name) as $line) {
+		echo $line."\n";
+		autodiscover_journal::write($line);
+	}
+}
 if($action == 'install' && !$skip_check && $check(false) == 'fail') {
 	fwrite(STDERR, "Nothing changed: fix the failed checks first (or --skip-check at your own risk).\n");
 	exit(1);
