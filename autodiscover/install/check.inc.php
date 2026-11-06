@@ -252,10 +252,11 @@ class autodiscover_check {
 			if($pst && ($pst['uid'] != 0 || ($pst['mode'] & 022))) $bad[] = dirname($ext).' (parent, uid '.$pst['uid'].')';
 			$wrapper = is_file(autodiscover_installer::CRON_WRAPPER) && !is_link(autodiscover_installer::CRON_WRAPPER)
 				&& ($wst = stat(autodiscover_installer::CRON_WRAPPER)) && $wst['uid'] == 0 && !($wst['mode'] & 022);
-			self::add($results, 'ext_owner', empty($bad) && $wrapper ? 'ok' : 'fail', empty($bad) && $wrapper
+			// wrong ownership is a failure; the wrapper only appears with the first enable (warn before that)
+			self::add($results, 'ext_owner', !empty($bad) ? 'fail' : ($wrapper ? 'ok' : 'warn'), empty($bad) && $wrapper
 				? 'extension files root-owned and not writable by others; cron runs them through '.autodiscover_installer::CRON_WRAPPER
 				: (!empty($bad) ? count($bad).' extension path(s) not root-owned or writable by others (e.g. '.$bad[0].'): root could run changed code from cron – "cli.php enable" fixes the ownership'
-					: 'cron wrapper '.autodiscover_installer::CRON_WRAPPER.' missing or not root-only – "cli.php enable" writes it'));
+					: 'cron wrapper '.autodiscover_installer::CRON_WRAPPER.' not there yet or not root-only – "cli.php enable" writes it'));
 		}
 
 		// Rate limit and cache need the private cache dir (never APCu: shared by all pools)
