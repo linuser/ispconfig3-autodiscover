@@ -26,7 +26,7 @@ class autodiscover_backup {
 			'/etc/ispconfig-autodiscover',
 			'/etc/apache2', '/etc/httpd', '/etc/nginx',
 			'/etc/php', '/etc/php-fpm.d', '/etc/php-fpm.conf',
-			'/etc/cron.d/ispconfig-autodiscover',
+			'/etc/cron.d/ispconfig-autodiscover', '/usr/local/sbin/ispconfig-autodiscover', '/etc/logrotate.d/ispconfig-autodiscover',
 		);
 	}
 

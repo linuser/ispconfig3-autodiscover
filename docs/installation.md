@@ -17,6 +17,8 @@
   werden – weder von einer Website noch von einer Datei in `/etc/nginx/conf.d`; prüfen mit
   `nginx -T | grep server_name` (siehe [Konfiguration](konfiguration.md#eigener-hostname-und-zertifikat))
 - Zugriff als `root` per SSH
+- Für `autoconfig_tls` und `profile_signing`: **acme.sh** in `/root/.acme.sh` (bei ISPConfig mit Let's Encrypt
+  vorhanden)
 - **AlmaLinux/RHEL:** `conf.d/ssl.conf` bringt einen Standard-vhost für Port 443 mit, der den Hostnamen des
   Servers übernimmt und vor den ISPConfig-vhosts geladen wird. Mit dem Hostnamen als `public_host` kommen
   Outlook und Apple dann nicht an; der Installer erkennt das und warnt. Lösung: eigener `public_host`
@@ -42,7 +44,8 @@ tools/deploy.sh root@server.example.com
 
 Das Skript
 
-1. kopiert `autodiscover/` nach `/usr/local/ispconfig/extensions/autodiscover/` (Eigentümer `ispconfig`),
+1. kopiert `autodiscover/` nach `/usr/local/ispconfig/extensions/autodiscover/` (Eigentümer `root`, 0750/0640,
+   wie ISPConfigs eigener Installer – von dort läuft `cli.php` per Cron als root),
 2. ruft `php …/install/cli.php install` auf – dieselben Schritte wie bei einer Installation aus dem
    ISPConfig-Repository (`install()`, SQL, Datenbankrechte, `enable()`); kann beliebig wiederholt werden.
 
@@ -55,7 +58,8 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php install
 Entfernen: `tools/remove.sh root@server.example.com`, siehe [Betrieb → Entfernen](betrieb.md#entfernen).
 
 Alternativ das Paket aus `tools/build-package.sh` (`dist/autodiscover-<version>.pkg`, ein ZIP) nach
-`/usr/local/ispconfig/extensions/` entpacken und dann `cli.php install` aufrufen.
+`/usr/local/ispconfig/extensions/` entpacken und dann `cli.php install` aufrufen; die Eigentümer setzt
+`cli.php` selbst auf root, bevor es irgendetwas von dort ausführt.
 
 ## Kompatibilitätscheck
 
@@ -86,7 +90,8 @@ Compatibility check:
   …
 ```
 
-- **FAIL** stoppt `install` (nichts wird geändert; `--skip-check` auf eigene Gefahr), **WARN** nicht.
+- **FAIL** stoppt `install` (außer den Eigentümerrechten des Extension-Verzeichnisses wird nichts geändert;
+  `--skip-check` auf eigene Gefahr), **WARN** nicht.
   Eine ISPConfig-Version, die neuer ist als die zuletzt getestete, ist nur eine Warnung.
 - Läuft automatisch vor und nach `install`/`enable` und täglich per Cron (`check --quiet`); das Ergebnis
   steht auf der Info-Seite unter **Kompatibilität** – nach einem ISPConfig-Update sieht man dort, ob noch
@@ -98,8 +103,8 @@ Compatibility check:
 **vorher**:
 
 - `/usr/local/ispconfig`, `/etc/ispconfig-autodiscover`, die Webserver-Konfiguration (`/etc/apache2`,
-  `/etc/httpd` bzw. `/etc/nginx`), die PHP-Konfiguration (`/etc/php`, `/etc/php-fpm.d`) und den Cron-Job
-  als `files.tar.gz`,
+  `/etc/httpd` bzw. `/etc/nginx`), die PHP-Konfiguration (`/etc/php`, `/etc/php-fpm.d`), Cron-Job,
+  Cron-Wrapper und Logrotation als `files.tar.gz`,
 - die lokale ISPConfig-Datenbank als `dbispconfig.sql.gz` (`mysqldump`, als MySQL-root aus
   `mysql_clientdb.conf`, sonst als ISPConfig-Benutzer),
 
@@ -135,29 +140,35 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
 3. Ein selbstsigniertes Panel-Zertifikat (Autoinstaller ohne Let's Encrypt) nach
    `/etc/ispconfig-autodiscover/api-ca.crt` kopieren: der Responder vertraut für die API-Verbindung genau
    diesem Zertifikat, die Prüfung bleibt an.
-4. Systembenutzer `ispautodiscover` und PHP-FPM-Pool anlegen (fehlt das Socket-Verzeichnis, weil noch keine
-   Website PHP-FPM nutzt, wird es angelegt; `php-fpm -t`, dann Reload). Entsteht der Socket nicht, wird der
-   Pool wieder entfernt, PHP-FPM neu gestartet und `enable` bricht mit dem Grund ab (Pool `apps` nur mit
-   `shared_pool`). Rechte von Konfiguration, Signierschlüssel und Cache auf diesen Benutzer setzen.
-5. `public_host` (bei eigenem Namen oder Signieren) und `autoconfig.*` (bei `autoconfig_tls`) in die
+4. Extension-Verzeichnis samt Elternverzeichnis auf root:root, 0750/0640 setzen (wie ISPConfigs eigener
+   Installer): von dort läuft `cli.php` per Cron als root, der Panel-Benutzer `ispconfig` darf diesen Code
+   nie ändern können.
+5. Multiserver: auf dem Master die Remote-User und Zugangsdaten für die anderen Webserver anlegen, auf einem
+   anderen Server die eigenen Zugangsdaten vom Master übernehmen (siehe [Multiserver](#multiserver)).
+6. `public_host` (bei eigenem Namen oder Signieren) und `autoconfig.*` (bei `autoconfig_tls`) in die
    ISPConfig-Liste „Domains, die nie bereinigt werden“ eintragen (System → Server-Konfiguration → Web,
    `le_auto_cleanup_denylist`, über den Master und das Datalog wie das Panel). ISPConfig widerruft und
    löscht sonst **wöchentlich** jedes acme.sh-Zertifikat, das zu keiner aktiven Website gehört – siehe
    [Betrieb](betrieb.md#ispconfig-bereinigt-fremde-zertifikate).
-6. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
-7. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
-   `/var/lib/ispconfig-autodiscover` anlegen; den täglichen Cron-Job
-   `/etc/cron.d/ispconfig-autodiscover` anlegen (Kompatibilitätscheck, mit `autoconfig_tls` auch `certs`).
+7. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).
+8. Systembenutzer `ispautodiscover` und PHP-FPM-Pool anlegen (fehlt das Socket-Verzeichnis, weil noch keine
+   Website PHP-FPM nutzt, wird es angelegt; `php-fpm -t`, dann Reload). Entsteht der Socket nicht, wird der
+   Pool wieder entfernt, PHP-FPM neu gestartet und `enable` bricht mit dem Grund ab (Pool `apps` nur mit
+   `shared_pool`). Rechte von Konfiguration, Signierschlüssel und Cache auf diesen Benutzer setzen.
+9. Responder nach `/var/www/ispconfig-autodiscover` kopieren, Cache-Verzeichnis
+   `/var/lib/ispconfig-autodiscover` anlegen; den täglichen Cron-Job `/etc/cron.d/ispconfig-autodiscover`
+   (Kompatibilitätscheck, mit `autoconfig_tls` auch `certs`) und die Logrotation anlegen.
    Der Cron ruft nicht `cli.php` direkt, sondern den Wrapper `/usr/local/sbin/ispconfig-autodiscover`
    (root, 0755): er führt `cli.php` als root nur aus, wenn das Extension-Verzeichnis samt Elternverzeichnis
-   root gehört, nichts davon für Gruppe oder andere schreibbar ist und kein Symlink darin liegt. Vorher
-   setzt `enable` genau diese Rechte (root:root, 0750/0640, wie ISPConfigs eigener Installer) – der
-   Panel-Benutzer `ispconfig` darf nie Code ändern können, der als root läuft.
-8. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
-   bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden.
+   root gehört, nichts davon für Gruppe oder andere schreibbar ist und kein Symlink darin liegt.
+10. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
+    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen
+    (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden. Schlägt der Test
+    fehl, wird der bisherige vhost wiederhergestellt.
 
-Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`).
-Der Webserver bleibt dabei immer mit gültiger Konfiguration.
+Schlägt ein Schritt fehl, steht der Grund in `/var/log/ispconfig-autodiscover.log` und in
+`/var/log/ispconfig/ispconfig.log` (Zeilen mit `autodiscover:`). Der Webserver bleibt dabei immer mit
+gültiger Konfiguration.
 
 ## Panel-Modul freischalten
 
@@ -212,10 +223,11 @@ Existiert für `autoconfig` bereits ein anderer Eintrag (z. B. ein A-Record auf 
 anpassen statt den CNAME zusätzlich anzulegen – CNAME und andere Einträge mit demselben Namen schließen
 sich aus.
 
-## Optional: HTTPS für autoconfig.&lt;domain&gt;
+## HTTPS für autoconfig.&lt;domain&gt; (für Thunderbird nötig)
 
-Damit Thunderbird für Android die Einstellungen als verifiziert übernimmt: in `config.php`
-`'autoconfig_tls' => true` setzen, dann
+Thunderbird und Thunderbird für Android fragen `autoconfig.<domain>` ab; über unverschlüsseltes HTTP antwortet
+die Extension nur im Legacy-Modus (`autoconfig_http`, siehe [Konfiguration](konfiguration.md)). Für den
+normalen Betrieb in `config.php` `'autoconfig_tls' => true` setzen, dann
 
 ```sh
 php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs

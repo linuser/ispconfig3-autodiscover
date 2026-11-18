@@ -91,7 +91,10 @@ nächsten täglichen Lauf (`/etc/cron.d/ispconfig-autodiscover`) dazu. Jede Änd
 Neuausstellung (`acme.sh --issue --force`); damit ein Kunde durch An- und Abmelden von Maildomains nicht das
 Let's-Encrypt-Limit für alle verbraucht, sind höchstens 5 Ausstellungen in 7 Tagen erlaubt (Zeitpunkte in
 `/etc/ispconfig-autodiscover/ssl/autoconfig.issued`), danach meldet `certs` „postponed“ und versucht es am
-nächsten Tag wieder. Status und abgedeckte Namen stehen auf
+nächsten Tag wieder. Nach einer Neuausstellung schreibt `certs` den vhost über `enable` neu (die Namen im
+HTTPS-Block); schlägt das fehl, bleibt die Marke `ssl/autoconfig.pending` liegen, der Check warnt, und der
+nächste tägliche Lauf holt das Neuschreiben nach. Der alte acme.sh-Eintrag wird erst entfernt, wenn das
+neue Zertifikat installiert ist, damit das bisherige bei einem Fehlschlag weiter verlängert wird. Status und abgedeckte Namen stehen auf
 der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
 
 ## ISPConfig bereinigt fremde Zertifikate

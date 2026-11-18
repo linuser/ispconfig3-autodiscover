@@ -338,6 +338,11 @@ class autodiscover_check {
 			self::add($results, 'autoconfig_way', empty($cfg['autoconfig_tls']) ? 'warn' : 'ok', 'Thunderbird autoconfig over plain HTTP is on (autoconfig_http): anyone on the network path can swap the server names'.(empty($cfg['autoconfig_tls']) ? '; prefer autoconfig_tls' : ' (HTTPS via autoconfig_tls is on as well)'));
 		}
 
+		// a new autoconfig certificate whose names never made it into the vhost (enable failed after certs)
+		if(!empty($cfg['autoconfig_tls']) && is_file('/etc/ispconfig-autodiscover/ssl/autoconfig.pending')) {
+			self::add($results, 'autoconfig_pending', 'warn', 'autoconfig certificate renewed on '.trim((string)file_get_contents('/etc/ispconfig-autodiscover/ssl/autoconfig.pending')).' but the vhost was not updated since: "cli.php enable" (the daily certs run retries it)');
+		}
+
 		// acme.sh only when certificates are wanted
 		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['profile_signing'])) {
 			$acme = is_executable('/root/.acme.sh/acme.sh');

@@ -398,6 +398,12 @@ echo "-- autoconfig TLS certificate\n";
 require_once __DIR__ . '/../autodiscover/install/autoconfig_tls.inc.php';
 $at = 'autodiscover_autoconfig_tls';
 $d0 = 1800000000;
+$check('autoconfig: the pending marker is one name in certs, cli and the vhost writer', $at::PENDING === 'autoconfig.pending'
+    && str_contains(file_get_contents(__DIR__ . '/../autodiscover/install/cli.php'), 'autodiscover_autoconfig_tls::PENDING')
+    && str_contains(file_get_contents(__DIR__ . '/../autodiscover/install/installer.php'), "/ssl/autoconfig.pending')")
+    && str_contains(file_get_contents(__DIR__ . '/../autodiscover/install/check.inc.php'), 'ssl/autoconfig.pending'));
+$src_at = file_get_contents(__DIR__ . '/../autodiscover/install/autoconfig_tls.inc.php');
+$check('autoconfig: the old acme.sh entry is removed only after --install-cert succeeded', strpos($src_at, "' --remove --ecc -d '") > strpos($src_at, 'self::installCommand($main'));
 $check('autoconfig: reissue throttle (5 per 7 days), old entries fall out of the window, file format', $at::reissueAllowed([], $d0) && $at::reissueAllowed([$d0 - 86400, $d0 - 2 * 86400, $d0 - 3 * 86400, $d0 - 4 * 86400], $d0)
     && !$at::reissueAllowed([$d0 - 86400, $d0 - 2 * 86400, $d0 - 3 * 86400, $d0 - 4 * 86400, $d0 - 5 * 86400], $d0)
     && $at::reissueAllowed([$d0 - 8 * 86400, $d0 - 2 * 86400, $d0 - 3 * 86400, $d0 - 4 * 86400, $d0 - 5 * 86400], $d0)

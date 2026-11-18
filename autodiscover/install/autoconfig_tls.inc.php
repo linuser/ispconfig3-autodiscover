@@ -58,6 +58,9 @@ class autodiscover_autoconfig_tls {
 		return $here;
 	}
 
+	// written after a new certificate until enable has rewritten the vhost (names in the TLS block)
+	const PENDING = 'autoconfig.pending';
+
 	// Issues per window before a changed name set has to wait (Let's Encrypt: 50 per registered domain and week)
 	const MAX_ISSUES = 5;
 	const ISSUE_WINDOW_DAYS = 7;
@@ -216,9 +219,6 @@ class autodiscover_autoconfig_tls {
 		if(autodiscover_acme::ownerOf($main, true, array($ssl_dir)) == 'foreign') {
 			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh already has a certificate for '.$main.' that is used elsewhere (a website?), not issued');
 		}
-		if($old_main != '' && !in_array($old_main, $names, true) && autodiscover_acme::ownerOf($old_main, true, array($ssl_dir)) == 'ours') {
-			exec(escapeshellarg(self::ACME).' --remove --ecc -d '.escapeshellarg($old_main).' 2>&1');
-		}
 		$ordered = array_merge(array($main), array_values(array_diff($names, array($main))));
 
 		// Every change of the name set means acme.sh --issue --force; a client adding and
@@ -240,6 +240,13 @@ class autodiscover_autoconfig_tls {
 		}
 		file_put_contents($main_file, $main."\n");
 		file_put_contents($log_file, implode("\n", self::recentIssues(array_merge($issued, array(time())), time()))."\n");
+		// the vhost still names the old set: enable rewrites it and clears this marker; if that fails,
+		// the next certs run finds the certificate up to date but the marker still there and tries again
+		file_put_contents($ssl_dir.'/'.self::PENDING, date('c')."\n");
+		// only now the old acme.sh entry may go: the certificate on disk had kept renewing under it
+		if($old_main != '' && $old_main != $main && autodiscover_acme::ownerOf($old_main, true, array($ssl_dir)) == 'ours') {
+			exec(escapeshellarg(self::ACME).' --remove --ecc -d '.escapeshellarg($old_main).' 2>&1');
+		}
 		return array('changed' => true, 'ok' => true, 'names' => $names, 'message' => 'certificate issued for '.count($names).' names');
 	}
 }

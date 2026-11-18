@@ -239,7 +239,9 @@ if($action == 'certs') {
 	$db = $app->dbmaster ? $app->dbmaster : $app->db;
 	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], '/etc/ispconfig-autodiscover/ssl', $reload);
 	echo 'autoconfig certificate: '.$res['message']."\n";
-	if(!$res['changed']) exit($res['ok'] ? 0 : 1);
+	$pending = is_file('/etc/ispconfig-autodiscover/ssl/'.autodiscover_autoconfig_tls::PENDING);
+	if(!$res['changed'] && !$pending) exit($res['ok'] ? 0 : 1);
+	if(!$res['changed']) echo "vhost update from the last certificate is still pending: enabling again\n";
 	// New names: rewrite the vhost (tested before reload)
 	$action = 'enable';
 }

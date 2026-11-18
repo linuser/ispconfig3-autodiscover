@@ -855,7 +855,14 @@ class autodiscover_installer extends extension_installer_base {
 			$restore();
 			return $this->fail('config test failed, '.($old !== null && $was_enabled ? 'previous vhost kept' : 'vhost disabled').': '.implode(' ', $out));
 		}
-		$this->reload_webserver($web['server_type']);
+		if(!$this->reload_webserver($web['server_type'])) {
+			// the service may still run the old config: put the old file back so a later reload matches it
+			$restore();
+			if($old !== null && $was_enabled) $this->reload_webserver($web['server_type']);
+			return false;
+		}
+		// the autoconfig names in the TLS block now match the certificate
+		@unlink($this->conf_dir.'/ssl/autoconfig.pending');
 		// A vhost loaded earlier with the same name wins (AlmaLinux: conf.d/ssl.conf takes the hostname)
 		if($web['server_type'] == 'nginx') {
 			$other = self::vhost_conflict('nginx', implode("\n", $out), $public_host, $enabled);
