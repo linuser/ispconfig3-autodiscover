@@ -33,8 +33,9 @@ server {
 	ssl_certificate {SSL_CERT};
 	ssl_certificate_key {SSL_KEY};
 	ssl_protocols TLSv1.2 TLSv1.3;
+	add_header Strict-Transport-Security "max-age=31536000" always;
 
-	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig|setup)$ {
+	location ~* ^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml|autodiscover/autodiscover\.json(/.*)?|email\.mobileconfig|setup)$ {
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME {ROOT}/index.php;
 		fastcgi_param HTTPS on;

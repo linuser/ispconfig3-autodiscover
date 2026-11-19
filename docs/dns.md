@@ -11,7 +11,7 @@ _submission._tcp.kunde.de.    SRV   0 1 587 mail.hoster.tld.   ; RFC 6186, SMTP 
 ```
 
 Die Panel-Seite *Autodiscover → DNS records* erzeugt genau diese Liste mit den echten Hostnamen.
-Die ersten beiden Einträge prüft sie live (✔/✘), die übrigen sind optional.
+Alle fünf Einträge prüft sie live; die ersten beiden sind nötig (✔/✘), die übrigen optional (grau, wenn sie fehlen).
 
 ## Warum so?
 

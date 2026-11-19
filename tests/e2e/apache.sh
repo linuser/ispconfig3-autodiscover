@@ -25,7 +25,7 @@ Listen 127.0.0.1:$HTTPS
 ServerName localhost
 # the responder sets its content types itself
 TypesConfig /dev/null
-$(for m in mpm_prefork unixd authz_core mime rewrite alias proxy proxy_fcgi ssl; do
+$(for m in mpm_prefork unixd authz_core mime rewrite alias headers proxy proxy_fcgi ssl; do
 	# Debian builds some of them in (unixd), macOS loads all
 	printf '<IfModule !%s_module>\n\tLoadModule %s_module %s/mod_%s.so\n</IfModule>\n' "$m" "$m" "$MODS" "$m"
 done)
@@ -51,6 +51,7 @@ $HTTPD -f "$tmp/httpd.conf" -k start || { cat "$tmp/error.log" 2>/dev/null; exit
 server_stop='kill $(cat "$tmp/httpd.pid") 2>/dev/null || true'
 
 run_checks
+default_http_check
 # Apache loads the extension first, so it wins over the website's *.kunde.de
 check "apache: autoconfig beats website wildcard" 200 '<hostname>mail.hoster.tld</hostname>' \
 	-H 'Host: autoconfig.kunde.de' "$H/mail/config-v1.1.xml?emailaddress=max@kunde.de"

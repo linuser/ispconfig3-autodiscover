@@ -19,7 +19,7 @@ function autodiscover_page($page) {
 	global $app;
 
 	$app->auth->check_module_permissions('autodiscover');
-	// getAuthSQL() lets mailbox logins read everything; they have no business here
+	// mailbox logins (mailuser) have no business on these pages at all
 	if(!empty($_SESSION['s']['user']['mailuser_id'])) die('not allowed.');
 
 	$app->uses('tpl,getconf,tform');
@@ -60,6 +60,8 @@ function autodiscover_own_domain($domain) {
 function autodiscover_curl_run($opts) {
 	$pin = '/etc/ispconfig-autodiscover/api-ca.crt';
 	$ch = curl_init();
+	// a dead local port must not eat the panel's request time: 2 s to connect, caller sets the total
+	$opts += array(CURLOPT_CONNECTTIMEOUT => 2);
 	curl_setopt_array($ch, $opts + (is_readable($pin) ? array(CURLOPT_CAINFO => $pin) : array()));
 	$body = curl_exec($ch);
 	if($body === false && is_readable($pin) && in_array(curl_errno($ch), array(35, 51, 58, 60, 77, 83, 90, 91), true)) {

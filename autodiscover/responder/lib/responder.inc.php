@@ -57,7 +57,7 @@ final class AutodiscoverResponder
 				'Location' => 'https://' . $this->cfg['public_host'] . '/autodiscover/autodiscover.xml',
 			]);
 		}
-		if (!$https && in_array($path, ['/autodiscover/autodiscover.json', '/email.mobileconfig'], true)) {
+		if (!$https && ($path === '/email.mobileconfig' || str_starts_with($path, '/autodiscover/autodiscover.json'))) {
 			return new AutodiscoverResponse(403, 'text/plain', "HTTPS required\n");
 		}
 		// Thunderbird asks autoconfig.<domain> over HTTPS first, then HTTP. Over HTTP anyone on the
@@ -74,8 +74,9 @@ final class AutodiscoverResponder
 					=> $this->thunderbird($query, $host),
 				$path === '/autodiscover/autodiscover.xml'
 					=> $this->outlook($method, $body),
-				$path === '/autodiscover/autodiscover.json'
-					=> $this->outlookV2($query),
+				// also the path form current Outlook sends: /autodiscover/autodiscover.json/v1.0/<address>
+				$path === '/autodiscover/autodiscover.json' || str_starts_with($path, '/autodiscover/autodiscover.json/')
+					=> $this->outlookV2($query, $path),
 				$path === '/email.mobileconfig'
 					=> $this->apple($query, $user_agent, $accept_language),
 				$path === '/setup'
@@ -214,9 +215,13 @@ final class AutodiscoverResponder
 	}
 
 	/** Newer Outlook asks for a JSON pointer to the classic POX endpoint. */
-	private function outlookV2(array $query): AutodiscoverResponse
+	private function outlookV2(array $query, string $path = ''): AutodiscoverResponse
 	{
-		$email = self::email(self::param($query, 'Email', 'email'));
+		$raw = self::param($query, 'Email', 'email');
+		if ($raw === '' && preg_match('#^/autodiscover/autodiscover\.json/v1\.0/([^/]+)$#', $path, $m)) {
+			$raw = rawurldecode($m[1]);
+		}
+		$email = self::email($raw);
 		if ($email === null || strcasecmp(self::param($query, 'Protocol', 'protocol'), 'AutodiscoverV1') !== 0) {
 			return new AutodiscoverResponse(400, 'application/json', json_encode(['ErrorCode' => 'InvalidProtocol', 'ErrorMessage' => 'Only AutodiscoverV1 is supported']) . "\n");
 		}
@@ -450,9 +455,11 @@ final class AutodiscoverResponder
 		}
 		[$local, $domain] = explode('@', $raw);
 		if (function_exists('idn_to_ascii') && preg_match('/[^\x20-\x7e]/', $domain)) {
-			$domain = (string) idn_to_ascii($domain, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+			// non-transitional like ISPConfig's idn_encode(): "faß.de" stays xn--fa-hia.de, not fass.de
+			$domain = (string) idn_to_ascii($domain, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
 		}
-		if (!preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain)) {
+		// the TLD may be an IDN label (xn--p1ai)
+		if (!preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/', $domain)) {
 			return null;
 		}
 		if ($local === '%emailaddress%') {

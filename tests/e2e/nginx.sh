@@ -49,6 +49,7 @@ $NGINX -p "$tmp" -c "$tmp/nginx.conf"
 server_stop='kill $(cat "$tmp/nginx.pid") 2>/dev/null || true'
 
 run_checks
+default_http_check
 # Known nginx limitation (README): a website with *.kunde.de wins over the regex
 rate_limit_check
 finish

@@ -97,6 +97,10 @@ $res = $r->handle('POST', '/autodiscover/autodiscover.xml', [], '<Autodiscover><
 $check('ol: a different element name is not mistaken for the address', str_contains($res->body, '<ErrorCode>600</ErrorCode>'));
 
 $res = $r->handle('GET', '/autodiscover/autodiscover.json', ['Email' => 'max@kunde.de', 'Protocol' => 'AutodiscoverV1'], '', 'x', true);
+$res = $r->handle('GET', '/autodiscover/autodiscover.json/v1.0/max%40kunde.de', ['Protocol' => 'AutodiscoverV1', 'RedirectCount' => '1'], '', 'x', true);
+$check('ol v2: path form of current Outlook (…/v1.0/<address>) answered', $res->status === 200 && json_decode($res->body, true)['Url'] === 'https://autodiscover.hoster.tld/autodiscover/autodiscover.xml');
+$check('ol v2: path form over http refused', $r->handle('GET', '/autodiscover/autodiscover.json/v1.0/max%40kunde.de', ['Protocol' => 'AutodiscoverV1'], '', 'x', false)->status === 403);
+$check('ol v2: unknown sub path is not an address', $r->handle('GET', '/autodiscover/autodiscover.json/v2/x', ['Protocol' => 'AutodiscoverV1'], '', 'x', true)->status === 400);
 $check('ol v2: points to v1', json_decode($res->body, true)['Url'] === 'https://autodiscover.hoster.tld/autodiscover/autodiscover.xml');
 
 echo "-- Apple\n";
@@ -716,7 +720,10 @@ $dr = autodiscover_eval_srv([$srv('autodiscover.outlook.com', 443, 10, 5)], 'ser
 $check('srv: other target -> wrong, shows it', $dr['state'] === 'wrong' && $dr['found'] === '10 5 443 autodiscover.outlook.com.');
 $check('srv: right target, wrong port -> wrong', autodiscover_eval_srv([$srv('server.hoster.tld', 80)], 'server.hoster.tld', 443)['state'] === 'wrong');
 $check('srv: other name for the same server -> wrong (certificate)', autodiscover_eval_srv([$srv('mail.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'wrong');
-$check('srv: one of several records right -> ok', autodiscover_eval_srv([$srv('old.example.com', 443), $srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'ok');
+$check('srv: a wrong record in the same (lowest) priority group -> wrong, both shown', autodiscover_eval_srv([$srv('old.example.com', 443), $srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['state'] === 'wrong'
+    && str_contains(autodiscover_eval_srv([$srv('old.example.com', 443), $srv('server.hoster.tld', 443)], 'server.hoster.tld', 443)['found'], 'old.example.com.'));
+$check('srv: priority decides: ours at the lowest priority -> ok, a leftover at a lower priority -> wrong', autodiscover_eval_srv([$srv('old.example.com', 443, 20, 0), $srv('server.hoster.tld', 443, 10, 0)], 'server.hoster.tld', 443)['state'] === 'ok'
+    && autodiscover_eval_srv([$srv('autodiscover.outlook.com', 443, 0, 0), $srv('server.hoster.tld', 443, 10, 0)], 'server.hoster.tld', 443)['state'] === 'wrong');
 $check('srv: none -> missing', autodiscover_eval_srv([], 'server.hoster.tld', 443)['state'] === 'missing');
 $check('host: same ips -> ok', autodiscover_eval_host(['203.0.113.10'], ['203.0.113.10'])['state'] === 'ok');
 $dr = autodiscover_eval_host(['1.2.3.4'], ['203.0.113.10'], 'webhost.example.com.');
@@ -743,6 +750,11 @@ echo "-- Misc\n";
 $check('unknown path 404', $r->handle('GET', '/index.php', [], '', 'x', true)->status === 404);
 $check('email(): idn', AutodiscoverResponder::email('a@bücher.de') === 'a@xn--bcher-kva.de');
 $check('email(): two @ rejected', AutodiscoverResponder::email('a@b@c.de') === null);
+$check('email(): IDN TLD (xn--) accepted, non-transitional mapping', AutodiscoverResponder::email('Max@пример.рф') === 'max@xn--e1afmkfd.xn--p1ai'
+    && AutodiscoverResponder::email('a@faß.de') === 'a@xn--fa-hia.de' && AutodiscoverResponder::email('a@example.xn--p1ai') === 'a@example.xn--p1ai'
+    && AutodiscoverResponder::email('a@example.xn--') === null && AutodiscoverResponder::email('a@example.x1') === null);
+$check('tls: autoconfig names with an IDN TLD stay in the vhost block', str_contains(autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.example.xn--p1ai'], '/c', '/k', []), 'server_name autoconfig.example.xn--p1ai;')
+    && str_contains(autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.example.xn--p1ai'], '/c', '/k', []), 'Strict-Transport-Security'));
 
 exec('rm -rf ' . escapeshellarg(sys_get_temp_dir()) . '/adtest_*');
 echo $fail ? "\n$fail failed\n" : "\nall passed\n";

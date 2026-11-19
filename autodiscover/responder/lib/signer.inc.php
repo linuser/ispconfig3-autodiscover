@@ -31,7 +31,12 @@ final class AutodiscoverSigner
 		}
 		$dir = rtrim((string) ($cfg['signing_dir'] ?? '/etc/ispconfig-autodiscover/signing'), '/');
 		$signer = new self($dir . '/profile.crt', $dir . '/profile.key', $dir . '/chain.crt', $tmp_dir);
-		return $signer->usable() ? $signer : null;
+		if (!$signer->usable()) {
+			// wanted but impossible: say so, the profile goes out unsigned otherwise without a trace
+			error_log('autodiscover: profile_signing is on but certificate/key in ' . $dir . ' are not readable or cache_dir is not private: profiles are delivered unsigned');
+			return null;
+		}
+		return $signer;
 	}
 
 	public function usable(): bool

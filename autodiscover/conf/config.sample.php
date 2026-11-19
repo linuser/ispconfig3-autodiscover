@@ -62,6 +62,7 @@ return [
 	// Needs cache_dir. Behind a reverse proxy all clients share its address.
 	'rate_limit' => [60 => 30, 3600 => 300],
 	// Never limited: the panel's preview and info page ask from this server itself.
+	// An IPv6 entry exempts its whole /64 (the limiter counts per /64).
 	'rate_limit_exempt' => ['127.0.0.1', '::1'],
 
 	// HTTPS for autoconfig.<domain>: "cli.php certs" (daily cron) gets one Let's

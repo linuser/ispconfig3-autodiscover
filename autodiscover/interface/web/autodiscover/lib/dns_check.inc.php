@@ -17,21 +17,28 @@
 
 /**
  * SRV record: the target must be exactly the expected host name (clients check
- * the certificate against it), the port must match.
+ * the certificate against it), the port must match. Clients use the lowest priority
+ * first (RFC 2782), so only that group counts: a leftover "0 0 443 autodiscover.outlook.com"
+ * next to our record with priority 10 sends Outlook to Microsoft.
  * @param array $records result of dns_get_record(..., DNS_SRV)
  */
 function autodiscover_eval_srv($records, $target, $port) {
-	$found = array();
+	$rows = array();
 	foreach($records as $r) {
 		if(!isset($r['target'], $r['port'])) continue;
 		$t = strtolower(rtrim($r['target'], '.'));
-		if($t == strtolower($target) && (int)$r['port'] == (int)$port) {
-			return array('state' => 'ok', 'found' => '');
-		}
-		$found[] = (isset($r['pri']) ? $r['pri'] : 0).' '.(isset($r['weight']) ? $r['weight'] : 0).' '.(int)$r['port'].' '.$t.'.';
+		$rows[] = array(
+			'pri' => isset($r['pri']) ? (int)$r['pri'] : 0,
+			'text' => (isset($r['pri']) ? (int)$r['pri'] : 0).' '.(isset($r['weight']) ? (int)$r['weight'] : 0).' '.(int)$r['port'].' '.$t.'.',
+			'ok' => $t == strtolower($target) && (int)$r['port'] == (int)$port,
+		);
 	}
-	if(empty($found)) return array('state' => 'missing', 'found' => '');
-	return array('state' => 'wrong', 'found' => implode(', ', $found));
+	if(empty($rows)) return array('state' => 'missing', 'found' => '');
+	$lowest = min(array_map(function($r) { return $r['pri']; }, $rows));
+	$first = array_filter($rows, function($r) use ($lowest) { return $r['pri'] == $lowest; });
+	$all_ok = count(array_filter($first, function($r) { return $r['ok']; })) == count($first);
+	if($all_ok) return array('state' => 'ok', 'found' => '');
+	return array('state' => 'wrong', 'found' => implode(', ', array_map(function($r) { return $r['text']; }, $rows)));
 }
 
 /**

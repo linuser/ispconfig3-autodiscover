@@ -10,7 +10,8 @@
 - **PHP-FPM** in der Version der ISPConfig-Pools: der Installer legt einen eigenen Pool
   `ispconfig-autodiscover` mit Benutzer `ispautodiscover` an. Ohne PHP-FPM (Apache nur mit mod_fcgid)
   oder wenn der Pool nicht startet, **bricht `enable` ab**: im Pool `apps` könnten phpMyAdmin und Roundcube
-  `config.php` lesen. Wer das in Kauf nimmt, setzt `'shared_pool' => true` in `config.php`; der Responder
+  `config.php` lesen. Wer das in Kauf nimmt, setzt `'shared_pool' => true` in `config.php` (vor der ersten Installation:
+  `conf/config.sample.php` nach `/etc/ispconfig-autodiscover/config.php` kopieren und dort setzen); der Responder
   läuft dann im Pool `apps` bzw. über den fcgid-Starter, der Signierschlüssel bleibt root-only und die
   Apple-Profile kommen unsigniert, siehe [Sicherheit](sicherheit.md).
 - `public_host` (Standard: Hostname des Servers) darf auf Port 80/443 von keinem anderen vhost beansprucht
@@ -93,7 +94,7 @@ Compatibility check:
 - **FAIL** stoppt `install` (außer den Eigentümerrechten des Extension-Verzeichnisses wird nichts geändert;
   `--skip-check` auf eigene Gefahr), **WARN** nicht.
   Eine ISPConfig-Version, die neuer ist als die zuletzt getestete, ist nur eine Warnung.
-- Läuft automatisch vor und nach `install`/`enable` und täglich per Cron (`check --quiet`); das Ergebnis
+- Läuft automatisch vor und nach `install`, nach `enable` und täglich per Cron (`check --quiet`); das Ergebnis
   steht auf der Info-Seite unter **Kompatibilität** – nach einem ISPConfig-Update sieht man dort, ob noch
   alles passt. Warnungen und Fehler stehen auch im Protokoll.
 
@@ -147,7 +148,9 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
    anderen Server die eigenen Zugangsdaten vom Master übernehmen (siehe [Multiserver](#multiserver)).
 6. `public_host` (bei eigenem Namen oder Signieren) und `autoconfig.*` (bei `autoconfig_tls`) in die
    ISPConfig-Liste „Domains, die nie bereinigt werden“ eintragen (System → Server-Konfiguration → Web,
-   `le_auto_cleanup_denylist`, über den Master und das Datalog wie das Panel). ISPConfig widerruft und
+   `le_auto_cleanup_denylist`, über das Datalog wie das Panel). Das geht nur auf dem Server mit der
+   Master-Datenbank; ein anderer Webserver darf die Server-Konfiguration nicht schreiben, dort nennt
+   `enable` die Namen zum Eintragen im Panel und der Check erinnert daran. ISPConfig widerruft und
    löscht sonst **wöchentlich** jedes acme.sh-Zertifikat, das zu keiner aktiven Website gehört – siehe
    [Betrieb](betrieb.md#ispconfig-bereinigt-fremde-zertifikate).
 7. `public.json` für die Panel-Seiten schreiben (öffentlicher Host, Mail-Hostnamen, Ports, Zertifikatsstatus).

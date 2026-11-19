@@ -167,9 +167,9 @@ class autodiscover_le_cleanup {
 		);
 	}
 
-	/** Is the purge on? Like the cron of ISPConfig: only an explicit 'y' counts (the panel default is 'y', a missing key is 'n'). */
+	/** Is the purge on? Exactly like the cron of ISPConfig: a missing or empty value means 'n', anything but 'n' runs. */
 	public static function purgeOn($web) {
-		return isset($web['le_auto_cleanup']) && $web['le_auto_cleanup'] == 'y';
+		return !empty($web['le_auto_cleanup']) && $web['le_auto_cleanup'] != 'n';
 	}
 
 	/** Next Update of a CRL from "openssl crl -nextupdate" output as a timestamp, null if absent or unreadable. */

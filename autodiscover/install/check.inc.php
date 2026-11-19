@@ -192,14 +192,22 @@ class autodiscover_check {
 		if($fpm !== null && is_dir($fpm['pool_dir'])) {
 			$php = autodiscover_installer::pool_php_version($web, true);
 			$bin = $fpm['binary'];
-			self::add($results, 'php_pool', 'ok', 'PHP-FPM '.($php ?: '?').': own pool in '.$fpm['pool_dir'].' (service '.$fpm['service'].')');
+			$pool_file = $fpm['pool_dir'].'/'.autodiscover_installer::POOL.'.conf';
+			$sock = rtrim($fpm['socket_dir'], '/').'/'.autodiscover_installer::POOL.'.sock';
+			if(!empty($cfg) && is_file($pool_file) && !file_exists($sock)) {
+				self::add($results, 'php_pool', 'fail', 'PHP-FPM '.($php ?: '?').': pool '.$pool_file.' is in place but its socket '.$sock.' is missing: is '.$fpm['service'].' running? (clients get 502)');
+			} else {
+				self::add($results, 'php_pool', 'ok', 'PHP-FPM '.($php ?: '?').': own pool in '.$fpm['pool_dir'].' (service '.$fpm['service'].')'.(!empty($cfg) && !is_file($pool_file) ? ', not written yet (enable does it)' : ''));
+			}
 		} else {
 			// like write_vhost(): the apps FPM pool when its socket exists, else the fcgid binary
 			$apps_sock = rtrim((string)(isset($web['php_fpm_socket_dir']) ? $web['php_fpm_socket_dir'] : ''), '/').'/apps.sock';
 			$php = autodiscover_installer::pool_php_version($web, file_exists($apps_sock));
 			$bin = file_exists($apps_sock) ? 'php' : (!empty($web['fastcgi_bin']) ? $web['fastcgi_bin'] : 'php');
-			self::add($results, 'php_pool', !empty($cfg['shared_pool']) ? 'warn' : 'fail', 'PHP-FPM not usable as ISPConfig configured it: no own pool for the responder'
-				.(!empty($cfg['shared_pool']) ? ' (shared apps pool accepted by shared_pool in config.php: config.php readable by ispapps, profiles unsigned)' : ' – enable stops; fix PHP-FPM or set shared_pool => true in config.php'));
+			// before the first enable there is no config.php to put shared_pool into: warn, enable tells the rest
+			self::add($results, 'php_pool', !empty($cfg['shared_pool']) || empty($cfg) ? 'warn' : 'fail', 'PHP-FPM not usable as ISPConfig configured it: no own pool for the responder'
+				.(!empty($cfg['shared_pool']) ? ' (shared apps pool accepted by shared_pool in config.php: config.php readable by ispapps, profiles unsigned)'
+					: (empty($cfg) ? ' – the first enable will stop unless /etc/ispconfig-autodiscover/config.php gets \'shared_pool\' => true (copy conf/config.sample.php there first)' : ' – enable stops; fix PHP-FPM or set shared_pool => true in config.php')));
 		}
 		self::add($results, 'php_version', $php !== null && autodiscover_installer::php_version_ok($php) ? 'ok' : 'fail',
 			'PHP of the responder: '.($php ?: 'unknown').($php !== null && autodiscover_installer::php_version_ok($php) ? '' : ' (needs '.autodiscover_installer::MIN_PHP.' or newer)'));
@@ -318,7 +326,8 @@ class autodiscover_check {
 			} else {
 				self::add($results, 'le_cleanup', $purge['on'] ? 'warn' : 'ok',
 					($purge['on'] ? 'ISPConfig revokes and deletes Let\'s Encrypt certificates it does not know every week: ' : 'ISPConfig certificate purge is off, but ')
-					.implode(', ', $purge['missing']).' missing from "Domains that should never be purged" (System > Server Config > Web) – "cli.php enable" adds them');
+					.implode(', ', $purge['missing']).' missing from "Domains that should never be purged" (System > Server Config > Web)'
+					.($master ? ' – "cli.php enable" adds them' : ' – enter them there by hand (this server cannot write the master\'s server settings)'));
 			}
 		}
 

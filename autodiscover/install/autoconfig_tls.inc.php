@@ -101,7 +101,8 @@ class autodiscover_autoconfig_tls {
 
 	/** acme.sh issue command for the names; the first name identifies the certificate in acme.sh. */
 	public static function issueCommand($names) {
-		$cmd = escapeshellarg(self::ACME).' --issue --force --server letsencrypt -w '.escapeshellarg(self::WEBROOT);
+		// ec-256 explicitly: older acme.sh defaults to RSA, and --install-cert --ecc would then find nothing
+		$cmd = escapeshellarg(self::ACME).' --issue --force --server letsencrypt --keylength ec-256 -w '.escapeshellarg(self::WEBROOT);
 		foreach($names as $name) $cmd .= ' -d '.escapeshellarg($name);
 		return $cmd.' 2>&1';
 	}
@@ -120,7 +121,7 @@ class autodiscover_autoconfig_tls {
 	public static function vhostBlock($type, $names, $cert, $key, $vars) {
 		// The names end up in the web server config: host names only
 		$names = array_values(array_filter($names, function($n) {
-			return (bool)preg_match('/^autoconfig\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $n);
+			return (bool)preg_match('/^autoconfig\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/', $n);
 		}));
 		if(empty($names)) return '';
 		$path = '^/(mail/config-v1\\.1\\.xml|\\.well-known/autoconfig/mail/config-v1\\.1\\.xml)$';
@@ -132,7 +133,8 @@ class autodiscover_autoconfig_tls {
 				."\tserver_name ".implode(' ', $names).";\n\n"
 				."\tssl_certificate ".$cert.";\n"
 				."\tssl_certificate_key ".$key.";\n"
-				."\tssl_protocols TLSv1.2 TLSv1.3;\n\n"
+				."\tssl_protocols TLSv1.2 TLSv1.3;\n"
+				."\tadd_header Strict-Transport-Security \"max-age=31536000\" always;\n\n"
 				."\tlocation ~* ".$path." {\n"
 				."\t\tinclude fastcgi_params;\n"
 				."\t\tfastcgi_param SCRIPT_FILENAME {ROOT}/index.php;\n"
@@ -154,7 +156,8 @@ class autodiscover_autoconfig_tls {
 				."\tSSLEngine On\n"
 				."\tSSLProtocol All -SSLv3 -TLSv1 -TLSv1.1\n"
 				."\tSSLCertificateFile ".$cert."\n"
-				."\tSSLCertificateKeyFile ".$key."\n\n"
+				."\tSSLCertificateKeyFile ".$key."\n"
+				."\t<IfModule mod_headers.c>\n\t\tHeader always set Strict-Transport-Security \"max-age=31536000\"\n\t</IfModule>\n\n"
 				."\t<Directory {ROOT}>\n"
 				."\t\tOptions -Indexes{EXEC_CGI}\n"
 				."\t\tAllowOverride None\n"

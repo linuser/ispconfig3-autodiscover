@@ -98,7 +98,8 @@ class autodiscover_remove {
 					// Only entries installed into our directories: the panel or a website may use the same name
 					$owner = autodiscover_acme::ownerOf($domain, $extra == 'ecc', array($conf_dir, $signing_dir));
 					if($owner != 'ours') {
-						if($owner == 'foreign') $log[] = 'certificate '.$domain.' ('.$extra.') kept: acme.sh installs it elsewhere';
+						$log[] = $owner == 'foreign' ? 'certificate '.$domain.' ('.$extra.') kept: acme.sh installs it elsewhere'
+							: 'certificate '.$domain.' ('.$extra.'): no acme.sh entry, nothing to remove';
 						break;
 					}
 					exec(self::acmeRemoveCommand($domain, $extra));

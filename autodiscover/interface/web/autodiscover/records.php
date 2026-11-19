@@ -71,6 +71,8 @@ if($public_host != '') {
 	}
 	$hosts = array();
 
+	// a dead resolver must not eat the panel's 30 s: 2 s per query, one attempt (libresolv reads this)
+	putenv('RES_OPTIONS=timeout:2 attempts:1');
 	foreach($domains as $d) {
 		$lc = strtolower($d['domain']);
 		$mailboxes = isset($mailbox_count[$lc]) ? $mailbox_count[$lc] : 0;

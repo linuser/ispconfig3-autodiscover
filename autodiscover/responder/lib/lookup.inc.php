@@ -217,8 +217,11 @@ final class AutodiscoverRemoteApiLookup implements AutodiscoverLookup
 			if (!$reused) {
 				throw $e;
 			}
-			// Stored session expired or was removed: log in once more
-			$this->store->delete('session');
+			// Stored session expired or was removed: log in once more. Only drop the stored id if it
+			// is still the one that failed; a parallel request may have stored a fresh session already.
+			if ($this->store->get('session') === $this->session) {
+				$this->store->delete('session');
+			}
 			$this->login();
 			return $this->request($method, ['session_id' => $this->session] + $params);
 		}
@@ -260,13 +263,11 @@ final class AutodiscoverRemoteApiLookup implements AutodiscoverLookup
 		// The panel may have a trusted certificate by now (the daily check updates the pin):
 		// once more with the system CAs, the certificate is still verified
 		if ($raw === false && $pinned && in_array(curl_errno($ch), [35, 51, 58, 60, 77, 83, 90, 91], true)) {
-			curl_close($ch);
 			$ch = curl_init(rtrim($this->cfg['api_url'], '?') . '?' . $method);
 			curl_setopt_array($ch, $opts);
 			$raw = curl_exec($ch);
 		}
 		$err = curl_error($ch);
-		curl_close($ch);
 
 		if ($raw === false) {
 			throw new RuntimeException('ISPConfig API unreachable: ' . $err);

@@ -27,8 +27,8 @@ class remoting_autodiscover extends remoting {
 		if(!$this->checkPerm($session_id, 'autodiscover_lookup')) {
 			throw new SoapFault('permission_denied', 'You do not have the permissions to access this function.');
 		}
-		// checkPerm() lets client logins through and expects a per-record check;
-		// this function reads across all clients, so it is for remote users only.
+		// ISPConfig 3.3 refuses client logins in checkPerm() already; this guard stays as a
+		// belt for older or changed cores, because the function reads across all clients.
 		if(!empty($_SESSION['client_login'])) {
 			throw new SoapFault('permission_denied', 'You do not have the permissions to access this function.');
 		}

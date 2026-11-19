@@ -50,7 +50,7 @@ $app->tpl->setVar('signed_by', isset($signing['subject']) ? $h($signing['subject
 
 if($email != '' && $public_host != '') {
 	// Same validation idea as the responder: one @, host name characters only
-	if(!preg_match('/^[a-z0-9.!#$%&\'*+\/=?^_`{|}~-]{1,64}@([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i', $email)) {
+	if(!preg_match('/^[a-z0-9.!#$%&\'*+\/=?^_`{|}~-]{1,64}@([a-z0-9-]{1,63}\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i', $email)) {
 		$app->tpl->setVar('error', $h($wb['invalid_email_txt']));
 	} elseif(!autodiscover_own_domain(substr($email, strpos($email, '@') + 1))) {
 		// clients only for their own domains (the same answer as for a domain that does not exist)
@@ -122,7 +122,6 @@ function autodiscover_preview_request($client, $email, $domain, $public_host, $t
 		'host' => parse_url($url, PHP_URL_HOST),
 		'scheme' => parse_url($url, PHP_URL_SCHEME),
 	);
-	curl_close($ch);
 	return $result;
 }
 

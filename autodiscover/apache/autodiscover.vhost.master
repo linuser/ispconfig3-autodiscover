@@ -40,6 +40,9 @@
 	SSLProtocol All -SSLv3 -TLSv1 -TLSv1.1
 	SSLCertificateFile {SSL_CERT}
 	SSLCertificateKeyFile {SSL_KEY}
+	<IfModule mod_headers.c>
+		Header always set Strict-Transport-Security "max-age=31536000"
+	</IfModule>
 
 	<Directory {ROOT}>
 		Options -Indexes{EXEC_CGI}
@@ -50,7 +53,7 @@
 {PHP_HANDLER_VHOST}
 
 	RewriteEngine On
-	RewriteCond %{REQUEST_URI} !^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.(xml|json)|email\.mobileconfig|setup)$ [NC]
+	RewriteCond %{REQUEST_URI} !^/(mail/config-v1\.1\.xml|\.well-known/autoconfig/mail/config-v1\.1\.xml|autodiscover/autodiscover\.xml|autodiscover/autodiscover\.json(/.*)?|email\.mobileconfig|setup)$ [NC]
 	RewriteRule ^ - [R=404,L]
 	RewriteRule ^ /index.php [L]
 </VirtualHost>

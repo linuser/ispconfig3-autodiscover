@@ -55,12 +55,13 @@ class autodiscover_installer extends extension_installer_base {
 		$app->uses('getconf');
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
 		list($available, $enabled) = $this->vhost_paths($web);
-		exec('rm -rf '.escapeshellarg($this->web_root));
-		exec('rm -rf '.escapeshellarg($this->cache_dir));
+		// vhost away first, then the files it points to: no 502 window
 		$reload = is_link($enabled) || is_file($enabled);
 		@unlink($enabled);
 		@unlink($available);
 		if($reload && isset($web['server_type'])) $this->reload_webserver($web['server_type']);
+		exec('rm -rf '.escapeshellarg($this->web_root));
+		exec('rm -rf '.escapeshellarg($this->cache_dir));
 		$this->write_cron(false);
 		$this->remove_pool();
 		// the GID of the deleted user would be reused by the next system account: nothing stays readable for it
@@ -151,8 +152,8 @@ class autodiscover_installer extends extension_installer_base {
 
 		$app->extension_installer->disable_files($name);
 		$this->write_cron(false);
-		$this->remove_pool();
 
+		// vhost first, pool afterwards: clients get a clean 404 instead of a 502 from a dead socket
 		$app->uses('getconf');
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
 		list(, $enabled) = $this->vhost_paths($web);
@@ -160,7 +161,8 @@ class autodiscover_installer extends extension_installer_base {
 			unlink($enabled);
 			$this->reload_webserver($web['server_type']);
 		}
-		$this->note('disabled: panel files, cron job, PHP-FPM pool and vhost link removed');
+		$this->remove_pool();
+		$this->note('disabled: panel files, cron job, vhost link and PHP-FPM pool removed');
 	}
 
 	/** One step in /var/log/ispconfig-autodiscover.log (see journal.inc.php). */
@@ -287,6 +289,10 @@ class autodiscover_installer extends extension_installer_base {
 		$file = $this->conf_dir.'/config.php';
 		$cfg = include $file;
 		// through the view: this server's row only, whatever the query says
+		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", autodiscover_provision::VIEW);
+		if(empty($has['n'])) {
+			return $this->fail('this server treats the master database as remote (dbmaster_host '.$conf['dbmaster_host'].' vs db_host '.$conf['db_host'].') but the view ".autodiscover_provision::VIEW." is not there: run "cli.php enable" on the master first; if this IS the master, dbmaster_host and db_host in server/lib/config.inc.php should be equal');
+		}
 		$row = $app->dbmaster->queryOneRecord(autodiscover_provision::sql('row'), $conf['server_id']);
 		if($row && $row['api_password'] !== '') {
 			// hand-made credentials (own remote user in config.php) stay; the master's offer is discarded
@@ -557,15 +563,22 @@ class autodiscover_installer extends extension_installer_base {
 			}
 			self::reload_fpm($fpm['service']);
 			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
-		} elseif($this->reload_pool) {
+		} elseif($this->reload_pool || !file_exists($socket)) {
+			// unchanged pool without a socket: FPM is probably down (maintenance), a reload brings it back
 			self::reload_fpm($fpm['service']);
+			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
 		}
 		if(!file_exists($socket)) {
-			// php-fpm -t does not bind the socket: drop the pool so FPM (and every website on it) comes back
-			unlink($pool_file);
-			self::reload_fpm($fpm['service']);
-			$app->log('autodiscover: socket '.$socket.' missing, pool removed', LOGLEVEL_ERROR);
-			return array('reason' => 'socket '.$socket.' did not appear after the reload, pool removed again') + $fallback;
+			if($old !== $content) {
+				// php-fpm -t does not bind the socket: the pool we just wrote keeps FPM from starting, drop it
+				// so FPM (and every website on it) comes back; a pool that worked before stays
+				unlink($pool_file);
+				self::reload_fpm($fpm['service']);
+				$app->log('autodiscover: socket '.$socket.' missing, new pool removed again', LOGLEVEL_ERROR);
+				return array('reason' => 'socket '.$socket.' did not appear after the reload, new pool removed again') + $fallback;
+			}
+			$app->log('autodiscover: socket '.$socket.' missing, PHP-FPM ('.$fpm['service'].') not running?', LOGLEVEL_ERROR);
+			return array('reason' => 'socket '.$socket.' missing although the pool is in place: is '.$fpm['service'].' running?') + $fallback;
 		}
 		return array('user' => self::RUN_USER, 'group' => self::RUN_USER, 'socket' => $socket);
 	}
@@ -725,6 +738,11 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		$wanted = autodiscover_le_cleanup::wanted($cfg, $hostname);
 		if(empty($wanted)) return;
+		if(!$this->is_master_db_local()) {
+			// ispcsrv<id> may not change server.config on the master: only the panel can do it here
+			$this->note('ISPConfig: enter '.implode(', ', $wanted).' by hand under System > Server Config > '.$hostname.' > Web > "Domains that should never be purged" (a server without the master database cannot write it); check keeps reminding until it is there');
+			return;
+		}
 		$new = autodiscover_le_cleanup::protect($wanted);
 		if($new === false) {
 			$this->note('ISPConfig: '.implode(', ', $wanted).' NOT protected from the weekly certificate purge (server settings not readable or not writable), add them by hand: System > Server Config > Web > "Domains that should never be purged"');

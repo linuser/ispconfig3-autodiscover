@@ -46,7 +46,7 @@ Erwartet: XML mit dem Mailserver-Hostnamen. Siehe Tabelle unten, falls nicht.
 - Der **Link zum Weitergeben** (`https://<public_host>/email.mobileconfig?email=…`) kann direkt an den
   Benutzer gehen: auf dem iPhone/iPad in Safari oder auf dem Mac öffnen, dann unter
   *Einstellungen → Profil geladen* installieren. Das Passwort wird bei der Installation abgefragt und ist
-  nicht Teil des Profils. Das Profil ist nicht signiert (Anzeige „Nicht überprüft“).
+  nicht Teil des Profils. Ohne `profile_signing` ist das Profil nicht signiert (Anzeige „Nicht überprüft“), siehe unten.
 
 ## Android
 
@@ -113,7 +113,7 @@ kommagetrennte Globs, `[server_name]` steht für den Servernamen). `cli.php enab
 und `signing`) trägt `public_host` und `autoconfig.*` dort ein; `cli.php check` warnt, wenn sie fehlen,
 und meldet ein widerrufenes Zertifikat als Fehler. Die CRL wird nur geglaubt, wenn ihre Signatur gegen das
 Aussteller-Zertifikat aus der Kette stimmt und ihr „Next Update“ noch nicht erreicht ist (die URL ist
-unverschlüsseltes HTTP, eine alte echte CRL von vor dem Widerruf zählt nicht); höchstens 16 MB, 5 Sekunden
+unverschlüsseltes HTTP, eine alte echte CRL von vor dem Widerruf zählt nicht); höchstens 4 MB, 10 Sekunden
 je CRL, keine Weiterleitungen, nur die http(s)-URL aus dem Zertifikat. Ohne ausgehendes HTTP steht am Zertifikat nur „revocation not checked“. Beim `purge` werden die Einträge wieder entfernt.
 
 ### Zertifikate neu ausstellen
@@ -151,7 +151,7 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
 
 ## DNS-Seite: Zwischenspeicher
 
-Die Seite *DNS-Einträge* fragt pro Domain sechs Einträge live ab; ohne gefüllten Resolver-Cache dauert
+Die Seite *DNS-Einträge* fragt pro Domain fünf Einträge mit sieben DNS-Abfragen live ab; ohne gefüllten Resolver-Cache dauert
 das einige Sekunden. Die Ergebnisse werden deshalb 10 Minuten pro Admin-Sitzung wiederverwendet (Suchen,
 Filtern und Sortieren ohne neue Abfragen). Oben steht, wann geprüft wurde; **DNS neu prüfen** fragt sofort
 neu ab, z. B. nach dem Eintragen beim DNS-Anbieter. Domains ohne Postfach werden nur bei Filter *Alle*
