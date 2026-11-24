@@ -188,9 +188,12 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php client-access o
 ```
 
 or individually under *System → CP users → <client> → Modules*. New clients get their modules from
-`$conf['interface_modules_enabled']` in `/usr/local/ispconfig/interface/lib/config.inc.php`: append
-`,autodiscover` there or run the command again later. An ISPConfig update rewrites that file and the entry
-is gone; the daily compatibility check warns in that case. Logins with a mailbox (mailuser login) never
+`$conf['interface_modules_enabled']` in `/usr/local/ispconfig/interface/lib/config.inc.php`; the same
+command puts `autodiscover` there (with a backup `config.inc.php.bak-autodiscover-<time>` and a syntax
+check). An ISPConfig update rewrites that file and the entry is gone; the daily compatibility check warns
+in that case, then simply run the command again. The extension never changes that file on its own, only
+on this command – unless `'client_access_auto' => true` is set in `config.php`: then the daily check puts
+the entry back by itself after an update. Logins with a mailbox (mailuser login) never
 reach the module.
 
 - *Preview*: what a client gets for an address (Thunderbird, Android, Outlook, Apple), with a QR code and

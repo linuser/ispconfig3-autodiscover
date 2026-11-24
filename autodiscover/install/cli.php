@@ -110,8 +110,13 @@ if($action == 'client-access') {
 	$msg = 'client access '.$mode.': module '.($mode == 'on' ? 'added for' : 'removed from').' '.$changed.' client/reseller login(s)';
 	autodiscover_journal::write($msg);
 	echo $msg."\n";
-	if($mode == 'on') echo "They see it after their next login. New clients get it only if it is in \$conf['interface_modules_enabled'] (interface/lib/config.inc.php) or after running this again.\n";
-	exit(0);
+	if($mode == 'on') echo "They see it after their next login.\n";
+	// New clients take their modules from interface/lib/config.inc.php; ISPConfig's updater rewrites
+	// that file, so this command (and only this command, never the cron) puts the entry back
+	$r = autodiscover_check::setModuleForNewClients($mode == 'on');
+	if($r['changed'] || !$r['ok']) autodiscover_journal::write(($r['ok'] ? '' : 'ERROR: ').$r['msg']);
+	fwrite($r['ok'] ? STDOUT : STDERR, $r['msg']."\n");
+	exit($r['ok'] ? 0 : 1);
 }
 
 if($action == 'check') {
@@ -120,6 +125,16 @@ if($action == 'check') {
 	if($msg != '') {
 		autodiscover_journal::write($msg);
 		if(!$quiet) echo $msg."\n";
+	}
+	// opt-in: put the entry for new clients back after an ISPConfig update rewrote config.inc.php
+	$cfg = is_file('/etc/ispconfig-autodiscover/config.php') ? include '/etc/ispconfig-autodiscover/config.php' : array();
+	if(!empty($cfg['client_access_auto']) && autodiscover_installer::is_master_db_local($conf)
+		&& $app->db->queryOneRecord("SELECT userid FROM sys_user WHERE typ = 'user' AND FIND_IN_SET('autodiscover', modules)")) {
+		$r = autodiscover_check::setModuleForNewClients(true);
+		if($r['changed'] || !$r['ok']) {
+			autodiscover_journal::write(($r['ok'] ? 'client_access_auto: ' : 'ERROR client_access_auto: ').$r['msg']);
+			if(!$quiet) echo $r['msg']."\n";
+		}
 	}
 	exit($check($quiet) == 'fail' ? 1 : 0);
 }

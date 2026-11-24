@@ -191,9 +191,12 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php client-access o
 ```
 
 oder einzeln unter *System → CP-Benutzer → <Kunde> → Module*. Neue Kunden bekommen die Module aus
-`$conf['interface_modules_enabled']` in `/usr/local/ispconfig/interface/lib/config.inc.php` – dort
-`,autodiscover` anhängen oder den Befehl später noch einmal ausführen. Ein ISPConfig-Update schreibt diese
-Datei neu und der Eintrag fehlt dann; der tägliche Kompatibilitätscheck warnt in diesem Fall. Anmeldungen mit einem Postfach
+`$conf['interface_modules_enabled']` in `/usr/local/ispconfig/interface/lib/config.inc.php`; derselbe
+Befehl trägt `autodiscover` dort ein (mit Sicherung `config.inc.php.bak-autodiscover-<Zeit>` und
+Syntaxprüfung). Ein ISPConfig-Update schreibt diese Datei neu und der Eintrag fehlt dann; der tägliche
+Kompatibilitätscheck warnt in diesem Fall – dann den Befehl einfach noch einmal ausführen. Die Extension
+ändert die Datei nie von selbst, nur auf diesen Befehl hin – es sei denn, `'client_access_auto' => true`
+steht in `config.php`: dann holt der tägliche Check den Eintrag nach einem Update selbst nach. Anmeldungen mit einem Postfach
 (Mailuser-Login) kommen nie an das Modul.
 
 - *Vorschau*: was ein Client für eine Adresse bekommt (Thunderbird, Android, Outlook, Apple), mit

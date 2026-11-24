@@ -78,6 +78,44 @@ class autodiscover_check {
 	}
 
 	/**
+	 * interface/lib/config.inc.php with "autodiscover" added to ($on) or removed from
+	 * $conf['interface_modules_enabled']; null when nothing changes or the line is not found.
+	 * ISPConfig's updater rewrites that file, so "client-access on" has to repeat this after an update.
+	 */
+	public static function withModuleForNewClients($config_text, $on) {
+		$re = '/^(\s*\$conf\[[\'"]interface_modules_enabled[\'"]\]\s*=\s*)([\'"])([^\'"]*)\2/m';
+		if(!preg_match($re, (string)$config_text, $m)) return null;
+		$mods = array_values(array_filter(array_map('trim', explode(',', $m[3])), 'strlen'));
+		$has = in_array('autodiscover', $mods, true);
+		if($on && !$has) $mods[] = 'autodiscover';
+		elseif(!$on && $has) $mods = array_values(array_diff($mods, array('autodiscover')));
+		else return null;
+		return preg_replace($re, '${1}${2}'.implode(',', $mods).'${2}', (string)$config_text, 1);
+	}
+
+	/**
+	 * Puts "autodiscover" into (or takes it out of) $conf['interface_modules_enabled'] of the file,
+	 * with a backup next to it and php -l afterwards (restored on failure).
+	 * @return array{changed: bool, ok: bool, msg: string}
+	 */
+	public static function setModuleForNewClients($on, $file = '/usr/local/ispconfig/interface/lib/config.inc.php') {
+		$text = (string)@file_get_contents($file);
+		$new = self::withModuleForNewClients($text, $on);
+		if($new === null) {
+			return array('changed' => false, 'ok' => $text !== '', 'msg' => 'new clients: $conf[\'interface_modules_enabled\'] in '.$file.' '.($text === '' ? 'not readable' : 'already as wanted'));
+		}
+		$bak = $file.'.bak-autodiscover-'.date('YmdHis');
+		if(!copy($file, $bak)) return array('changed' => false, 'ok' => false, 'msg' => 'could not write the backup '.$bak.', '.$file.' left alone');
+		file_put_contents($file, $new);
+		exec('php -l '.escapeshellarg($file).' 2>&1', $lint, $lret);
+		if($lret != 0) {
+			copy($bak, $file);
+			return array('changed' => false, 'ok' => false, 'msg' => $file.' did not pass php -l after the change, restored from '.$bak);
+		}
+		return array('changed' => true, 'ok' => true, 'msg' => 'new clients: "autodiscover" '.($on ? 'added to' : 'removed from').' $conf[\'interface_modules_enabled\'] in '.$file.' (backup '.$bak.')');
+	}
+
+	/**
 	 * Expiry of a certificate: ok, warn (less than 14 days left or expired), null if unreadable.
 	 * @return array{level: string, days: int}|null
 	 */
@@ -278,7 +316,7 @@ class autodiscover_check {
 		if($master && $app->db->queryOneRecord("SELECT userid FROM sys_user WHERE typ = 'user' AND FIND_IN_SET('autodiscover', modules)")) {
 			$new = self::newClientsGetModule(@file_get_contents('/usr/local/ispconfig/interface/lib/config.inc.php'));
 			self::add($results, 'client_modules', $new === false ? 'warn' : 'ok', $new === false
-				? 'clients have the module, but new clients do not get it: add ",autodiscover" to $conf[\'interface_modules_enabled\'] in /usr/local/ispconfig/interface/lib/config.inc.php (an ISPConfig update rewrites that file)'
+				? 'clients have the module, but new clients do not get it: run "cli.php client-access on" again (it adds ",autodiscover" to $conf[\'interface_modules_enabled\'] in /usr/local/ispconfig/interface/lib/config.inc.php; an ISPConfig update rewrites that file; \'client_access_auto\' => true in config.php lets the daily check do it)'
 				: 'module for clients: new clients get it too');
 		}
 

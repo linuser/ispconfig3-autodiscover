@@ -49,6 +49,13 @@ return [
 	// key stays root-only, Apple profiles are delivered unsigned).
 	'shared_pool' => false,
 
+	// Clients and resellers get the panel module with "cli.php client-access on", which also puts
+	// "autodiscover" into $conf['interface_modules_enabled'] of ISPConfig's interface/lib/config.inc.php
+	// so that new clients get it too. An ISPConfig update rewrites that file. true: the daily check puts
+	// the entry back by itself (backup + php -l, master only, only while clients have the module);
+	// false: the check only warns and you run client-access on again.
+	'client_access_auto' => false,
+
 	// Cache for lookups, the API session and the rate limit counters: this directory only
 	// (never APCu, whose memory is shared with every other PHP-FPM pool on the server).
 	// It must belong to the responder's PHP user (ispautodiscover) with mode 0700, otherwise caching

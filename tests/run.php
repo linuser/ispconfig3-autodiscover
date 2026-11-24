@@ -501,6 +501,19 @@ $check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodisco
     && autodiscover_check::versionState('3.3.3p3') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
     && autodiscover_check::versionState('3.2.12') === 'fail' && autodiscover_check::versionState('') === 'fail');
 $full = autodiscover_check::schema();
+$cfgtxt = "<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,sites';\n\$conf['x'] = 1;\n";
+$on = autodiscover_check::withModuleForNewClients($cfgtxt, true);
+$check('check: client-access on/off edits only the modules line of config.inc.php, idempotent', $on === "<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,sites,autodiscover';\n\$conf['x'] = 1;\n"
+    && autodiscover_check::withModuleForNewClients($on, true) === null && autodiscover_check::withModuleForNewClients($on, false) === $cfgtxt
+    && autodiscover_check::withModuleForNewClients($cfgtxt, false) === null && autodiscover_check::withModuleForNewClients('nothing', true) === null
+    && autodiscover_check::withModuleForNewClients("\$conf['interface_modules_enabled'] = \"a,b\";", true) === "\$conf['interface_modules_enabled'] = \"a,b,autodiscover\";");
+$cfg_file = $tmpdir(0700) . '/config.inc.php';
+file_put_contents($cfg_file, $cfgtxt);
+$r1 = autodiscover_check::setModuleForNewClients(true, $cfg_file);
+$r2 = autodiscover_check::setModuleForNewClients(true, $cfg_file);
+$check('check: setModuleForNewClients edits the file once, keeps a backup, passes php -l, second run is a no-op', $r1['changed'] && $r1['ok'] && str_contains(file_get_contents($cfg_file), ",autodiscover'")
+    && count(glob($cfg_file . '.bak-autodiscover-*')) === 1 && file_get_contents(glob($cfg_file . '.bak-autodiscover-*')[0]) === $cfgtxt
+    && !$r2['changed'] && $r2['ok'] && autodiscover_check::setModuleForNewClients(true, $cfg_file . '.missing')['ok'] === false);
 $check('check: module for new clients read from interface config', autodiscover_check::newClientsGetModule("<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,autodiscover';\n") === true
     && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'dashboard,mail,sites';") === false
     && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'autodiscoverx';") === false

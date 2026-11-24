@@ -220,7 +220,10 @@ tools/deploy.sh root@server.example.com
 `config.php`, Cache und Remote-User bleiben erhalten; Responder und vhost werden neu geschrieben.
 
 Nach einem **ISPConfig-Update** zeigt `cli.php check` (bzw. die Info-Seite am nächsten Tag), ob die
-Extension noch zu ISPConfig passt.
+Extension noch zu ISPConfig passt. Routine danach: `cli.php check`, und wenn Kunden das Modul haben,
+`cli.php client-access on` – der Updater schreibt `interface/lib/config.inc.php` neu, und der Eintrag für
+neue Kunden ist dann weg (3.3.3p2 am 2026-11-24 so erlebt). Wer das nicht von Hand machen will, setzt
+`'client_access_auto' => true` in `config.php`, dann erledigt es der tägliche Check.
 
 **ISPConfig-Updates** (`ispconfig_update.sh`) sollten die Extension nicht berühren: Laut Code des Updaters
 kopiert er nur die mitgelieferten Dateien über die Installation und löscht keine fremden Verzeichnisse;

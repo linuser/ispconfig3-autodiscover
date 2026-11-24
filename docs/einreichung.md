@@ -37,9 +37,15 @@
 
 ## Fehler im Extension-Framework (ISPConfig 3.3.2p1)
 
-Beim Multiserver-Test gefunden, an ISPConfig zu melden. Die Extension umgeht sie (keine
-`install_master.sql`, keine `master_grants.list`; Tabelle und Rechte legt `enable()` auf dem Master
-selbst mit den Root-Zugangsdaten aus `mysql_clientdb.conf` an, siehe `install/provision.inc.php`).
+Beim Multiserver-Test gefunden. **Stand 2026-11-24, geprüft gegen das installierte 3.3.3p2:** alle drei
+sind in 3.3.3 behoben. `exec_sql_file()` läuft jetzt mit den Root-Zugangsdaten aus `mysql_clientdb.conf`
+(Rückfall auf den ISPConfig-Benutzer, dessen Rechte unverändert sind), `LOGLEVEL_INFO` kommt im
+`extension_installer` nicht mehr vor, und `apply_master_grants()` bindet `mysql_clientdb.conf` als
+Anweisung ein. Ein Issue ist damit nicht mehr nötig; der Entwurf unten bleibt als Beleg stehen.
+Die Extension umgeht die Fehler weiterhin (keine `install_master.sql`, keine `master_grants.list`;
+Tabelle, View und Rechte legt `enable()` auf dem Master selbst mit den Root-Zugangsdaten an, siehe
+`install/provision.inc.php`), damit sie auch auf 3.3.2 läuft. Sobald 3.3.3 die Mindestversion ist, kann
+sie auf den Framework-Weg (`install_master.sql` + `master_grants.list`) umgestellt werden.
 
 | # | Stelle | Fehler | Folge |
 |---|---|---|---|
@@ -108,7 +114,9 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 >
 > Found while adding a table with master grants to an extension on a fresh ISPConfig 3.3.2p1 installation
 > (autoinstaller, Debian 13). Each of them breaks the documented way (`docs/extensions/sql_files.md`,
-> `master_grants.md`). All three are in the 3.3.2p1 release and not fixed in `develop` yet (checked 2026-09-24).
+> `master_grants.md`). All three are in the 3.3.2p1 release. Update 2026-11-24: all three are fixed in
+> 3.3.3 (verified on 3.3.3p2: the install SQL runs with the root credentials from `mysql_clientdb.conf`,
+> `LOGLEVEL_INFO` is gone, the include is a statement). Kept here for reference only.
 >
 > **1. The install SQL runs as a user without CREATE.**
 > `extension_installer::exec_sql_file()` runs `install_node.sql` / `install_master.sql` as `$conf['db_user']`.
