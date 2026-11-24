@@ -36,7 +36,8 @@ autodiscover/                      Extension-Paket
   nginx/, apache/                  vhost-Vorlagen
   conf/config.sample.php           Vorlage für /etc/ispconfig-autodiscover/config.php
 tests/
-  run.php                          Unit-Tests
+  run.php                          Unit-Tests, inkl. gerenderter Panel-Seiten gegen einen ISPConfig-Nachbau
+  render.php                       lädt eine Panel-Seite gegen den Nachbau, meldet gesetzte Template-Variablen und Warnungen
   stubs/ispconfig.php              Nachbau von remoting, $app->db und getconf
   e2e/common.sh                    gemeinsame E2E-Teile und Checks
   e2e/apache.sh, e2e/nginx.sh      E2E mit echtem Webserver

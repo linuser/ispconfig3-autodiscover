@@ -118,6 +118,19 @@ class autodiscover_le_cleanup {
 	 */
 	private static function change($change) {
 		global $app, $conf;
+		// two enable runs (cron and an admin) must not race each other on the read-modify-write
+		$lock = is_dir('/etc/ispconfig-autodiscover') ? @fopen('/etc/ispconfig-autodiscover/.denylist.lock', 'c') : false;
+		if($lock) { chmod('/etc/ispconfig-autodiscover/.denylist.lock', 0600); flock($lock, LOCK_EX); }
+		try {
+			return self::changeLocked($change);
+		} finally {
+			if($lock) { flock($lock, LOCK_UN); fclose($lock); }
+		}
+	}
+
+	private static function changeLocked($change) {
+		global $app, $conf;
+		// read right before writing: a panel save in between is kept
 		$s = self::settings();
 		if($s === null) return false;
 		$all = $s['config'];

@@ -71,7 +71,7 @@ $app->tpl->setVar(array(
 $admin = $app->auth->is_admin();
 
 // Compatibility check: run as root by cli.php (install, daily cron), only shown here
-$chk = $admin ? json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/check.json'), true) : null;
+$chk = $admin ? json_decode((string)@file_get_contents(autodiscover_conf_dir().'/check.json'), true) : null;
 if(is_array($chk) && isset($chk['results']) && is_array($chk['results'])) {
 	$items = array();
 	$ok = 0;

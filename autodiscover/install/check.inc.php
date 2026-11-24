@@ -24,7 +24,7 @@ require_once __DIR__.'/lecleanup.inc.php';
 class autodiscover_check {
 
 	// Newest ISPConfig this version was tested with; newer ones get a warning, not a stop
-	const TESTED_MAX = '3.3.2p1';
+	const TESTED_MAX = '3.3.3p2';
 	const MIN = '3.3';
 	const FILE = '/etc/ispconfig-autodiscover/check.json';
 

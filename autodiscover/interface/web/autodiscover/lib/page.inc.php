@@ -15,6 +15,12 @@
  */
 
 /** @return array wordbook of the page */
+/** /etc/ispconfig-autodiscover, or what AUTODISCOVER_CONF_DIR says (the rendering tests). */
+function autodiscover_conf_dir() {
+	$d = getenv('AUTODISCOVER_CONF_DIR');
+	return $d !== false && $d !== '' ? rtrim($d, '/') : '/etc/ispconfig-autodiscover';
+}
+
 function autodiscover_page($page) {
 	global $app;
 
@@ -58,7 +64,7 @@ function autodiscover_own_domain($domain) {
  * @return array{0: CurlHandle, 1: string|false} handle (for curl_getinfo/errno, close it) and body
  */
 function autodiscover_curl_run($opts) {
-	$pin = '/etc/ispconfig-autodiscover/api-ca.crt';
+	$pin = autodiscover_conf_dir().'/api-ca.crt';
 	$ch = curl_init();
 	// a dead local port must not eat the panel's request time: 2 s to connect, caller sets the total
 	$opts += array(CURLOPT_CONNECTTIMEOUT => 2);
@@ -83,7 +89,7 @@ function autodiscover_h($s) {
  * @return array public_host, mail_hosts, ports, autoconfig_tls, profile_signing
  */
 function autodiscover_public() {
-	$public = json_decode((string)@file_get_contents('/etc/ispconfig-autodiscover/public.json'), true);
+	$public = json_decode((string)@file_get_contents(autodiscover_conf_dir().'/public.json'), true);
 	if(!is_array($public)) $public = array();
 	return array(
 		'public_host' => isset($public['public_host']) ? (string)$public['public_host'] : '',

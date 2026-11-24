@@ -1,9 +1,12 @@
 # Installation
 
+*English: [installation.en.md](installation.en.md)*
+
 ## Voraussetzungen
 
 - ISPConfig **3.3.x** (nutzt das Extension-Framework unter `/usr/local/ispconfig/extensions`); getestet mit
-  3.3.2p1 auf **Debian 13** (Apache und nginx), **Ubuntu 24.04** (Apache) und **AlmaLinux 10** (Apache)
+  3.3.3p2 auf **Debian 13** (nginx, Produktion) und mit 3.3.2p1 auf **Debian 13** (Apache und nginx),
+  **Ubuntu 24.04** (Apache) und **AlmaLinux 10** (Apache)
 - Webserver **nginx** oder **Apache** (so wie von ISPConfig eingerichtet)
 - **PHP 8.1 oder neuer** mit `curl` (Debian 12/13, Ubuntu 22.04/24.04 bringen das mit; der Installer prüft
   die Version und legt sonst keinen vhost an)

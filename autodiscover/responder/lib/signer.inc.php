@@ -50,7 +50,14 @@ final class AutodiscoverSigner
 	{
 		$in = tempnam($this->tmp_dir, 'plist');
 		$out = tempnam($this->tmp_dir, 'signed');
-		if ($in === false || $out === false) {
+		// tempnam falls back to the system temp dir when tmp_dir is not writable: then do not sign
+		if ($in === false || $out === false || realpath(dirname($in)) !== realpath($this->tmp_dir) || realpath(dirname($out)) !== realpath($this->tmp_dir)) {
+			foreach ([$in, $out] as $f) {
+				if ($f !== false) {
+					@unlink($f);
+				}
+			}
+			error_log('autodiscover: signing skipped, ' . $this->tmp_dir . ' is not writable (profile delivered unsigned)');
 			return null;
 		}
 		try {

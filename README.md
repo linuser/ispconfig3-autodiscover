@@ -1,5 +1,7 @@
 # ispconfig3-autodiscover
 
+*English: [README.en.md](README.en.md), [docs/installation.en.md](docs/installation.en.md)*
+
 Extension für **ISPConfig 3.3**, mit der sich Mailprogramme für alle in ISPConfig angelegten Maildomains
 automatisch einrichten: der Benutzer gibt nur Adresse und Passwort ein.
 
@@ -62,7 +64,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.17.0 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.2p1-Server (nginx, Debian 13),
+Version 0.17.1 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.3p2-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |

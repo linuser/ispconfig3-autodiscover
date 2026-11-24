@@ -65,6 +65,19 @@ final class AutodiscoverRateLimit
 		return 'rl_' . bin2hex($bin);
 	}
 
+	// An IPv6 holder has 65536 /64s in a /48: the /48 gets a second, coarser bucket of this many times the limit
+	public const SITE_FACTOR = 16;
+
+	/** Store key of the /48 of a native IPv6 address (null for IPv4 and IPv4-mapped addresses). */
+	public static function siteKey(string $ip): ?string
+	{
+		$bin = @inet_pton($ip);
+		if ($bin === false || strlen($bin) !== 16 || str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff")) {
+			return null;
+		}
+		return 'rl_' . bin2hex(substr($bin, 0, 6)) . 's';
+	}
+
 	/**
 	 * Counts a request.
 	 * @return int 0 when allowed, else seconds until the client may ask again
@@ -77,6 +90,7 @@ final class AutodiscoverRateLimit
 		}
 		$now ??= time();
 		$wait = 0;
+		$site = self::siteKey($ip);
 		foreach ($this->limits as $seconds => $max) {
 			$window = intdiv($now, $seconds);
 			$until = ($window + 1) * $seconds;
@@ -86,6 +100,10 @@ final class AutodiscoverRateLimit
 				if ($count === $max + 1) {
 					error_log('autodiscover: rate limit reached for ' . $ip . ' (' . $max . ' requests in ' . $seconds . 's)');
 				}
+				$wait = max($wait, $until - $now);
+			}
+			// the whole /48 as well, so hopping through /64s does not multiply the quota without end
+			if ($site !== null && $this->store->increment($site . '_' . $seconds . '_' . $window, $until - $now) > $max * self::SITE_FACTOR) {
 				$wait = max($wait, $until - $now);
 			}
 		}

@@ -488,6 +488,12 @@ class autodiscover_installer extends extension_installer_base {
 			exec('chown -R root:root '.escapeshellarg($dir).' && chmod -R u=rwX,g=rX,o= '.escapeshellarg($dir));
 			$lines[] = count($bad).' extension files were not root-owned or were writable by others (e.g. '.$bad[0].'): set to root:root, 0750/0640';
 		}
+		// and the documented modes 0750/0640 even when nothing was dangerous (a ZIP unpacks as 0644)
+		exec('find '.escapeshellarg($dir).' \\( -perm -o+r -o -perm -o+x \\) -print 2>/dev/null | head -n 1', $loose);
+		if(!empty(array_filter($loose, 'strlen'))) {
+			exec('chmod -R u=rwX,g=rX,o= '.escapeshellarg($dir));
+			$lines[] = 'extension files set to 0750/0640 (were readable by others, e.g. after unzip)';
+		}
 		return $lines;
 	}
 

@@ -75,7 +75,12 @@ final class AutodiscoverStore
 			return;
 		}
 		$tmp = tempnam($this->dir, '.tmp');
-		if ($tmp === false) {
+		// tempnam falls back to the system temp dir when $dir is not writable: never put the
+		// session id or cached settings there
+		if ($tmp === false || realpath(dirname($tmp)) !== realpath($this->dir)) {
+			if ($tmp !== false) {
+				@unlink($tmp);
+			}
 			return;
 		}
 		chmod($tmp, 0600);

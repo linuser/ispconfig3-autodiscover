@@ -497,8 +497,8 @@ require_once __DIR__ . '/../autodiscover/install/journal.inc.php';
 require_once __DIR__ . '/../autodiscover/install/check.inc.php';
 echo "-- Compatibility check\n";
 $check('check: version keys incl. patch level', autodiscover_check::versionKey('3.3.2p1') === '3.3.2.1' && autodiscover_check::versionKey('3.3') === '3.3.0.0' && autodiscover_check::versionKey('x') === null);
-$check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodiscover_check::versionState('3.3.2p1') === 'ok' && autodiscover_check::versionState('3.3.1') === 'ok'
-    && autodiscover_check::versionState('3.3.2p2') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
+$check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodiscover_check::versionState('3.3.3p2') === 'ok' && autodiscover_check::versionState('3.3.2p1') === 'ok' && autodiscover_check::versionState('3.3.1') === 'ok'
+    && autodiscover_check::versionState('3.3.3p3') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
     && autodiscover_check::versionState('3.2.12') === 'fail' && autodiscover_check::versionState('') === 'fail');
 $full = autodiscover_check::schema();
 $check('check: module for new clients read from interface config', autodiscover_check::newClientsGetModule("<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,autodiscover';\n") === true
@@ -627,6 +627,57 @@ $found = autodiscover_installer::insecure_paths($own, $me);
 sort($found);
 $check('insecure paths: group-writable file and symlink are found, nothing else', $found === ["$own/install/x.php", "$own/link"]);
 $check('insecure paths: a tree of another user is entirely foreign', count(autodiscover_installer::insecure_paths($own, $me == 0 ? 1 : 0)) >= 3);
+
+echo "-- Panel pages (rendered against a stand-in for ISPConfig, tests/render.php)\n";
+$mod_dir = __DIR__ . '/../autodiscover/interface/web/autodiscover';
+$tpl_names = function (string $html): array {
+    $loops = [];
+    $outside = preg_replace_callback('#<tmpl_loop\s+name=["\']([a-zA-Z_0-9]+)["\']>(.*?)</tmpl_loop>#s', function ($m) use (&$loops) { $loops[$m[1]] = $m[2]; return ' '; }, $html);
+    $names = fn($s) => array_values(array_unique(preg_match_all('#tmpl_(?:var|if|unless|elseif)\s+name=["\']([a-zA-Z_0-9]+)#', $s, $mm) ? $mm[1] : []));
+    return [$names($outside), array_map($names, $loops)];
+};
+$render = function (string $page, string $role, array $get = [], array $post = []) {
+    exec('php ' . escapeshellarg(__DIR__ . '/render.php') . ' ' . escapeshellarg($page) . ' ' . escapeshellarg($role) . ' ' . escapeshellarg(json_encode($get)) . ' ' . escapeshellarg(json_encode($post)) . ' 2>&1', $out, $ret);
+    $j = json_decode(implode("\n", $out), true);
+    return is_array($j) ? $j : ['vars' => [], 'loops' => [], 'errors' => ['render.php exit ' . $ret . ': ' . substr(implode(' ', $out), 0, 200)], 'fatal' => null];
+};
+$page_cases = [
+    'records' => [['admin', [], []], ['client', [], []], ['admin', ['domain' => 'kunde.test'], []], ['admin', ['orderby' => 'status'], ['search_domain' => 'kun', 'search_status' => 'notok', 'search_mailboxes' => 'all']]],
+    'preview' => [['admin', [], []], ['client', [], ['client' => 'apple', 'email' => 'max@kunde.test']], ['admin', [], ['client' => 'outlook', 'email' => 'max@kunde.test']], ['admin', ['domain' => 'kunde.test'], []]],
+    'info' => [['admin', [], []], ['client', [], []]],
+];
+$dynamic = fn(string $n) => preg_match('/^(ordered_|probe_|server_state_|check_)/', $n) || $n === 'globalsearch_noresults_text_txt';
+foreach ($page_cases as $page => $cases) {
+    $vars = $loops = $errors = [];
+    foreach ($cases as [$role, $get, $post]) {
+        $j = $render($page, $role, $get, $post);
+        foreach ($j['vars'] as $v) $vars[$v] = true;
+        foreach ((array) $j['loops'] as $name => $keys) $loops[$name] = array_unique(array_merge($loops[$name] ?? [], $keys));
+        foreach ($j['errors'] as $e) $errors[] = "$role " . json_encode($get + $post) . ": $e";
+        if ($j['fatal']) $errors[] = "$role: " . $j['fatal'];
+    }
+    $check("panel $page: renders in all " . count($cases) . " cases without warnings or errors", $errors === [], implode(' | ', array_slice($errors, 0, 3)));
+    $wb = [];
+    foreach (["$mod_dir/lib/lang/en.lng", "$mod_dir/lib/lang/en_$page.lng"] as $f) include $f;
+    [$outside, $inloops] = $tpl_names(file_get_contents("$mod_dir/templates/$page.htm"));
+    $missing = array_values(array_filter($outside, fn($n) => !isset($vars[$n]) && !isset($wb[$n]) && !isset($loops[$n]) && !$dynamic($n)));
+    $check("panel $page: every template variable is set by the page or a language key", $missing === [], 'missing: ' . implode(', ', $missing));
+    $src = file_get_contents("$mod_dir/$page.php");
+    foreach ($inloops as $loop => $names) {
+        if (empty($loops[$loop])) {
+            // never filled in the stand-in (e.g. the preview's values need a live responder): at least set
+            $check("panel $page: loop '$loop' is at least set somewhere in the page", str_contains($src, "setLoop('$loop'"));
+            continue;
+        }
+        $miss = array_values(array_filter($names, fn($n) => !in_array($n, $loops[$loop], true) && !isset($wb[$n]) && !$dynamic($n)));
+        $check("panel $page: loop '$loop' rows carry every name the template uses", $miss === [], 'missing: ' . implode(', ', $miss));
+    }
+    // and the German file has exactly the English keys
+    $de = []; $en = [];
+    $wb = []; include "$mod_dir/lib/lang/de_$page.lng"; $de = array_keys($wb);
+    $wb = []; include "$mod_dir/lib/lang/en_$page.lng"; $en = array_keys($wb);
+    $check("panel $page: de and en language files have the same keys", $de == $en, 'diff: ' . implode(', ', array_merge(array_diff($de, $en), array_diff($en, $de))));
+}
 
 require_once __DIR__ . '/../autodiscover/install/backup.inc.php';
 echo "-- Backup and install log\n";

@@ -65,6 +65,7 @@ Extension-Verzeichnis gehört root (von dort läuft `cli.php` per Cron), der Res
 | `/usr/local/sbin/ispconfig-autodiscover` (Wrapper: führt `cli.php` als root nur aus, solange alle Extension-Dateien root gehören und für niemanden sonst schreibbar sind) | root, 0755 | entfernt (auch beim Deaktivieren) |
 | `/usr/local/ispconfig/extensions/autodiscover/` (Extension-Code, von dort läuft `cli.php` als root) | root:root, 0750/0640 wie bei ISPConfigs eigenem Installer; `enable` setzt es zurück | vom Framework entfernt |
 | `/etc/ispconfig-autodiscover/check.json` (Ergebnis des Kompatibilitätschecks für die Info-Seite) | root, 0644 | mit dem Verzeichnis entfernt |
+| `/etc/ispconfig-autodiscover/.denylist.lock` (Sperre, damit zwei `enable`-Läufe die Deny-Liste nicht gleichzeitig schreiben) | root, 0600 | mit dem Verzeichnis entfernt |
 | `/var/backups/ispconfig-autodiscover/`, `/var/log/ispconfig-autodiscover.log` | root, 0700/0600 | bleiben (auch nach `purge`) |
 | `/etc/logrotate.d/ispconfig-autodiscover` | root, 0644 | entfernt beim Deinstallieren |
 | Einträge in acme.sh (`/root/.acme.sh`) für die Zertifikate | root | **bleiben** (`acme.sh --remove -d …`) |
