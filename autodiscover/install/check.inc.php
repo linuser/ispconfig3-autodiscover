@@ -105,7 +105,11 @@ class autodiscover_check {
 			return array('changed' => false, 'ok' => $text !== '', 'msg' => 'new clients: $conf[\'interface_modules_enabled\'] in '.$file.' '.($text === '' ? 'not readable' : 'already as wanted'));
 		}
 		$bak = $file.'.bak-autodiscover-'.date('YmdHis');
-		if(!copy($file, $bak)) return array('changed' => false, 'ok' => false, 'msg' => 'could not write the backup '.$bak.', '.$file.' left alone');
+		// the file holds ISPConfig's database password: the copy must not get the default 0644 of copy()
+		if(!copy($file, $bak) || !chmod($bak, 0600)) {
+			@unlink($bak);
+			return array('changed' => false, 'ok' => false, 'msg' => 'could not write the backup '.$bak.', '.$file.' left alone');
+		}
 		file_put_contents($file, $new);
 		exec('php -l '.escapeshellarg($file).' 2>&1', $lint, $lret);
 		if($lret != 0) {

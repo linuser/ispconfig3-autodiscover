@@ -513,6 +513,7 @@ $r1 = autodiscover_check::setModuleForNewClients(true, $cfg_file);
 $r2 = autodiscover_check::setModuleForNewClients(true, $cfg_file);
 $check('check: setModuleForNewClients edits the file once, keeps a backup, passes php -l, second run is a no-op', $r1['changed'] && $r1['ok'] && str_contains(file_get_contents($cfg_file), ",autodiscover'")
     && count(glob($cfg_file . '.bak-autodiscover-*')) === 1 && file_get_contents(glob($cfg_file . '.bak-autodiscover-*')[0]) === $cfgtxt
+    && (fileperms(glob($cfg_file . '.bak-autodiscover-*')[0]) & 0777) === 0600
     && !$r2['changed'] && $r2['ok'] && autodiscover_check::setModuleForNewClients(true, $cfg_file . '.missing')['ok'] === false);
 $check('check: module for new clients read from interface config', autodiscover_check::newClientsGetModule("<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,autodiscover';\n") === true
     && autodiscover_check::newClientsGetModule("\$conf['interface_modules_enabled'] = 'dashboard,mail,sites';") === false

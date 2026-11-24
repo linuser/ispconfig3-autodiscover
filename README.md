@@ -64,7 +64,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.17.2 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.3p2-Server (nginx, Debian 13),
+Version 0.17.3 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.3p2-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |
