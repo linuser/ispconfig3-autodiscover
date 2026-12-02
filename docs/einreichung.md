@@ -68,16 +68,22 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 >
 > Hallo,
 >
-> ich habe für ISPConfig 3.3 eine Extension entwickelt, die Mailprogramme für alle Postfächer automatisch
-> einrichtet: Thunderbird und Thunderbird für Android (Mozilla Autoconfig), Outlook (Autodiscover inkl. v2)
-> und Apple Mail (Konfigurationsprofil, optional signiert, auch als QR-Code – der Benutzer gibt nur noch sein
-> Passwort ein). Für Gmail, Samsung E-Mail und andere Apps gibt es eine Einrichtungsseite mit allen Werten.
-> Einstellungen gibt es nur für Postfächer, die in ISPConfig existieren.
+> ich habe für ISPConfig 3.3 eine Extension entwickelt: automatische E-Mail-Client-Einrichtung für jedes
+> Postfach, das ISPConfig verwaltet.
 >
-> Im Panel prüft eine Seite pro Maildomain live, ob die nötigen DNS-Einträge auf den Server zeigen, und
-> bietet die fehlenden im Zonendatei-Format zum Kopieren an; dazu eine Vorschau der Client-Antworten mit
-> QR-Code und eine Info-Seite. Die Seiten stehen optional auch Kunden und Wiederverkäufern zur Verfügung –
-> mit derselben Rechteprüfung wie die Mail-Seiten des Kerns, also nur für ihre eigenen Domains.
+> **Kurzbeschreibung.** Die Extension beantwortet die Discovery-Protokolle der gängigen Mailprogramme:
+> Mozilla-Autoconfig für Thunderbird und Thunderbird für Android, Autodiscover (POX und v2) für Outlook,
+> signierbare Konfigurationsprofile für Apple Mail, iOS und macOS, und eine Einrichtungsseite mit QR-Code
+> für andere Android-Apps. Ein kleiner PHP-Responder in einem eigenen PHP-FPM-Pool fragt über die
+> ISPConfig-Remote-API, ob das Postfach existiert, und antwortet nur dann. Im Panel zeigt ein Modul je
+> Maildomain die nötigen DNS-Einträge mit Live-Prüfung und Zonenzeilen zum Kopieren, eine Vorschau dessen,
+> was jeder Client bekommt, und den Status der Installation samt täglichem Kompatibilitätscheck. Kunden und
+> Reseller sehen nur ihre eigenen Domains. Der Installer legt Pool, Benutzer, vhost, Cron und Zertifikate
+> an, sichert ISPConfig vorher und protokolliert jeden Schritt; Multiserver wird unterstützt. Nichts im
+> ISPConfig-Core wird verändert.
+>
+> Quellcode, Dokumentation (deutsch und englisch) und Releases mit fertigem Paket:
+> https://github.com/linuser/ispconfig3-autodiscover
 >
 > Umsetzung:
 > - Paket nach `docs/extensions` (Installer-Klasse, `file.list`), keine Änderungen am Core; läuft über
@@ -91,14 +97,14 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > - Vor Installation, Deinstallation und Entfernen eine Sicherung von ISPConfig und Datenbank, ein Protokoll
 >   jedes Schritts und ein Kompatibilitätscheck (ISPConfig-Version, Tabellen, Remote-API, Framework,
 >   Zertifikate), der auch täglich läuft und auf der Info-Seite steht.
-> - Getestet mit ISPConfig 3.3.2p1 auf Debian 13 (Apache und nginx, auch als Master/Slave), Ubuntu 24.04 und
->   AlmaLinux 10; produktiv im Einsatz auf Debian 13 mit nginx. Unit- und End-to-End-Tests (nginx, Apache)
->   laufen bei jedem Push in der CI.
-> - Codestil nach `CONTRIBUTING.md`, Lizenz BSD 3-Clause, deutsch und englisch.
+> - Getestet mit ISPConfig 3.3.3p2 (produktiv, Debian 13 mit nginx) und 3.3.2p1 auf Debian 13 (Apache und
+>   nginx, auch als Master/Slave), Ubuntu 24.04 und AlmaLinux 10. Unit-, Rendering-, End-to-End- (nginx,
+>   Apache) und MariaDB-Tests laufen bei jedem Push in der CI; der Code wurde mehrfach sicherheitsgeprüft.
+> - Codestil nach `CONTRIBUTING.md`, Lizenz BSD 3-Clause, Doku deutsch und englisch.
 >
-> Beim Multiserver-Teil bin ich auf drei Fehler im Extension-Framework von 3.3.2p1 gestoßen (Install-SQL
+> Beim Multiserver-Teil war ich mit 3.3.2p1 auf drei Fehler im Extension-Framework gestoßen (Install-SQL
 > ohne `CREATE`-Recht, `LOGLEVEL_INFO` im Server-Kontext, `include`-Vorrang in `apply_master_grants()`);
-> den Bericht dazu lege ich als Issue an.
+> mit 3.3.3 sind alle drei behoben, danke dafür. Die Extension kommt weiterhin mit 3.3.2 zurecht.
 >
 > Ich würde die Extension gern über das offizielle Repository anbieten, kostenlos und ohne
 > Einschränkungen. Welche Voraussetzungen gibt es dafür, wie läuft die Prüfung ab, und kann ich einen
@@ -107,6 +113,21 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > Viele Grüße
 > Alexander Fox
 > https://www.planetfox.biz
+
+### Kurzbeschreibung auf Englisch (z. B. für HowtoForge oder das Repository-Feld `description`)
+
+> Automatic mail client setup for every mailbox in ISPConfig 3.3: Thunderbird, Outlook, Apple Mail/iOS and
+> Android, as an extension with its own panel module.
+>
+> The extension answers the discovery protocols of the common mail clients for every mailbox ISPConfig
+> manages: Mozilla autoconfig for Thunderbird and Thunderbird for Android, Autodiscover (POX and v2) for
+> Outlook, optionally signed configuration profiles for Apple Mail, iOS and macOS, and a setup page with QR
+> code for other Android apps. A small PHP responder in its own PHP-FPM pool asks ISPConfig's remote API
+> whether the mailbox exists and answers only then. In the panel, a module shows per mail domain the
+> required DNS records with a live check and copy-ready zone lines, a preview of what each client receives,
+> and the status of the installation including a daily compatibility check. Clients and resellers see only
+> their own domains. The installer sets up pool, user, vhost, cron and certificates, backs up ISPConfig first
+> and logs every step; multiserver is supported. Nothing in the ISPConfig core is changed.
 
 ## Fehlerbericht an ISPConfig (Entwurf, als Issue auf git.ispconfig.org)
 
