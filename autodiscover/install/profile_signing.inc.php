@@ -17,8 +17,8 @@ require_once __DIR__.'/acme.inc.php';
 
 class autodiscover_profile_signing {
 
-	const ACME = '/root/.acme.sh/acme.sh';
-	const WEBROOT = '/usr/local/ispconfig/interface/acme';
+	const ACME = autodiscover_acme::BIN;
+	const WEBROOT = autodiscover_acme::WEBROOT;
 
 	/** Commands for acme.sh; RSA so every iOS/macOS version can verify the signature. */
 	public static function commands($host, $dir, $group) {
@@ -52,7 +52,7 @@ class autodiscover_profile_signing {
 
 		$cmd = self::commands($host, $dir, $group);
 		// RSA certificates of acme.sh live in /root/.acme.sh/<host>/ (ECC ones in <host>_ecc/)
-		if(!is_file('/root/.acme.sh/'.$host.'/'.$host.'.cer')) {
+		if(!is_file(autodiscover_acme::HOME.'/'.$host.'/'.$host.'.cer')) {
 			exec($cmd['issue'], $out, $ret);
 			if($ret != 0) return array('ok' => false, 'message' => 'acme.sh --issue failed: '.implode(' ', array_slice($out, -5)));
 		}

@@ -13,6 +13,7 @@
  */
 
 require_once __DIR__.'/journal.inc.php';
+require_once __DIR__.'/installer.php';
 
 class autodiscover_backup {
 
@@ -23,10 +24,10 @@ class autodiscover_backup {
 	public static function candidates() {
 		return array(
 			'/usr/local/ispconfig',
-			'/etc/ispconfig-autodiscover',
+			autodiscover_installer::CONF_DIR,
 			'/etc/apache2', '/etc/httpd', '/etc/nginx',
 			'/etc/php', '/etc/php-fpm.d', '/etc/php-fpm.conf',
-			'/etc/cron.d/ispconfig-autodiscover', '/usr/local/sbin/ispconfig-autodiscover', '/etc/logrotate.d/ispconfig-autodiscover',
+			autodiscover_installer::CRON_FILE, autodiscover_installer::CRON_WRAPPER, autodiscover_installer::LOGROTATE,
 		);
 	}
 

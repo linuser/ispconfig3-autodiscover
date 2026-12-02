@@ -95,6 +95,12 @@ class autodiscover_le_cleanup {
 		return count($kept) == count($items) ? null : implode(', ', $kept);
 	}
 
+	/** The master database (where the panel keeps the server settings), the local one on the master itself. */
+	private static function db() {
+		global $app;
+		return $app->dbmaster ? $app->dbmaster : $app->db;
+	}
+
 	/**
 	 * Reads the web settings of this server from the master (where the panel keeps them).
 	 * @return array{server_name: string, config: array}|null
@@ -102,8 +108,7 @@ class autodiscover_le_cleanup {
 	private static function settings() {
 		global $app, $conf;
 		$app->uses('ini_parser');
-		$db = $app->dbmaster ? $app->dbmaster : $app->db;
-		$rec = $db->queryOneRecord("SELECT server_name, config FROM server WHERE server_id = ?", $conf['server_id']);
+		$rec = self::db()->queryOneRecord("SELECT server_name, config FROM server WHERE server_id = ?", $conf['server_id']);
 		if(!$rec) return null;
 		$all = $app->ini_parser->parse_ini_string(stripslashes($rec['config']));
 		if(!is_array($all)) return null;
@@ -117,10 +122,10 @@ class autodiscover_le_cleanup {
 	 * @return string|null|false the new list, null when nothing changed, false on failure
 	 */
 	private static function change($change) {
-		global $app, $conf;
 		// two enable runs (cron and an admin) must not race each other on the read-modify-write
-		$lock = is_dir('/etc/ispconfig-autodiscover') ? @fopen('/etc/ispconfig-autodiscover/.denylist.lock', 'c') : false;
-		if($lock) { chmod('/etc/ispconfig-autodiscover/.denylist.lock', 0600); flock($lock, LOCK_EX); }
+		$lock_file = autodiscover_installer::CONF_DIR.'/.denylist.lock';
+		$lock = is_dir(autodiscover_installer::CONF_DIR) ? @fopen($lock_file, 'c') : false;
+		if($lock) { chmod($lock_file, 0600); flock($lock, LOCK_EX); }
 		try {
 			return self::changeLocked($change);
 		} finally {
@@ -138,9 +143,8 @@ class autodiscover_le_cleanup {
 		$new = $change($list, $s['server_name']);
 		if($new === null) return null;
 		$all['web'][self::SETTING] = $new;
-		$db = $app->dbmaster ? $app->dbmaster : $app->db;
 		// datalogUpdate answers true even when the UPDATE failed (e.g. no right on server.config): read back
-		$db->datalogUpdate('server', array('config' => $app->ini_parser->get_ini_string($all)), 'server_id', $conf['server_id']);
+		self::db()->datalogUpdate('server', array('config' => $app->ini_parser->get_ini_string($all)), 'server_id', $conf['server_id']);
 		$after = self::settings();
 		if($after === null || !isset($after['config']['web'][self::SETTING]) || $after['config']['web'][self::SETTING] !== $new) return false;
 		return $new;

@@ -32,6 +32,8 @@ final class AutodiscoverResponse
  */
 final class AutodiscoverResponder
 {
+	private const THUNDERBIRD_PATHS = ['/mail/config-v1.1.xml', '/.well-known/autoconfig/mail/config-v1.1.xml'];
+
 	public function __construct(
 		private readonly AutodiscoverLookup $lookup,
 		private readonly array $cfg,
@@ -47,14 +49,14 @@ final class AutodiscoverResponder
 			// Only over HTTPS, so nobody on the network can swap the server names; fixed target
 			$email = self::email(self::param($query, 'email'));
 			return new AutodiscoverResponse(302, 'text/plain', "Moved\n", [
-				'Location' => 'https://' . $this->cfg['public_host'] . '/setup' . ($email ? '?email=' . rawurlencode($email) : ''),
+				'Location' => $this->publicUrl('/setup' . ($email ? '?email=' . rawurlencode($email) : '')),
 			]);
 		}
 
 		if (!$https && $path === '/autodiscover/autodiscover.xml') {
 			// Outlook follows this after asking the user; the target is fixed, not taken from the request
 			return new AutodiscoverResponse(302, 'text/plain', "Moved\n", [
-				'Location' => 'https://' . $this->cfg['public_host'] . '/autodiscover/autodiscover.xml',
+				'Location' => $this->publicUrl('/autodiscover/autodiscover.xml'),
 			]);
 		}
 		if (!$https && ($path === '/email.mobileconfig' || str_starts_with($path, '/autodiscover/autodiscover.json'))) {
@@ -64,13 +66,13 @@ final class AutodiscoverResponder
 		// path can swap the server names; the password then goes, TLS-protected, to the wrong host.
 		// So plain HTTP only when the operator turned it on (autoconfig_tls gives the HTTPS way).
 		if (!$https && empty($this->cfg['autoconfig_http'])
-			&& in_array($path, ['/mail/config-v1.1.xml', '/.well-known/autoconfig/mail/config-v1.1.xml'], true)) {
+			&& in_array($path, self::THUNDERBIRD_PATHS, true)) {
 			return new AutodiscoverResponse(403, 'text/plain', "HTTPS required (autoconfig_http is off)\n");
 		}
 
 		try {
 			return match (true) {
-				in_array($path, ['/mail/config-v1.1.xml', '/.well-known/autoconfig/mail/config-v1.1.xml'], true)
+				in_array($path, self::THUNDERBIRD_PATHS, true)
 					=> $this->thunderbird($query, $host),
 				$path === '/autodiscover/autodiscover.xml'
 					=> $this->outlook($method, $body),
@@ -102,7 +104,7 @@ final class AutodiscoverResponder
 		}
 		$login = str_starts_with($email, '%EMAILADDRESS%@') ? '%EMAILADDRESS%' : $acc->login;
 
-		$x = fn(string $s) => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+		$x = self::xml(...);
 		$p = $this->cfg['ports'];
 		$xml = <<<XML
 			<?xml version="1.0" encoding="UTF-8"?>
@@ -154,7 +156,7 @@ final class AutodiscoverResponder
 			return $this->outlookError();
 		}
 
-		$x = fn(string $s) => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+		$x = self::xml(...);
 		$p = $this->cfg['ports'];
 		$xml = <<<XML
 			<?xml version="1.0" encoding="utf-8"?>
@@ -225,7 +227,7 @@ final class AutodiscoverResponder
 		if ($email === null || strcasecmp(self::param($query, 'Protocol', 'protocol'), 'AutodiscoverV1') !== 0) {
 			return new AutodiscoverResponse(400, 'application/json', json_encode(['ErrorCode' => 'InvalidProtocol', 'ErrorMessage' => 'Only AutodiscoverV1 is supported']) . "\n");
 		}
-		$url = 'https://' . $this->cfg['public_host'] . '/autodiscover/autodiscover.xml';
+		$url = $this->publicUrl('/autodiscover/autodiscover.xml');
 		return new AutodiscoverResponse(200, 'application/json', json_encode(['Protocol' => 'AutodiscoverV1', 'Url' => $url], JSON_UNESCAPED_SLASHES) . "\n");
 	}
 
@@ -245,11 +247,11 @@ final class AutodiscoverResponder
 		// setup page has the same values (K-9 / Thunderbird fetch them on their own anyway)
 		if (self::isAndroid($user_agent) && self::param($query, 'download') !== '1') {
 			return new AutodiscoverResponse(302, 'text/plain', '', [
-				'Location' => 'https://' . $this->cfg['public_host'] . '/setup?email=' . rawurlencode($acc->email),
+				'Location' => $this->publicUrl('/setup?email=' . rawurlencode($acc->email)),
 			]);
 		}
 
-		$x = fn(string $s) => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+		$x = self::xml(...);
 		$p = $this->cfg['ports'];
 		$reverse = implode('.', array_reverse(explode('.', $acc->domain)));
 		$uuid1 = self::uuid('payload:' . $acc->email);
@@ -318,9 +320,9 @@ final class AutodiscoverResponder
 			return new AutodiscoverResponse(404, 'text/plain', $t("Unbekannte Maildomain\n", "Unknown mail domain\n"));
 		}
 
-		$h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$h = self::html(...);
 		$p = $this->cfg['ports'];
-		$apple = 'https://' . $this->cfg['public_host'] . '/email.mobileconfig?email=' . rawurlencode($acc->email);
+		$apple = $this->publicUrl('/email.mobileconfig?email=' . rawurlencode($acc->email));
 		// Values to type in monospace, descriptions as normal text
 		$row = fn(string $k, string $v, bool $value = true) => '<tr><th>' . $h($k) . '</th><td>' . ($value ? '<code>' . $h($v) . '</code>' : $h($v)) . '</td></tr>';
 
@@ -385,8 +387,8 @@ final class AutodiscoverResponder
 	{
 		$de = stripos($accept_language, 'de') === 0;
 		$t = fn(string $de_text, string $en_text) => $de ? $de_text : $en_text;
-		$h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-		$url = 'https://' . $this->cfg['public_host'] . '/email.mobileconfig?email=' . rawurlencode($acc->email);
+		$h = self::html(...);
+		$url = $this->publicUrl('/email.mobileconfig?email=' . rawurlencode($acc->email));
 		// x-safari-https:// opens the link in Safari from other apps (iOS 17 and newer)
 		$safari = 'x-safari-' . $url;
 		$nonce = base64_encode(random_bytes(16));
@@ -420,6 +422,22 @@ final class AutodiscoverResponder
 			'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" . $nonce . "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 			'Referrer-Policy' => 'no-referrer',
 		]);
+	}
+
+	/** https URL on public_host: redirects and links never take their host from the request. */
+	private function publicUrl(string $path): string
+	{
+		return 'https://' . $this->cfg['public_host'] . $path;
+	}
+
+	private static function xml(string $s): string
+	{
+		return htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+	}
+
+	private static function html(string $s): string
+	{
+		return htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 
 	private function displayName(AutodiscoverMailAccount $acc): string

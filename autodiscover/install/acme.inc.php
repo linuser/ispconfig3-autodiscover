@@ -16,6 +16,9 @@
 class autodiscover_acme {
 
 	const HOME = '/root/.acme.sh';
+	const BIN = self::HOME.'/acme.sh';
+	// http-01 challenges: the panel vhost serves /.well-known/acme-challenge from here
+	const WEBROOT = '/usr/local/ispconfig/interface/acme';
 
 	public static function confPath($domain, $ecc) {
 		return self::HOME.'/'.$domain.($ecc ? '_ecc' : '').'/'.$domain.'.conf';

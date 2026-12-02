@@ -60,7 +60,7 @@ final class AutodiscoverRateLimit
 		}
 		if (strlen($bin) === 16) {
 			// IPv4-mapped (::ffff:a.b.c.d) counts as the IPv4 address
-			$bin = str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff") ? substr($bin, 12) : substr($bin, 0, 8);
+			$bin = self::isV4Mapped($bin) ? substr($bin, 12) : substr($bin, 0, 8);
 		}
 		return 'rl_' . bin2hex($bin);
 	}
@@ -72,10 +72,16 @@ final class AutodiscoverRateLimit
 	public static function siteKey(string $ip): ?string
 	{
 		$bin = @inet_pton($ip);
-		if ($bin === false || strlen($bin) !== 16 || str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff")) {
+		if ($bin === false || strlen($bin) !== 16 || self::isV4Mapped($bin)) {
 			return null;
 		}
 		return 'rl_' . bin2hex(substr($bin, 0, 6)) . 's';
+	}
+
+	/** ::ffff:a.b.c.d (16 bytes from inet_pton) */
+	private static function isV4Mapped(string $bin): bool
+	{
+		return str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff");
 	}
 
 	/**

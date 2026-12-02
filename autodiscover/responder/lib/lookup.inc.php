@@ -129,9 +129,9 @@ final class AutodiscoverStore
 	}
 
 	/**
-	 * Deletes entries with this key prefix that were not touched for $max_age seconds
-	 * Judged by mtime, not by content, so a
-	 * counter that is renewed between look and unlink is not lost.
+	 * Deletes entries with this key prefix that were not touched for $max_age seconds.
+	 * Judged by mtime, not by content, so a counter that is renewed between look and
+	 * unlink is not lost.
 	 */
 	public function purgeExpired(string $prefix, int $max_age): void
 	{

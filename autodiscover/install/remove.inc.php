@@ -20,12 +20,12 @@ require_once __DIR__.'/provision.inc.php';
 
 class autodiscover_remove {
 
-	const ACME = '/root/.acme.sh/acme.sh';
+	const ACME = autodiscover_acme::BIN;
 
 	/**
 	 * @param array  $cfg       config.php of the extension (may be empty)
 	 * @param string $hostname  server hostname from ISPConfig
-	 * @param string $conf_dir  /etc/ispconfig-autodiscover
+	 * @param string $conf_dir  autodiscover_installer::CONF_DIR
 	 * @param callable $exists  path => bool (file_exists, injectable for tests)
 	 * @return array list of steps: array(type, target, extra)
 	 */
@@ -103,7 +103,7 @@ class autodiscover_remove {
 						break;
 					}
 					exec(self::acmeRemoveCommand($domain, $extra));
-					$dir = '/root/.acme.sh/'.$domain.($extra == 'ecc' ? '_ecc' : '');
+					$dir = autodiscover_acme::HOME.'/'.$domain.($extra == 'ecc' ? '_ecc' : '');
 					if(preg_match('#^/root/\.acme\.sh/[a-z0-9.-]+(_ecc)?$#', $dir) && is_dir($dir)) exec('rm -rf '.escapeshellarg($dir));
 					$log[] = 'certificate '.$domain.' ('.$extra.') removed from acme.sh';
 					break;
@@ -149,7 +149,7 @@ class autodiscover_remove {
 					}
 					break;
 				case 'dir':
-					if(preg_match('#^/etc/ispconfig-autodiscover(/[a-z0-9_-]+)?$#', $target) && is_dir($target)) {
+					if(preg_match('#^'.preg_quote(autodiscover_installer::CONF_DIR, '#').'(/[a-z0-9_-]+)?$#', $target) && is_dir($target)) {
 						exec('rm -rf '.escapeshellarg($target));
 						$log[] = $target.' deleted';
 					}

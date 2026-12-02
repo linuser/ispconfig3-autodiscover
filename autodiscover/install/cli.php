@@ -71,6 +71,8 @@ require_once '/usr/local/ispconfig/extensions/'.$name.'/install/backup.inc.php';
 autodiscover_journal::$action = $action;
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/installer.php';
 require_once '/usr/local/ispconfig/extensions/'.$name.'/install/check.inc.php';
+$conf_dir = autodiscover_installer::CONF_DIR;
+$config_file = $conf_dir.'/config.php';
 
 /** Compatibility check; saved for the info page. Returns the worst level. */
 $check = function($print_quiet) {
@@ -127,7 +129,7 @@ if($action == 'check') {
 		if(!$quiet) echo $msg."\n";
 	}
 	// opt-in: put the entry for new clients back after an ISPConfig update rewrote config.inc.php
-	$cfg = is_file('/etc/ispconfig-autodiscover/config.php') ? include '/etc/ispconfig-autodiscover/config.php' : array();
+	$cfg = is_file($config_file) ? include $config_file : array();
 	if(!empty($cfg['client_access_auto']) && autodiscover_installer::is_master_db_local($conf)
 		&& $app->db->queryOneRecord("SELECT userid FROM sys_user WHERE typ = 'user' AND FIND_IN_SET('autodiscover', modules)")) {
 		$r = autodiscover_check::setModuleForNewClients(true);
@@ -138,6 +140,15 @@ if($action == 'check') {
 	}
 	exit($check($quiet) == 'fail' ? 1 : 0);
 }
+
+/** config.php of the extension; stops the command when it is not there yet. */
+$require_config = function() use ($config_file) {
+	if(!is_file($config_file)) {
+		fwrite(STDERR, $config_file." missing: run install first\n");
+		exit(1);
+	}
+	return include $config_file;
+};
 
 /** Backup before changes; stops the command if it fails (--no-backup skips it). */
 $backup = function() use ($no_backup, $conf) {
@@ -167,8 +178,7 @@ if($action == 'status') {
 }
 
 if($action == 'purge') {
-	$conf_dir = '/etc/ispconfig-autodiscover';
-	$cfg = is_file($conf_dir.'/config.php') ? include $conf_dir.'/config.php' : array();
+	$cfg = is_file($config_file) ? include $config_file : array();
 	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/remove.inc.php';
 	$app->uses('getconf');
 	$server = $app->getconf->get_server_config($conf['server_id'], 'server');
@@ -217,18 +227,13 @@ if($action == 'purge') {
 }
 
 if($action == 'signing') {
-	if(!is_file('/etc/ispconfig-autodiscover/config.php')) {
-		fwrite(STDERR, "/etc/ispconfig-autodiscover/config.php missing: run install first\n");
-		exit(1);
-	}
-	$cfg = include '/etc/ispconfig-autodiscover/config.php';
+	$cfg = $require_config();
 	if(empty($cfg['profile_signing'])) {
-		echo "profile_signing is off in /etc/ispconfig-autodiscover/config.php\n";
+		echo 'profile_signing is off in '.$config_file."\n";
 		exit(0);
 	}
 	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/profile_signing.inc.php';
-	$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : '/etc/ispconfig-autodiscover/signing';
-	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/installer.php';
+	$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $conf_dir.'/signing';
 	$res = autodiscover_profile_signing::run($cfg['public_host'], $dir, autodiscover_installer::run_group());
 	echo 'profile signing: '.$res['message']."\n";
 	if(!$res['ok']) exit(1);
@@ -237,13 +242,9 @@ if($action == 'signing') {
 }
 
 if($action == 'certs') {
-	if(!is_file('/etc/ispconfig-autodiscover/config.php')) {
-		fwrite(STDERR, "/etc/ispconfig-autodiscover/config.php missing: run install first\n");
-		exit(1);
-	}
-	$cfg = include '/etc/ispconfig-autodiscover/config.php';
+	$cfg = $require_config();
 	if(empty($cfg['autoconfig_tls'])) {
-		echo "autoconfig_tls is off in /etc/ispconfig-autodiscover/config.php\n";
+		echo 'autoconfig_tls is off in '.$config_file."\n";
 		exit(0);
 	}
 	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/autoconfig_tls.inc.php';
@@ -252,9 +253,9 @@ if($action == 'certs') {
 	// Debian/Ubuntu: apache2, AlmaLinux/RHEL: httpd
 	$reload = 'systemctl reload '.($web['server_type'] == 'nginx' ? 'nginx' : (is_dir('/etc/apache2') ? 'apache2' : 'httpd'));
 	$db = $app->dbmaster ? $app->dbmaster : $app->db;
-	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], '/etc/ispconfig-autodiscover/ssl', $reload);
+	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], $conf_dir.'/ssl', $reload);
 	echo 'autoconfig certificate: '.$res['message']."\n";
-	$pending = is_file('/etc/ispconfig-autodiscover/ssl/'.autodiscover_autoconfig_tls::PENDING);
+	$pending = is_file($conf_dir.'/ssl/'.autodiscover_autoconfig_tls::PENDING);
 	if(!$res['changed'] && !$pending) exit($res['ok'] ? 0 : 1);
 	if(!$res['changed']) echo "vhost update from the last certificate is still pending: enabling again\n";
 	// New names: rewrite the vhost (tested before reload)

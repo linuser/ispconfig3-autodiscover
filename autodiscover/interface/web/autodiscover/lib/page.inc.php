@@ -14,13 +14,13 @@
  * internals. Mailbox logins to the panel never get in.
  */
 
-/** @return array wordbook of the page */
 /** /etc/ispconfig-autodiscover, or what AUTODISCOVER_CONF_DIR says (the rendering tests). */
 function autodiscover_conf_dir() {
 	$d = getenv('AUTODISCOVER_CONF_DIR');
 	return $d !== false && $d !== '' ? rtrim($d, '/') : '/etc/ispconfig-autodiscover';
 }
 
+/** @return array wordbook of the page */
 function autodiscover_page($page) {
 	global $app;
 
@@ -58,6 +58,23 @@ function autodiscover_own_domain($domain) {
 }
 
 /**
+ * Name clients use for the mail server $server_id: its hostname, or the name the mail
+ * certificate is issued for (mail_hosts from public.json). '' when it has no hostname.
+ */
+function autodiscover_mail_host($server_id, $mail_hosts) {
+	global $app;
+
+	$server = $app->getconf->get_server_config($server_id, 'server');
+	if(!isset($server['hostname']) || $server['hostname'] === '') return '';
+	return isset($mail_hosts[$server['hostname']]) ? $mail_hosts[$server['hostname']] : $server['hostname'];
+}
+
+/** curl error numbers of a failed TLS handshake or certificate check. */
+function autodiscover_is_tls_error($errno) {
+	return in_array($errno, array(35, 51, 58, 60, 77, 83, 90, 91), true);
+}
+
+/**
  * Runs a request to the own vhost. A self-signed panel certificate pinned by the installer
  * (api-ca.crt) is tried first, as the vhost may use it; fails that on TLS, once more with the
  * system CAs (the panel may have a trusted certificate by now). Same as the responder does.
@@ -70,7 +87,7 @@ function autodiscover_curl_run($opts) {
 	$opts += array(CURLOPT_CONNECTTIMEOUT => 2);
 	curl_setopt_array($ch, $opts + (is_readable($pin) ? array(CURLOPT_CAINFO => $pin) : array()));
 	$body = curl_exec($ch);
-	if($body === false && is_readable($pin) && in_array(curl_errno($ch), array(35, 51, 58, 60, 77, 83, 90, 91), true)) {
+	if($body === false && is_readable($pin) && autodiscover_is_tls_error(curl_errno($ch))) {
 		curl_reset($ch);
 		curl_setopt_array($ch, $opts);
 		$body = curl_exec($ch);
@@ -106,7 +123,7 @@ function autodiscover_public() {
  */
 function autodiscover_unwrap_profile($body) {
 	$body = (string)$body;
-	if(ltrim($body) === '' ) return '';
+	if(ltrim($body) === '') return '';
 	if(ltrim($body)[0] == '<') return $body;
 	// the profile ends with a newline after </plist>; what follows in the DER is a tag byte, never 0x0a
 	return preg_match('#<\?xml.*?</plist>\n?#s', $body, $m) ? $m[0] : '';

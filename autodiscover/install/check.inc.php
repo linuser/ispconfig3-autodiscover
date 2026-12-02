@@ -16,6 +16,7 @@
  * Static helpers are pure and covered by tests/run.php.
  */
 
+require_once __DIR__.'/acme.inc.php';
 require_once __DIR__.'/installer.php';
 require_once __DIR__.'/provision.inc.php';
 require_once __DIR__.'/journal.inc.php';
@@ -26,7 +27,7 @@ class autodiscover_check {
 	// Newest ISPConfig this version was tested with; newer ones get a warning, not a stop
 	const TESTED_MAX = '3.3.3p2';
 	const MIN = '3.3';
-	const FILE = '/etc/ispconfig-autodiscover/check.json';
+	const FILE = autodiscover_installer::CONF_DIR.'/check.json';
 
 	/** Tables and columns the extension reads or writes. */
 	public static function schema() {
@@ -146,15 +147,15 @@ class autodiscover_check {
 	public static function syncPin() {
 		global $app, $conf;
 
-		if(!is_dir('/etc/ispconfig-autodiscover')) return '';
+		$dir = autodiscover_installer::CONF_DIR;
+		if(!is_dir($dir)) return '';
 		if(autodiscover_installer::is_master_db_local($conf)) {
-			return autodiscover_installer::sync_panel_pin('/etc/ispconfig-autodiscover');
+			return autodiscover_installer::sync_panel_pin($dir);
 		}
 		// other servers see only the view (their own row); a master without the extension has neither
-		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", autodiscover_provision::VIEW);
-		if(empty($has['n'])) return '';
+		if(!autodiscover_provision::tableExists($app->dbmaster, autodiscover_provision::VIEW)) return '';
 		$row = $app->dbmaster->queryOneRecord(autodiscover_provision::sql('ca'), $conf['server_id']);
-		return autodiscover_installer::sync_master_pin('/etc/ispconfig-autodiscover', $row);
+		return autodiscover_installer::sync_master_pin($dir, $row);
 	}
 
 	/** Worst level of all results. */
@@ -189,7 +190,8 @@ class autodiscover_check {
 		$app->uses('getconf');
 		$web = $app->getconf->get_server_config($conf['server_id'], 'web');
 		$server = $app->getconf->get_server_config($conf['server_id'], 'server');
-		$cfg = is_file('/etc/ispconfig-autodiscover/config.php') ? include '/etc/ispconfig-autodiscover/config.php' : array();
+		$dir = autodiscover_installer::CONF_DIR;
+		$cfg = is_file($dir.'/config.php') ? include $dir.'/config.php' : array();
 
 		// ISPConfig version
 		$version = defined('ISPC_APP_VERSION') ? ISPC_APP_VERSION : '';
@@ -227,7 +229,8 @@ class autodiscover_check {
 
 		// Web server
 		$type = isset($web['server_type']) ? $web['server_type'] : '';
-		self::add($results, 'webserver', in_array($type, array('nginx', 'apache'), true) ? 'ok' : 'fail', 'web server: '.($type != '' ? $type : 'none').(in_array($type, array('nginx', 'apache'), true) ? '' : ' (needs nginx or apache)'));
+		$type_ok = in_array($type, array('nginx', 'apache'), true);
+		self::add($results, 'webserver', $type_ok ? 'ok' : 'fail', 'web server: '.($type != '' ? $type : 'none').($type_ok ? '' : ' (needs nginx or apache)'));
 
 		// PHP of the responder: own FPM pool or fallback, version and extensions
 		$fpm = autodiscover_installer::fpm_setup($web);
@@ -249,16 +252,23 @@ class autodiscover_check {
 			// before the first enable there is no config.php to put shared_pool into: warn, enable tells the rest
 			self::add($results, 'php_pool', !empty($cfg['shared_pool']) || empty($cfg) ? 'warn' : 'fail', 'PHP-FPM not usable as ISPConfig configured it: no own pool for the responder'
 				.(!empty($cfg['shared_pool']) ? ' (shared apps pool accepted by shared_pool in config.php: config.php readable by ispapps, profiles unsigned)'
-					: (empty($cfg) ? ' – the first enable will stop unless /etc/ispconfig-autodiscover/config.php gets \'shared_pool\' => true (copy conf/config.sample.php there first)' : ' – enable stops; fix PHP-FPM or set shared_pool => true in config.php')));
+					: (empty($cfg) ? ' – the first enable will stop unless '.$dir.'/config.php gets \'shared_pool\' => true (copy conf/config.sample.php there first)' : ' – enable stops; fix PHP-FPM or set shared_pool => true in config.php')));
 		}
-		self::add($results, 'php_version', $php !== null && autodiscover_installer::php_version_ok($php) ? 'ok' : 'fail',
-			'PHP of the responder: '.($php ?: 'unknown').($php !== null && autodiscover_installer::php_version_ok($php) ? '' : ' (needs '.autodiscover_installer::MIN_PHP.' or newer)'));
+		$php_ok = $php !== null && autodiscover_installer::php_version_ok($php);
+		self::add($results, 'php_version', $php_ok ? 'ok' : 'fail',
+			'PHP of the responder: '.($php ?: 'unknown').($php_ok ? '' : ' (needs '.autodiscover_installer::MIN_PHP.' or newer)'));
 		exec(escapeshellarg($bin).' -m 2>/dev/null', $mods);
 		$mods = array_map('strtolower', array_map('trim', $mods));
 		if(!empty($mods)) {
-			self::add($results, 'php_curl', in_array('curl', $mods, true) ? 'ok' : 'fail', 'PHP extension curl'.(in_array('curl', $mods, true) ? '' : ' missing: the responder cannot ask the API'));
-			self::add($results, 'php_openssl', in_array('openssl', $mods, true) ? 'ok' : 'warn', 'PHP extension openssl'.(in_array('openssl', $mods, true) ? '' : ' missing: Apple profiles are not signed'));
-			self::add($results, 'php_intl', in_array('intl', $mods, true) ? 'ok' : 'warn', 'PHP extension intl'.(in_array('intl', $mods, true) ? '' : ' missing: addresses with umlaut domains are refused'));
+			$needed = array(
+				'curl' => array('fail', ' missing: the responder cannot ask the API'),
+				'openssl' => array('warn', ' missing: Apple profiles are not signed'),
+				'intl' => array('warn', ' missing: addresses with umlaut domains are refused'),
+			);
+			foreach($needed as $ext => $without) {
+				$have = in_array($ext, $mods, true);
+				self::add($results, 'php_'.$ext, $have ? 'ok' : $without[0], 'PHP extension '.$ext.($have ? '' : $without[1]));
+			}
 		}
 
 		// Tools for backup and reloads
@@ -278,12 +288,12 @@ class autodiscover_check {
 		}
 
 		// After the install: does our vhost get the requests for public_host?
-		if(!empty($cfg['public_host']) && in_array($type, array('nginx', 'apache'), true)) {
+		if(!empty($cfg['public_host']) && $type_ok) {
 			if($type == 'nginx') {
-				$enabled = rtrim($web['nginx_vhost_conf_enabled_dir'], '/').'/999-ispconfig-autodiscover.vhost';
+				$enabled = rtrim($web['nginx_vhost_conf_enabled_dir'], '/').'/'.autodiscover_installer::VHOST_NGINX;
 				exec('nginx -t 2>&1', $out);
 			} else {
-				$enabled = rtrim($web['vhost_conf_enabled_dir'], '/').'/000-ispconfig-autodiscover.vhost';
+				$enabled = rtrim($web['vhost_conf_enabled_dir'], '/').'/'.autodiscover_installer::VHOST_APACHE;
 				exec((is_executable('/usr/sbin/apache2ctl') ? 'apache2ctl' : 'httpd').' -S 2>&1', $out);
 			}
 			if(file_exists($enabled)) {
@@ -303,15 +313,18 @@ class autodiscover_check {
 			$wrapper = is_file(autodiscover_installer::CRON_WRAPPER) && !is_link(autodiscover_installer::CRON_WRAPPER)
 				&& ($wst = stat(autodiscover_installer::CRON_WRAPPER)) && $wst['uid'] == 0 && !($wst['mode'] & 022);
 			// wrong ownership is a failure; the wrapper only appears with the first enable (warn before that)
-			self::add($results, 'ext_owner', !empty($bad) ? 'fail' : ($wrapper ? 'ok' : 'warn'), empty($bad) && $wrapper
-				? 'extension files root-owned and not writable by others; cron runs them through '.autodiscover_installer::CRON_WRAPPER
-				: (!empty($bad) ? count($bad).' extension path(s) not root-owned or writable by others (e.g. '.$bad[0].'): root could run changed code from cron – "cli.php enable" fixes the ownership'
-					: 'cron wrapper '.autodiscover_installer::CRON_WRAPPER.' not there yet or not root-only – "cli.php enable" writes it'));
+			if(!empty($bad)) {
+				self::add($results, 'ext_owner', 'fail', count($bad).' extension path(s) not root-owned or writable by others (e.g. '.$bad[0].'): root could run changed code from cron – "cli.php enable" fixes the ownership');
+			} elseif($wrapper) {
+				self::add($results, 'ext_owner', 'ok', 'extension files root-owned and not writable by others; cron runs them through '.autodiscover_installer::CRON_WRAPPER);
+			} else {
+				self::add($results, 'ext_owner', 'warn', 'cron wrapper '.autodiscover_installer::CRON_WRAPPER.' not there yet or not root-only – "cli.php enable" writes it');
+			}
 		}
 
 		// Rate limit and cache need the private cache dir (never APCu: shared by all pools)
 		if(!empty($cfg) && (!isset($cfg['rate_limit']) || !empty($cfg['rate_limit']))) {
-			$store = self::privateDirOf('/var/lib/ispconfig-autodiscover', autodiscover_installer::run_group());
+			$store = self::privateDirOf(autodiscover_installer::CACHE_DIR, autodiscover_installer::run_group());
 			self::add($results, 'rate_limit', $store ? 'ok' : 'warn', 'rate limit '.($store ? 'active' : 'without effect: the cache dir is not private to the pool user (owner and mode 0700)'));
 		}
 
@@ -326,8 +339,8 @@ class autodiscover_check {
 
 		// Certificates renewed by acme.sh (the cron job keeps quiet): warn before they run out
 		if(!empty($cfg['public_host'])) {
-			$dir = '/etc/ispconfig-autodiscover';
-			$certs = array('HTTPS '.$cfg['public_host'] => is_file($dir.'/ssl/'.$cfg['public_host'].'.crt') ? $dir.'/ssl/'.$cfg['public_host'].'.crt' : '/usr/local/ispconfig/interface/ssl/ispserver.crt');
+			$own_cert = $dir.'/ssl/'.$cfg['public_host'].'.crt';
+			$certs = array('HTTPS '.$cfg['public_host'] => is_file($own_cert) ? $own_cert : autodiscover_installer::PANEL_CERT);
 			if(!empty($cfg['autoconfig_tls']) && is_file($dir.'/ssl/autoconfig.crt')) $certs['HTTPS autoconfig.<domain>'] = $dir.'/ssl/autoconfig.crt';
 			$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $dir.'/signing';
 			if(!empty($cfg['profile_signing']) && is_file($signing.'/profile.crt')) $certs['signing of Apple profiles'] = $signing.'/profile.crt';
@@ -359,7 +372,7 @@ class autodiscover_check {
 		// revoked first, both on by default); only names on le_auto_cleanup_denylist survive
 		$bad_host = autodiscover_le_cleanup::unprotectedHost($cfg);
 		if($bad_host !== '') {
-			self::add($results, 'le_cleanup', 'warn', 'public_host "'.$bad_host.'" is not a plain host name: it cannot be put on the list of certificates never purged, fix it in /etc/ispconfig-autodiscover/config.php');
+			self::add($results, 'le_cleanup', 'warn', 'public_host "'.$bad_host.'" is not a plain host name: it cannot be put on the list of certificates never purged, fix it in '.$dir.'/config.php');
 		}
 		$purge = autodiscover_le_cleanup::state($cfg, isset($server['hostname']) ? $server['hostname'] : '');
 		if($purge !== null && !empty($purge['wanted'])) {
@@ -374,7 +387,7 @@ class autodiscover_check {
 		}
 
 		// Multiserver: the master needs MySQL root for the credentials of the other servers
-		if($master && $app->db->queryOneRecord("SELECT server_id FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?", $conf['server_id'])) {
+		if($master && $app->db->queryOneRecord('SELECT server_id '.autodiscover_provision::OTHER_WEB_SERVERS, $conf['server_id'])) {
 			$link = autodiscover_provision::rootLink();
 			if($link) $link->close();
 			self::add($results, 'multiserver', $link ? 'ok' : 'warn', $link
@@ -390,13 +403,14 @@ class autodiscover_check {
 		}
 
 		// a new autoconfig certificate whose names never made it into the vhost (enable failed after certs)
-		if(!empty($cfg['autoconfig_tls']) && is_file('/etc/ispconfig-autodiscover/ssl/autoconfig.pending')) {
-			self::add($results, 'autoconfig_pending', 'warn', 'autoconfig certificate renewed on '.trim((string)file_get_contents('/etc/ispconfig-autodiscover/ssl/autoconfig.pending')).' but the vhost was not updated since: "cli.php enable" (the daily certs run retries it)');
+		$pending = $dir.'/ssl/autoconfig.pending';
+		if(!empty($cfg['autoconfig_tls']) && is_file($pending)) {
+			self::add($results, 'autoconfig_pending', 'warn', 'autoconfig certificate renewed on '.trim((string)file_get_contents($pending)).' but the vhost was not updated since: "cli.php enable" (the daily certs run retries it)');
 		}
 
 		// acme.sh only when certificates are wanted
 		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['profile_signing'])) {
-			$acme = is_executable('/root/.acme.sh/acme.sh');
+			$acme = is_executable(autodiscover_acme::BIN);
 			self::add($results, 'acme', $acme ? 'ok' : 'warn', 'acme.sh '.($acme ? 'present' : 'missing in /root/.acme.sh: autoconfig_tls/profile_signing cannot get certificates'));
 		}
 

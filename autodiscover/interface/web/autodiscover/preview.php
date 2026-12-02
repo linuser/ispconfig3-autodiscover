@@ -112,7 +112,7 @@ function autodiscover_preview_request($client, $email, $domain, $public_host, $t
 	}
 	$opts[CURLOPT_URL] = $url;
 	list($ch, $body) = autodiscover_curl_run($opts);
-	$result = array(
+	return array(
 		'request' => $request,
 		'status' => (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE),
 		'content_type' => (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE),
@@ -122,7 +122,6 @@ function autodiscover_preview_request($client, $email, $domain, $public_host, $t
 		'host' => parse_url($url, PHP_URL_HOST),
 		'scheme' => parse_url($url, PHP_URL_SCHEME),
 	);
-	return $result;
 }
 
 /** The values a client takes from the answer: server, port, encryption, user name. */

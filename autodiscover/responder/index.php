@@ -16,11 +16,11 @@ require __DIR__ . '/lib/ratelimit.inc.php';
 
 $cfg = require getenv('AUTODISCOVER_CONFIG') ?: '/etc/ispconfig-autodiscover/config.php';
 
-$store = new AutodiscoverStore($cfg['cache_dir'] ?? null);
+$cache_dir = $cfg['cache_dir'] ?? null;
+$store = new AutodiscoverStore($cache_dir);
 // Only requests without an address are served from the cache (see AutodiscoverCachedLookup)
 $lookup = new AutodiscoverCachedLookup(new AutodiscoverRemoteApiLookup($cfg, $store), $store, (int) ($cfg['cache_ttl'] ?? 300));
 // Temporary files for signing go to the private cache dir (0700), never to /tmp
-$cache_dir = $cfg['cache_dir'] ?? null;
 $signer = AutodiscoverSigner::fromConfig($cfg, $cache_dir);
 $responder = new AutodiscoverResponder($lookup, $cfg, $signer);
 

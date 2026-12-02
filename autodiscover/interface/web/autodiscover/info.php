@@ -125,14 +125,10 @@ $app->tpl->setVar('has_servers', empty($servers) ? 0 : 1);
 // the mail server(s) of the user's domains, not this (panel) server
 $manual_hosts = array();
 foreach((array)$app->db->queryAllRecords("SELECT DISTINCT server_id FROM mail_domain WHERE active = 'y' AND ".autodiscover_scope()) as $r) {
-	$srv = $app->getconf->get_server_config($r['server_id'], 'server');
-	$hn = isset($srv['hostname']) ? $srv['hostname'] : '';
-	if($hn !== '') $manual_hosts[] = isset($public['mail_hosts'][$hn]) ? $public['mail_hosts'][$hn] : $hn;
+	$mail_host = autodiscover_mail_host($r['server_id'], $public['mail_hosts']);
+	if($mail_host !== '') $manual_hosts[] = $mail_host;
 }
-if(empty($manual_hosts)) {
-	$server_cfg = $app->getconf->get_server_config($conf['server_id'], 'server');
-	$manual_hosts[] = isset($public['mail_hosts'][$server_cfg['hostname']]) ? $public['mail_hosts'][$server_cfg['hostname']] : $server_cfg['hostname'];
-}
+if(empty($manual_hosts)) $manual_hosts[] = autodiscover_mail_host($conf['server_id'], $public['mail_hosts']);
 $manual_host = implode(' / ', array_values(array_unique($manual_hosts)));
 $ports = $public['ports'];
 $app->tpl->setVar(array(
@@ -159,7 +155,7 @@ if($public_host != '' && $admin) {
 			},
 		));
 		// A certificate problem is no foreign vhost: show it as such
-		$tls_error = in_array(curl_errno($ch), array(35, 51, 58, 60, 77, 83, 90, 91), true) ? curl_error($ch) : '';
+		$tls_error = autodiscover_is_tls_error(curl_errno($ch)) ? curl_error($ch) : '';
 		$app->tpl->setVar('probe_'.$scheme, $ours ? 1 : 0);
 		$app->tpl->setVar('probe_'.$scheme.'_tls', autodiscover_h($tls_error));
 	}

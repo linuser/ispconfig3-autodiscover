@@ -66,6 +66,14 @@ class autodiscover_provision {
 	const TABLE = 'autodiscover_provision';
 	// what the other servers read and write: their own row only (USER() is the connecting account)
 	const VIEW = 'autodiscover_provision_own';
+	// the active web servers other than the one whose server_id is bound to the "?"
+	const OTHER_WEB_SERVERS = 'FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?';
+
+	/** Is the table or view $name in the current database of $db (ISPConfig db object)? */
+	public static function tableExists($db, $name) {
+		$has = $db->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", $name);
+		return !empty($has['n']);
+	}
 
 	/**
 	 * The statements a server runs on its own row (through the view), tested for what is

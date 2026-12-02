@@ -81,10 +81,7 @@ if($public_host != '') {
 		if($search['mailboxes'] == 'with' && $mailboxes == 0) continue;
 
 		$sid = $d['server_id'];
-		if(!isset($hosts[$sid])) {
-			$server = $app->getconf->get_server_config($sid, 'server');
-			$hosts[$sid] = isset($mail_hosts[$server['hostname']]) ? $mail_hosts[$server['hostname']] : $server['hostname'];
-		}
+		if(!isset($hosts[$sid])) $hosts[$sid] = autodiscover_mail_host($sid, $mail_hosts);
 		$domain = $d['domain'];
 		$mailhost = $hosts[$sid];
 

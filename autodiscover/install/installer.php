@@ -12,7 +12,7 @@
  * enable():  panel module + remote API function, responder in /var/www,
  *            nginx or apache vhost, remote user, config on first run; on the master
  *            also credentials for the other web servers (provision.inc.php)
- * disable(): removes vhost and panel files, keeps config and remote user
+ * disable(): removes panel files, cron job, vhost link and PHP-FPM pool, keeps config and remote user
  */
 
 require_once __DIR__.'/journal.inc.php';
@@ -20,13 +20,23 @@ require_once __DIR__.'/provision.inc.php';
 
 class autodiscover_installer extends extension_installer_base {
 
-	private $conf_dir = '/etc/ispconfig-autodiscover';
-	private $cache_dir = '/var/lib/ispconfig-autodiscover';
-	private $web_root = '/var/www/ispconfig-autodiscover';
+	// config.php, public.json, check.json, certificates; uninstall keeps it
+	const CONF_DIR = '/etc/ispconfig-autodiscover';
+	const CACHE_DIR = '/var/lib/ispconfig-autodiscover';
+	const WEB_ROOT = '/var/www/ispconfig-autodiscover';
+	// certificate and key of the panel, the vhost's default when public_host is the server hostname
+	const PANEL_CERT = '/usr/local/ispconfig/interface/ssl/ispserver.crt';
+	const PANEL_KEY = '/usr/local/ispconfig/interface/ssl/ispserver.key';
+	const CRON_FILE = '/etc/cron.d/ispconfig-autodiscover';
 	// apache: before the website vhosts so ServerAlias autoconfig.* beats a website's
 	// *.<domain>, but after Debian's 000-default.conf so that one stays the default vhost.
 	// nginx: matching does not depend on order, so sort last and never become default_server.
-	private $vhost_name = array('apache' => '000-ispconfig-autodiscover.vhost', 'nginx' => '999-ispconfig-autodiscover.vhost');
+	const VHOST_APACHE = '000-ispconfig-autodiscover.vhost';
+	const VHOST_NGINX = '999-ispconfig-autodiscover.vhost';
+
+	private $conf_dir = self::CONF_DIR;
+	private $cache_dir = self::CACHE_DIR;
+	private $web_root = self::WEB_ROOT;
 	private $remote_user = 'autodiscover';
 	// config.php changed under a running pool (credentials from the master): reload it,
 	// opcache would serve the old file for a moment and failed logins lock out the IP
@@ -94,7 +104,6 @@ class autodiscover_installer extends extension_installer_base {
 			$this->write_config($hostname, $password);
 			$this->note('first run: '.$this->conf_dir.'/config.php written'.($master ? ', remote user "'.$this->remote_user.'" (only autodiscover_lookup, only localhost) created' : ' (credentials come from the master)'));
 		}
-		require_once $this->extension_basedir.'/autodiscover/install/provision.inc.php';
 		if($master) {
 			$this->pin_panel_cert();
 			$cfg = include $this->conf_dir.'/config.php';
@@ -106,25 +115,7 @@ class autodiscover_installer extends extension_installer_base {
 		// ISPConfig purges Let's Encrypt certificates it does not know (weekly, revoked first): protect ours
 		require_once $this->extension_basedir.'/autodiscover/install/lecleanup.inc.php';
 		$this->protect_certificates($cfg, $hostname);
-		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
-		$tls = array('enabled' => !empty($cfg['autoconfig_tls']), 'names' => array(), 'expires' => '');
-		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
-		if(is_file($ac_cert)) {
-			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
-			$pem = file_get_contents($ac_cert);
-			$tls['names'] = autodiscover_autoconfig_tls::certNames($pem);
-			$parsed = @openssl_x509_parse($pem);
-			if($parsed) $tls['expires'] = date('Y-m-d', $parsed['validTo_time_t']);
-		}
-		// Non-secret part for the panel page, which cannot read config.php
-		file_put_contents($this->conf_dir.'/public.json', json_encode(array(
-			'public_host' => $cfg['public_host'],
-			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
-			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),
-			'autoconfig_tls' => $tls,
-			'profile_signing' => $this->signing_status($cfg),
-		)));
-		chmod($this->conf_dir.'/public.json', 0644);
+		$this->write_public_json($cfg);
 
 		if(!in_array(@$web['server_type'], array('nginx', 'apache'))) {
 			$app->log('autodiscover: no nginx or apache on this server, vhost not created', LOGLEVEL_WARN);
@@ -137,7 +128,7 @@ class autodiscover_installer extends extension_installer_base {
 				.'Fix PHP-FPM, or set \'shared_pool\' => true in '.$this->conf_dir.'/config.php to accept that (Apple profiles then stay unsigned)');
 		}
 		if($pool['socket'] === null) $this->note('shared apps pool accepted by config.php (shared_pool): config.php readable by group ispapps, signing key stays root-only, profiles unsigned');
-		$this->apply_permissions($pool['user'], $pool['group'], $cfg, $pool['socket'] === null);
+		$this->apply_permissions($pool['group'], $cfg, $pool['socket'] === null);
 		$this->note('PHP: '.($pool['socket'] ? 'own PHP-FPM pool '.self::POOL.' as '.self::RUN_USER.' ('.$pool['socket'].')' : 'fallback to the apps pool (ispapps)').'; config.php and signing key readable by group '.$pool['group'].' only');
 		$this->deploy_responder($pool['group']);
 		$this->ensure_cache_dir($pool['user']);
@@ -163,6 +154,28 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		$this->remove_pool();
 		$this->note('disabled: panel files, cron job, vhost link and PHP-FPM pool removed');
+	}
+
+	/** Non-secret part of the config for the panel pages, which cannot read config.php. */
+	private function write_public_json($cfg) {
+		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
+		$tls = array('enabled' => !empty($cfg['autoconfig_tls']), 'names' => array(), 'expires' => '');
+		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
+		if(is_file($ac_cert)) {
+			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
+			$pem = file_get_contents($ac_cert);
+			$tls['names'] = autodiscover_autoconfig_tls::certNames($pem);
+			$parsed = @openssl_x509_parse($pem);
+			if($parsed) $tls['expires'] = date('Y-m-d', $parsed['validTo_time_t']);
+		}
+		file_put_contents($this->conf_dir.'/public.json', json_encode(array(
+			'public_host' => $cfg['public_host'],
+			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
+			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),
+			'autoconfig_tls' => $tls,
+			'profile_signing' => $this->signing_status($cfg),
+		)));
+		chmod($this->conf_dir.'/public.json', 0644);
 	}
 
 	/** One step in /var/log/ispconfig-autodiscover.log (see journal.inc.php). */
@@ -201,14 +214,22 @@ class autodiscover_installer extends extension_installer_base {
 		$hash = autodiscover_provision::hash($password);
 
 		$rec = $app->dbmaster->queryOneRecord('SELECT remote_userid FROM remote_user WHERE remote_username = ?', $this->remote_user);
-		if($rec) {
-			$app->dbmaster->query("UPDATE remote_user SET remote_password = ?, remote_access = 'y', remote_ips = ?, remote_functions = ? WHERE remote_userid = ?",
-				$hash, '127.0.0.1,::1', 'autodiscover_lookup', $rec['remote_userid']);
-		} else {
-			$app->dbmaster->query("INSERT INTO remote_user (sys_userid, sys_groupid, sys_perm_user, sys_perm_group, sys_perm_other, remote_username, remote_password, remote_access, remote_ips, remote_functions) VALUES (1, 1, 'riud', 'riud', '', ?, ?, 'y', ?, ?)",
-				$this->remote_user, $hash, '127.0.0.1,::1', 'autodiscover_lookup');
-		}
+		self::save_remote_user($app->dbmaster, $rec, $this->remote_user, $hash, '127.0.0.1,::1');
 		return $password;
+	}
+
+	/**
+	 * Updates the remote user $rec (from SELECT remote_userid) or creates $username:
+	 * access on, only autodiscover_lookup, only from $ips (comma separated).
+	 */
+	private static function save_remote_user($db, $rec, $username, $hash, $ips) {
+		if($rec) {
+			$db->query("UPDATE remote_user SET remote_password = ?, remote_access = 'y', remote_ips = ?, remote_functions = ? WHERE remote_userid = ?",
+				$hash, $ips, 'autodiscover_lookup', $rec['remote_userid']);
+		} else {
+			$db->query("INSERT INTO remote_user (sys_userid, sys_groupid, sys_perm_user, sys_perm_group, sys_perm_other, remote_username, remote_password, remote_access, remote_ips, remote_functions) VALUES (1, 1, 'riud', 'riud', '', ?, ?, 'y', ?, ?)",
+				$username, $hash, $ips, 'autodiscover_lookup');
+		}
 	}
 
 	private function write_config($hostname, $password) {
@@ -239,13 +260,13 @@ class autodiscover_installer extends extension_installer_base {
 		$ok = autodiscover_provision::setupTable(file_get_contents($this->extension_basedir.'/autodiscover/install/provision.sql'), $conf['db_database']);
 		if(!$ok) {
 			// single server: nothing to hand out, no reason to complain
-			if(!$app->db->queryOneRecord("SELECT server_id FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?", $conf['server_id'])) return;
+			if(!$app->db->queryOneRecord('SELECT server_id '.autodiscover_provision::OTHER_WEB_SERVERS, $conf['server_id'])) return;
 			$app->log('autodiscover: table '.autodiscover_provision::TABLE.' not set up ('.($ok === null ? 'no MySQL root credentials in mysql_clientdb.conf' : 'MySQL error')
 				.'), the other web servers need their API credentials by hand', LOGLEVEL_ERROR);
 			return;
 		}
 		$ca = is_file($this->conf_dir.'/api-ca.crt') ? file_get_contents($this->conf_dir.'/api-ca.crt') : '';
-		$servers = $app->db->queryAllRecords("SELECT server_id, server_name FROM server WHERE web_server = 1 AND active = 1 AND server_id != ?", $conf['server_id']);
+		$servers = $app->db->queryAllRecords('SELECT server_id, server_name '.autodiscover_provision::OTHER_WEB_SERVERS, $conf['server_id']);
 		foreach((array)$servers as $srv) {
 			$ips = array();
 			foreach((array)$app->db->queryAllRecords('SELECT ip_address FROM server_ip WHERE server_id = ?', $srv['server_id']) as $r) $ips[] = $r['ip_address'];
@@ -254,26 +275,20 @@ class autodiscover_installer extends extension_installer_base {
 				$app->log('autodiscover: no IP address for server '.$srv['server_name'].', no API credentials created for it', LOGLEVEL_ERROR);
 				continue;
 			}
+			$ip_list = implode(',', $ips);
 			$user = autodiscover_provision::username($srv['server_id']);
 			$rec = $app->db->queryOneRecord('SELECT remote_userid FROM remote_user WHERE remote_username = ?', $user);
 			$row = $app->db->queryOneRecord('SELECT * FROM autodiscover_provision WHERE server_id = ?', $srv['server_id']);
 			if(autodiscover_provision::masterAction($row, (bool)$rec) == 'issue') {
 				$password = bin2hex(random_bytes(24));
-				$hash = autodiscover_provision::hash($password);
-				if($rec) {
-					$app->db->query("UPDATE remote_user SET remote_password = ?, remote_access = 'y', remote_ips = ?, remote_functions = ? WHERE remote_userid = ?",
-						$hash, implode(',', $ips), 'autodiscover_lookup', $rec['remote_userid']);
-				} else {
-					$app->db->query("INSERT INTO remote_user (sys_userid, sys_groupid, sys_perm_user, sys_perm_group, sys_perm_other, remote_username, remote_password, remote_access, remote_ips, remote_functions) VALUES (1, 1, 'riud', 'riud', '', ?, ?, 'y', ?, ?)",
-						$user, $hash, implode(',', $ips), 'autodiscover_lookup');
-				}
+				self::save_remote_user($app->db, $rec, $user, autodiscover_provision::hash($password), $ip_list);
 				$app->db->query('REPLACE INTO autodiscover_provision (server_id, api_url, api_user, api_password, api_ca, created, picked_up) VALUES (?, ?, ?, ?, ?, ?, 0)',
 					$srv['server_id'], $api_url, $user, $password, $ca, time());
 				$this->note('multiserver: remote user '.$user.' for '.$srv['server_name'].' created (only from '.implode(', ', $ips).'), waiting in '.autodiscover_provision::TABLE);
 				$app->log('autodiscover: API credentials for server '.$srv['server_name'].' created, "cli.php enable" there takes them over', LOGLEVEL_ERROR);
 			} else {
 				// keep address list and URL current
-				$app->db->query('UPDATE remote_user SET remote_ips = ? WHERE remote_userid = ?', implode(',', $ips), $rec['remote_userid']);
+				$app->db->query('UPDATE remote_user SET remote_ips = ? WHERE remote_userid = ?', $ip_list, $rec['remote_userid']);
 				if($row) $app->db->query('UPDATE autodiscover_provision SET api_url = ?, api_ca = ? WHERE server_id = ?', $api_url, $ca, $srv['server_id']);
 			}
 		}
@@ -289,8 +304,7 @@ class autodiscover_installer extends extension_installer_base {
 		$file = $this->conf_dir.'/config.php';
 		$cfg = include $file;
 		// through the view: this server's row only, whatever the query says
-		$has = $app->dbmaster->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", autodiscover_provision::VIEW);
-		if(empty($has['n'])) {
+		if(!autodiscover_provision::tableExists($app->dbmaster, autodiscover_provision::VIEW)) {
 			return $this->fail('this server treats the master database as remote (dbmaster_host '.$conf['dbmaster_host'].' vs db_host '.$conf['db_host'].') but the view ".autodiscover_provision::VIEW." is not there: run "cli.php enable" on the master first; if this IS the master, dbmaster_host and db_host in server/lib/config.inc.php should be equal');
 		}
 		$row = $app->dbmaster->queryOneRecord(autodiscover_provision::sql('row'), $conf['server_id']);
@@ -350,7 +364,7 @@ class autodiscover_installer extends extension_installer_base {
 		global $app;
 
 		$pin = $conf_dir.'/api-ca.crt';
-		$pem = @file_get_contents('/usr/local/ispconfig/interface/ssl/ispserver.crt');
+		$pem = @file_get_contents(self::PANEL_CERT);
 		$want = $pem !== false && self::is_self_signed($pem) ? $pem : '';
 		$have = is_file($pin) ? (string)file_get_contents($pin) : '';
 		if($want === $have) return '';
@@ -361,8 +375,7 @@ class autodiscover_installer extends extension_installer_base {
 			unlink($pin);
 		}
 		// the other servers take it over with their daily check
-		$table = $app->db->queryOneRecord("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'autodiscover_provision'");
-		if(!empty($table['n'])) $app->db->query('UPDATE autodiscover_provision SET api_ca = ?', $want);
+		if(autodiscover_provision::tableExists($app->db, autodiscover_provision::TABLE)) $app->db->query('UPDATE autodiscover_provision SET api_ca = ?', $want);
 		return $want !== '' ? 'self-signed panel certificate pinned in '.$pin : 'panel has a trusted certificate now, pin '.$pin.' removed';
 	}
 
@@ -416,7 +429,7 @@ class autodiscover_installer extends extension_installer_base {
 	/**
 	 * config.php (API password) and the signing key: root plus the pool group, nobody else.
 	 */
-	private function apply_permissions($user, $group, $cfg, $shared_pool = false) {
+	private function apply_permissions($group, $cfg, $shared_pool = false) {
 		chown($this->conf_dir, 'root');
 		chgrp($this->conf_dir, $group);
 		chmod($this->conf_dir, 0751);
@@ -567,12 +580,10 @@ class autodiscover_installer extends extension_installer_base {
 				$app->log('autodiscover: '.$fpm['binary'].' -t failed: '.implode(' ', $out), LOGLEVEL_ERROR);
 				return array('reason' => $fpm['binary'].' -t rejected the pool: '.implode(' ', array_slice($out, -3))) + $fallback;
 			}
-			self::reload_fpm($fpm['service']);
-			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
+			self::reload_fpm_and_wait($fpm['service'], $socket);
 		} elseif($this->reload_pool || !file_exists($socket)) {
 			// unchanged pool without a socket: FPM is probably down (maintenance), a reload brings it back
-			self::reload_fpm($fpm['service']);
-			for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
+			self::reload_fpm_and_wait($fpm['service'], $socket);
 		}
 		if(!file_exists($socket)) {
 			if($old !== $content) {
@@ -587,6 +598,12 @@ class autodiscover_installer extends extension_installer_base {
 			return array('reason' => 'socket '.$socket.' missing although the pool is in place: is '.$fpm['service'].' running?') + $fallback;
 		}
 		return array('user' => self::RUN_USER, 'group' => self::RUN_USER, 'socket' => $socket);
+	}
+
+	/** Reloads FPM and gives it up to 5 s to bind the pool's socket. */
+	private static function reload_fpm_and_wait($service, $socket) {
+		self::reload_fpm($service);
+		for($i = 0; $i < 50 && !file_exists($socket); $i++) usleep(100000);
 	}
 
 	/** Pool files of this extension (Debian/Ubuntu per PHP version, EL in /etc/php-fpm.d). */
@@ -691,17 +708,15 @@ class autodiscover_installer extends extension_installer_base {
 	/** @return array{0: string, 1: string} vhost file in sites-available and its link in sites-enabled */
 	private function vhost_paths($web) {
 		if(@$web['server_type'] == 'nginx') {
-			$file = $this->vhost_name['nginx'];
-			return array($web['nginx_vhost_conf_dir'].'/'.$file, $web['nginx_vhost_conf_enabled_dir'].'/'.$file);
+			return array($web['nginx_vhost_conf_dir'].'/'.self::VHOST_NGINX, $web['nginx_vhost_conf_enabled_dir'].'/'.self::VHOST_NGINX);
 		}
-		$file = $this->vhost_name['apache'];
-		return array($web['vhost_conf_dir'].'/'.$file, $web['vhost_conf_enabled_dir'].'/'.$file);
+		return array($web['vhost_conf_dir'].'/'.self::VHOST_APACHE, $web['vhost_conf_enabled_dir'].'/'.self::VHOST_APACHE);
 	}
 
 	/** Signing certificate for Apple profiles, for the info page. */
 	private function signing_status($cfg) {
 		$status = array('enabled' => !empty($cfg['profile_signing']), 'subject' => '', 'expires' => '');
-		$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : '/etc/ispconfig-autodiscover/signing';
+		$dir = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $this->conf_dir.'/signing';
 		$cert = @openssl_x509_parse((string)@file_get_contents($dir.'/profile.crt'));
 		if($cert) {
 			$status['subject'] = isset($cert['subject']['CN']) ? $cert['subject']['CN'] : '';
@@ -714,7 +729,7 @@ class autodiscover_installer extends extension_installer_base {
 	 * signing_dir from config.php, only below the config dir (chown -R / chmod -R / rm -rf run
 	 * on it): null when it points elsewhere.
 	 */
-	public static function signing_dir($cfg, $conf_dir = '/etc/ispconfig-autodiscover') {
+	public static function signing_dir($cfg, $conf_dir = self::CONF_DIR) {
 		$dir = !empty($cfg['signing_dir']) ? rtrim((string)$cfg['signing_dir'], '/') : $conf_dir.'/signing';
 		return preg_match('#^'.preg_quote($conf_dir, '#').'(/[a-zA-Z0-9_.-]+)+$#', $dir) && strpos($dir, '/..') === false ? $dir : null;
 	}
@@ -768,7 +783,7 @@ class autodiscover_installer extends extension_installer_base {
 	 * (renewals themselves are done by acme.sh).
 	 */
 	private function write_cron($on, $certs = false) {
-		$file = '/etc/cron.d/ispconfig-autodiscover';
+		$file = self::CRON_FILE;
 		if(!$on) {
 			if(is_file($file)) {
 				unlink($file);
@@ -797,11 +812,9 @@ class autodiscover_installer extends extension_installer_base {
 	}
 
 	private function write_vhost($public_host, $hostname, $web, $autoconfig_tls = false, $pool_socket = null) {
-		global $app;
-
 		// Default: the server's own certificate, which the panel already keeps valid
-		$cert = '/usr/local/ispconfig/interface/ssl/ispserver.crt';
-		$key = '/usr/local/ispconfig/interface/ssl/ispserver.key';
+		$cert = self::PANEL_CERT;
+		$key = self::PANEL_KEY;
 		if($public_host != $hostname) {
 			$cert = $this->conf_dir.'/ssl/'.$public_host.'.crt';
 			$key = $this->conf_dir.'/ssl/'.$public_host.'.key';
@@ -846,15 +859,7 @@ class autodiscover_installer extends extension_installer_base {
 		}
 
 		$vhost = strtr(file_get_contents($this->extension_basedir.'/autodiscover/'.$tpl), $vars);
-
-		// autoconfig.<domain> over HTTPS with the certificate from "cli.php certs"
-		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
-		$ac_key = $this->conf_dir.'/ssl/autoconfig.key';
-		if($autoconfig_tls && is_file($ac_cert) && is_file($ac_key)) {
-			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
-			$names = autodiscover_autoconfig_tls::certNames(file_get_contents($ac_cert));
-			$vhost .= autodiscover_autoconfig_tls::vhostBlock($web['server_type'], $names, $ac_cert, $ac_key, $vars);
-		}
+		if($autoconfig_tls) $vhost .= $this->autoconfig_tls_block($web['server_type'], $vars);
 
 		list($available, $enabled) = $this->vhost_paths($web);
 		// a vhost that served until now must survive a failed test of the new one
@@ -887,9 +892,30 @@ class autodiscover_installer extends extension_installer_base {
 		}
 		// the autoconfig names in the TLS block now match the certificate
 		@unlink($this->conf_dir.'/ssl/autoconfig.pending');
-		// A vhost loaded earlier with the same name wins (AlmaLinux: conf.d/ssl.conf takes the hostname)
-		if($web['server_type'] == 'nginx') {
-			$other = self::vhost_conflict('nginx', implode("\n", $out), $public_host, $enabled);
+		$this->warn_vhost_conflict($web['server_type'], $out, $public_host, $enabled);
+		$this->note('vhost '.$available.' written, config test passed, '.$web['server_type'].' reloaded (public host '.$public_host.($autoconfig_tls ? ', HTTPS for autoconfig.<domain>' : '').')');
+		return true;
+	}
+
+	/** autoconfig.<domain> over HTTPS with the certificate from "cli.php certs"; '' without one. */
+	private function autoconfig_tls_block($server_type, $vars) {
+		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
+		$ac_key = $this->conf_dir.'/ssl/autoconfig.key';
+		if(!is_file($ac_cert) || !is_file($ac_key)) return '';
+		require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
+		$names = autodiscover_autoconfig_tls::certNames(file_get_contents($ac_cert));
+		return autodiscover_autoconfig_tls::vhostBlock($server_type, $names, $ac_cert, $ac_key, $vars);
+	}
+
+	/**
+	 * A vhost loaded earlier with the same name wins (AlmaLinux: conf.d/ssl.conf takes the hostname):
+	 * warn about it. nginx names the conflict in the output of its config test ($test_out).
+	 */
+	private function warn_vhost_conflict($server_type, $test_out, $public_host, $enabled) {
+		global $app;
+
+		if($server_type == 'nginx') {
+			$other = self::vhost_conflict('nginx', implode("\n", $test_out), $public_host, $enabled);
 		} else {
 			// Debian: apache2ctl sets the environment apache2 needs; EL: its apachectl has no -S, httpd has
 			exec((is_executable('/usr/sbin/apache2ctl') ? 'apache2ctl' : 'httpd').' -S 2>&1', $s_out);
@@ -902,8 +928,6 @@ class autodiscover_installer extends extension_installer_base {
 			// on the command line ISPConfig's log prints it as well
 			$app->log('autodiscover: '.$msg, LOGLEVEL_ERROR);
 		}
-		$this->note('vhost '.$available.' written, config test passed, '.$web['server_type'].' reloaded (public host '.$public_host.($autoconfig_tls ? ', HTTPS for autoconfig.<domain>' : '').')');
-		return true;
 	}
 
 	/**
@@ -911,8 +935,6 @@ class autodiscover_installer extends extension_installer_base {
 	 * server.php run, not when the extension is switched on the command line.
 	 */
 	private function reload_webserver($server_type) {
-		global $app;
-
 		$units = $server_type == 'nginx' ? array('nginx') : array('apache2', 'httpd');
 		foreach($units as $unit) {
 			exec('systemctl reload '.escapeshellarg($unit).' 2>&1', $out, $ret);
