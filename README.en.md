@@ -96,6 +96,7 @@ MariaDB. All of them run in GitLab CI on every push.
 | [Architektur](docs/architektur.md) | components, data flow, files on the server, ISPConfig tables used |
 | [Sicherheit](docs/sicherheit.md) | threat model and mitigations |
 | [Entwicklung](docs/entwicklung.md) | project layout, code style, tests, building the package |
+| [Changelog](CHANGELOG.md) | changes per version since production use |
 | [Einreichung](docs/einreichung.md) | getting into the ISPConfig extension repository: status, checklist, request |
 
 ## Thanks

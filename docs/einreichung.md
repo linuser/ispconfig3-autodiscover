@@ -33,7 +33,7 @@
 | Sprachen | de, en (Fallback en); Einrichtungsseite nach Browsersprache |
 | Zertifikate für Kundendomains nur auf Wunsch | ✔ `autoconfig_tls` standardmäßig aus |
 | Signieren der Apple-Profile nur auf Wunsch | ✔ `profile_signing` standardmäßig aus |
-| Öffentlicher Quellcode-Link für den Repository-Eintrag (`link`) | ✘ offen – Repo liegt privat auf dem eigenen GitLab, Historie ist bereinigt; vor der Anfrage öffentlich machen |
+| Öffentlicher Quellcode-Link für den Repository-Eintrag (`link`) | `https://github.com/linuser/ispconfig3-autodiscover` – Repo dort anlegen und veröffentlichen (Historie seit 2026-09 ohne Kundendaten, siehe Prüfung vom 2026-12-02); bis dahin Entwicklung auf dem eigenen GitLab |
 
 ## Fehler im Extension-Framework (ISPConfig 3.3.2p1)
 

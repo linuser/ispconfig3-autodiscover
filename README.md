@@ -67,6 +67,7 @@ woandershin zeigende Einträge und liefert die fehlenden als Zonenzeilen zum Kop
 | [Architektur](docs/architektur.md) | Aufbau, Datenfluss, angelegte Dateien, genutzte ISPConfig-Tabellen |
 | [Sicherheit](docs/sicherheit.md) | Bedrohungsmodell und Schutzmaßnahmen |
 | [Entwicklung](docs/entwicklung.md) | Projektstruktur, Codestil, Tests, Paket bauen |
+| [Changelog](CHANGELOG.md) | Änderungen je Version seit dem Produktivbetrieb |
 | [Einreichung](docs/einreichung.md) | Aufnahme ins ISPConfig-Extension-Repository: Stand, Checkliste, Anfrage |
 
 ## Status
