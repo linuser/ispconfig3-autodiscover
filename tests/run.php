@@ -595,8 +595,8 @@ $fetched = 0;
 $rev = $lc::revocation($pem_bad, function ($u) use (&$fetched) { $fetched++; return 'x'; });
 $check('le cleanup: without the issuer certificate nothing is fetched and the state is unknown', $rev['state'] === 'unknown' && $fetched === 0 && str_contains($rev['msg'], 'issuer'));
 $check('le cleanup: purge is on only with an explicit y (missing key = off, like the ISPConfig cron)', $lc::purgeOn(['le_auto_cleanup' => 'y']) && !$lc::purgeOn(['le_auto_cleanup' => 'n']) && !$lc::purgeOn([]) && !$lc::purgeOn(['le_auto_cleanup' => '']));
-$check('le cleanup: invalid public_host is named, not silently dropped', $lc::unprotectedHost(['public_host' => 'Autodiscover.fox1.de.']) === 'Autodiscover.fox1.de.'
-    && $lc::unprotectedHost(['public_host' => 'autodiscover.fox1.de']) === '' && $lc::unprotectedHost([]) === '' && $lc::hostValid('A.DE') && !$lc::hostValid('a..de') && !$lc::hostValid('a.de,b'));
+$check('le cleanup: invalid public_host is named, not silently dropped', $lc::unprotectedHost(['public_host' => 'Autodiscover.hoster.tld.']) === 'Autodiscover.hoster.tld.'
+    && $lc::unprotectedHost(['public_host' => 'autodiscover.hoster.tld']) === '' && $lc::unprotectedHost([]) === '' && $lc::hostValid('A.DE') && !$lc::hostValid('a..de') && !$lc::hostValid('a.de,b'));
 $check('le cleanup: Next Update parsed from openssl output', abs($lc::nextUpdate("verify OK\nnextUpdate=Oct 24 08:16:14 2026 GMT\nlastUpdate=x") - gmmktime(8, 16, 14, 10, 24, 2026)) < 2
     && $lc::nextUpdate('verify OK') === null && $lc::nextUpdate('nextUpdate=garbage') === null);
 $rev = $lc::revocation($pem_good . "\n" . $ca_pem, $serve($crl_pem), '', time() + 3 * 86400);
