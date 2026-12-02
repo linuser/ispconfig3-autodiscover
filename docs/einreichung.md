@@ -129,6 +129,58 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > their own domains. The installer sets up pool, user, vhost, cron and certificates, backs up ISPConfig first
 > and logs every step; multiserver is supported. Nothing in the ISPConfig core is changed.
 
+## Forenbeitrag HowtoForge (Entwurf, englisch)
+
+> **Title:** Extension for ISPConfig 3.3: automatic mail client setup (Thunderbird, Outlook, Apple, Android)
+>
+> Hi all,
+>
+> you know the drill: a new mailbox is set up in ISPConfig, and then the phone rings because Outlook
+> wants to know the server name, Thunderbird guesses wrong, and the iPhone needs five screens of typing.
+> I got tired of that, so I wrote an extension for ISPConfig 3.3 that makes the clients find their
+> settings on their own. It has been running in production on my own server since September, and I
+> think it is ready for other people to try.
+>
+> **What it does**
+>
+> - Thunderbird and Thunderbird for Android (K-9): Mozilla autoconfig over HTTPS, with one Let's Encrypt
+>   certificate for all `autoconfig.<domain>` names, kept in sync daily.
+> - Outlook: Autodiscover (POX and the v2 JSON form current Outlook sends).
+> - Apple Mail, iOS, macOS: a configuration profile, optionally signed, also as QR code – the user only
+>   types the password.
+> - Gmail, Samsung Email and friends: a setup page with all values and a QR code.
+> - Settings are only handed out for mailboxes that really exist in ISPConfig; alias domains, forwards and
+>   unknown addresses get nothing.
+>
+> **In the panel** you get a new module with three pages: the DNS records every mail domain needs, checked
+> live, with copy-ready zone-file lines for exactly the records that are missing or wrong; a preview of
+> what each client receives for an address; and an info page with the status of the installation and a
+> daily compatibility check. Clients and resellers can get the module too and then see only their own
+> domains.
+>
+> **Under the hood** it is a small PHP responder in its own PHP-FPM pool and vhost (nginx or Apache) that
+> talks to ISPConfig only through the remote API with a remote user that may call exactly one function.
+> The installer makes a backup of ISPConfig and its database first, logs every step, and refuses to leave
+> the web server with a broken config. Multiserver works, the core of ISPConfig is not touched. There is
+> a test suite (unit, end-to-end with real nginx/Apache, MariaDB for the multiserver part) that runs on
+> every push, and the code went through a couple of security reviews.
+>
+> **Tested** with ISPConfig 3.3.3p2 and 3.3.2p1 on Debian 13 (nginx and Apache), Ubuntu 24.04 and
+> AlmaLinux 10. PHP 8.1 or newer.
+>
+> **Where**: https://github.com/linuser/ispconfig3-autodiscover – README in English and German, installation
+> guide in both languages, releases with a ready-made package. Install is `tools/deploy.sh root@server` or
+> unpack the package and run `cli.php install`; it is not in the official extension repository (yet), so
+> the panel's Extension Installer does not list it.
+>
+> License is BSD 3-Clause. Feedback, bug reports and "it does not work on my setup" are very welcome –
+> especially from people running Apache or a multiserver setup, since my own production box is a single
+> nginx server. And if you like it: thank the ISPConfig project, not me – a HowtoForge subscription or
+> the manual keeps the whole thing going.
+>
+> Cheers,
+> Alexander
+
 ## Fehlerbericht an ISPConfig (Entwurf, als Issue auf git.ispconfig.org)
 
 > **Title:** Extension framework (3.3.2p1): install SQL cannot create tables, LOGLEVEL_INFO undefined in server context, include precedence in apply_master_grants()
