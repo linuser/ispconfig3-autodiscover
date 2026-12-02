@@ -1,5 +1,7 @@
 # DNS
 
+![Panel-Seite DNS-Einträge](images/panel-dns.png)
+
 Pro Maildomain (Beispiel `kunde.de`, Server `mail.hoster.tld`, `public_host` = `mail.hoster.tld`):
 
 ```

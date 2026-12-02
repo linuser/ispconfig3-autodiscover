@@ -169,6 +169,8 @@ class autodiscover_installer extends extension_installer_base {
 			if($parsed) $tls['expires'] = date('Y-m-d', $parsed['validTo_time_t']);
 		}
 		file_put_contents($this->conf_dir.'/public.json', json_encode(array(
+			// the panel (user ispconfig) cannot read the root-only extension dir any more: version goes here
+			'version' => trim((string)@file_get_contents($this->extension_basedir.'/autodiscover/version')),
 			'public_host' => $cfg['public_host'],
 			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
 			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),

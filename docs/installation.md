@@ -209,6 +209,8 @@ steht in `config.php`: dann holt der tägliche Check den Eintrag nach einem Upda
 
 ## DNS-Einträge anlegen
 
+![Panel-Seite DNS-Einträge: Live-Status je Maildomain, fehlende Einträge als Zonenzeilen](images/panel-dns.png)
+
 Siehe [DNS](dns.md). Die Panel-Seite *Autodiscover → DNS-Einträge*
 
 - prüft für jede Maildomain live alle fünf Einträge darauf, ob sie **auf diesen Server zeigen**:

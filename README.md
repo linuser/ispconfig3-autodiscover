@@ -49,6 +49,13 @@ Entfernen: `tools/remove.sh root@server.example.com` (zeigt vorher, was entfernt
 Danach im Panel *System → ISPConfig Benutzer → admin* das Modul **autodiscover** aktivieren, neu anmelden,
 unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. Details: [Installation](docs/installation.md).
 
+## Panel
+
+![DNS-Einträge je Maildomain mit Live-Status und Zonenzeilen zum Kopieren](docs/images/panel-dns.png)
+
+Die Seite *DNS-Einträge* prüft alle Einträge jeder Maildomain live, markiert richtige, fehlende und
+woandershin zeigende Einträge und liefert die fehlenden als Zonenzeilen zum Kopieren.
+
 ## Dokumentation
 
 | | |
@@ -64,7 +71,7 @@ unter *Autodiscover* die angezeigten DNS-Einträge beim DNS-Anbieter anlegen. De
 
 ## Status
 
-Version 0.17.4 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.3p2-Server (nginx, Debian 13),
+Version 0.17.5 – seit 2026-09-23 im Einsatz auf einem ISPConfig-3.3.3p2-Server (nginx, Debian 13),
 eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.<domain>` eingeschaltet.
 
 | Bereich | getestet |

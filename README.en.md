@@ -53,6 +53,13 @@ addresses get a 404.
 - Uninstall with a preview of what goes, keeping configuration and certificates; `purge` removes
   everything after two confirmations.
 
+## Panel
+
+![DNS records per mail domain with live status and copy-ready zone lines](docs/images/panel-dns.png)
+
+The *DNS records* page checks every record of every mail domain live, marks the right, missing and
+elsewhere-pointing ones and offers the missing ones as zone-file lines to copy.
+
 ## Quick start
 
 ```sh

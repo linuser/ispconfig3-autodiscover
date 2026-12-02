@@ -114,6 +114,7 @@ function autodiscover_public() {
 		'ports' => isset($public['ports']) && is_array($public['ports']) ? $public['ports'] : array(),
 		'autoconfig_tls' => isset($public['autoconfig_tls']) && is_array($public['autoconfig_tls']) ? $public['autoconfig_tls'] : array(),
 		'profile_signing' => isset($public['profile_signing']) && is_array($public['profile_signing']) ? $public['profile_signing'] : array(),
+		'version' => isset($public['version']) ? (string)$public['version'] : '',
 	);
 }
 

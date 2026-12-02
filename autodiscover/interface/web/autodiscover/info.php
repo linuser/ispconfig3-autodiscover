@@ -17,9 +17,12 @@ $wb = autodiscover_page('info');
 
 $h = 'autodiscover_h';
 
+$public = autodiscover_public();
+// from public.json (enable writes it): the extension dir itself is root-only since 0.15.0
+$version = $public['version'] !== '' ? $public['version'] : trim((string)@file_get_contents('/usr/local/ispconfig/extensions/autodiscover/version'));
+
 // About and author
 $about = include 'lib/about.conf.php';
-$version = trim((string)@file_get_contents('/usr/local/ispconfig/extensions/autodiscover/version'));
 $app->tpl->setVar(array(
 	'version' => $h($version != '' ? $version : '?'),
 	'author' => $h($about['author']),
@@ -28,7 +31,6 @@ $app->tpl->setVar(array(
 	'license' => $h($about['license']),
 ));
 
-$public = autodiscover_public();
 $public_host = $public['public_host'];
 $mail_hosts = array();
 foreach($public['mail_hosts'] as $server => $mail) {

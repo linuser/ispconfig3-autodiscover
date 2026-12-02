@@ -111,6 +111,7 @@ file_put_contents("$tmp/conf/public.json", json_encode([
 	'ports' => ['imaps' => 993, 'submissions' => 465, 'submission' => 587],
 	'autoconfig_tls' => ['enabled' => true, 'names' => ['autoconfig.kunde.test'], 'expires' => '2027-01-01'],
 	'profile_signing' => ['enabled' => true, 'subject' => 'autodiscover.hoster.tld', 'expires' => '2027-01-01'],
+	'version' => '0.17.5',
 ]));
 file_put_contents("$tmp/conf/check.json", json_encode(['time' => time(), 'ispconfig' => '3.3.2p1', 'tested' => '3.3.2p1', 'worst' => 'warn',
 	'results' => [['id' => 'ispconfig', 'level' => 'ok', 'msg' => 'ISPConfig 3.3.2p1'], ['id' => 'cert', 'level' => 'warn', 'msg' => 'certificate: 10 days left']]]));

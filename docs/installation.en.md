@@ -206,6 +206,8 @@ reach the module.
 
 ## Create the DNS records
 
+![Panel page DNS records: live status per mail domain, missing records as zone lines](images/panel-dns.png)
+
 See [DNS (German)](dns.md). The panel page *Autodiscover → DNS records*
 
 - checks all five records of every mail domain live for whether they **point to this server**: SRV records
