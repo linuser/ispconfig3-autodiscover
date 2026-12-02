@@ -118,9 +118,12 @@ Konventionen, die beim Aufräumen 0.17.4 festgezogen wurden:
 
 ## Neue Version
 
-1. `autodiscover/version` erhöhen (ohne Zeilenumbruch), Versionszeile im `README.md` nachziehen.
+1. `autodiscover/version` erhöhen (ohne Zeilenumbruch), Versionszeile im `README.de.md` nachziehen.
 2. Tests laufen lassen (`php tests/run.php`, mindestens ein E2E-Lauf).
-3. Commit, Push, Tag `v<version>` – die CI läuft alle vier Jobs.
+3. Commit, Push, Tag `v<version>` – die CI läuft alle vier Jobs. `origin` (GitLab) hat GitHub als zweite
+   Push-URL (`git remote set-url --add --push origin git@github.com:linuser/ispconfig3-autodiscover.git`),
+   ein `git push origin main --tags` landet also auf beiden; GitHub-Release mit `gh release create v<version>
+   dist/autodiscover-<version>.{pkg,sha256,json} --title <version> --notes-file …`.
 4. `tools/deploy.sh root@server` – schreibt Responder und vhost neu, `config.php` bleibt.
 5. Für das Repository: `tools/build-package.sh` (`dist/`), dazu ein GitLab-Release mit `.pkg`, `.sha256`
    und `.json`; die Prüfsumme nach dem Hochladen gegen den Download vergleichen.
