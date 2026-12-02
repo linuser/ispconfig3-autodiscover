@@ -74,11 +74,13 @@ eigener öffentlicher Host mit Let's-Encrypt-Zertifikat, HTTPS für `autoconfig.
 | nginx-Vorlage inkl. HTTPS für `autoconfig.<domain>` | E2E mit echtem nginx 1.26 (Debian 13) und produktiv |
 | Apache-Vorlage mit PHP-FPM inkl. HTTPS für `autoconfig.<domain>` | E2E mit echtem Apache (macOS) |
 | Installer, `cli.php` (inkl. `certs`), Remote-API im echten ISPConfig | produktiv (nginx) |
-| Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
+| Panel-Seiten DNS-Einträge, Vorschau (QR-Codes), Info | Rendering-Tests gegen einen ISPConfig-Nachbau (Template-Variablen, Sprachschlüssel, Warnungen); im Panel benutzt; QR-Codes mit unabhängigem Decoder geprüft |
+| Multiserver-View (jeder Server sieht nur seine Zeile) | E2E gegen echte MariaDB in der CI |
+| Widerruf von Zertifikaten (CRL-Signatur, Next Update, Kette) | Unit-Tests mit eigener Test-CA (`openssl ca`) |
 | Installer, Clients, Panel-Seiten, Signieren, `autoconfig`-HTTPS und `purge` mit Apache in echtem ISPConfig | ✔ Test-Installation ISPConfig 3.3.2p1 / Debian 13 / Apache (Autoinstaller, selbstsigniertes Panel-Zertifikat), eigener Pool und Rückfall auf mod_fcgid |
 | Ubuntu 24.04 (Apache, PHP 8.3) und AlmaLinux 10 (Apache, PHP 8.3, eigener Pool in `/etc/php-fpm.d`) | ✔ Test-Installationen ISPConfig 3.3.2p1: alle Clients, Panel-Seiten, Sicherung, Log, `purge`; AlmaLinux mit eigenem `public_host` (siehe [Installation](docs/installation.md)) |
 | Multiserver: Master (Apache) + Slave (nginx), Zugangsdaten automatisch, Responder auf dem Slave mit Daten vom Master | ✔ zwei Test-Installationen ISPConfig 3.3.2p1 / Debian 13 |
-| Unit- und E2E-Tests (nginx, Apache) bei jedem Push | ✔ GitLab-CI in `debian:trixie-slim` |
+| Unit-, Rendering-, E2E- (nginx, Apache) und MariaDB-Tests bei jedem Push | ✔ GitLab-CI in `debian:trixie-slim` |
 | Apple-Profil per QR-Code auf einem echten iPhone | ✔ Import funktioniert |
 | Signierte Apple-Profile | ✔ macOS `security cms`: GoodSignature, Kette bis zur System-CA gültig |
 | Hinweisseite für Firefox/Chrome auf iOS | nur mit nachgeahmter Browser-Kennung getestet |

@@ -51,11 +51,20 @@ tools/build-package.sh             Paket für das ISPConfig-Repository bauen (di
 
 ## Tests
 
-Unit-Tests (nur PHP ≥ 8.1 nötig):
+Unit-Tests (nur PHP ≥ 8.1 und das `openssl`-Kommando nötig; rund 260 Prüfungen):
 
 ```sh
 php tests/run.php
 ```
+
+Darin enthalten: die drei Panel-Seiten werden über `tests/render.php` gegen einen Nachbau von ISPConfig
+gerendert (jede Seite in einem eigenen Prozess, Admin und Kunde, GET und POST, alle vier Client-Vorschauen).
+Geprüft wird, dass keine Warnung oder Fatal auftritt, jede Template-Variable gesetzt wird oder ein
+Sprachschlüssel ist, Loop-Zeilen alle Namen des Templates tragen und `de_*.lng` und `en_*.lng` dieselben
+Schlüssel haben. Die Seiten lesen ihr Konfigurationsverzeichnis dafür aus `AUTODISCOVER_CONF_DIR`, der
+Responder seine `config.php` aus `AUTODISCOVER_CONFIG`; ISPConfig selbst wird dabei nicht gebraucht und nicht
+angefasst. Außerdem baut die Suite mit `openssl ca` eine kleine CA samt CRL, um die Widerrufsprüfung
+(Signatur, Next Update, Kette Root → Intermediate) mit echten Daten zu testen.
 
 End-to-End: Webserver → php-fpm → Responder → API-Attrappe. Die Tests starten eigene Instanzen nur auf
 `127.0.0.1` (Ports 18080, 18443, 18099) in einem Temp-Verzeichnis und räumen danach auf; ein laufender
@@ -67,10 +76,17 @@ PHP=php8.4 PHP_FPM=php-fpm8.4 sh tests/e2e/nginx.sh  # Debian mit nginx
 ```
 
 Läuft der Test als root, laufen php-fpm als `nobody` und die nginx- bzw. Apache-Worker als `www-data`.
+Die E2E-Konfiguration schaltet `autoconfig_http` ein, damit die Port-80-Prüfungen greifen; ein eigener
+Durchlauf (`default_http_check`) prüft danach den Produktionsstandard (403 vom Responder) und wartet dabei
+auf die Opcache-Revalidierung.
+
+Die Multiserver-View braucht eine echte MariaDB (`tests/e2e/provision-view.sh`, in der CI als Service;
+lokal nur gegen einen Wegwerf-Server: `DB_HOST=127.0.0.1 E2E_DESTRUCTIVE=1`). Sie legt die Konten
+`ispcsrv2`/`ispcsrv3` an und wieder ab und beweist, dass ein Server nur seine eigene Zeile sieht und ändert.
 
 **CI:** `.gitlab-ci.yml` führt bei jedem Push in `debian:trixie-slim` (wie ISPConfig 3.3 auf Debian 13)
-drei Jobs aus: `unit` (Syntax aller PHP-Dateien, Unit-Tests), `e2e-nginx` und `e2e-apache`. Nötig ist
-nur ein GitLab-Runner mit Docker-Executor. Lokal lässt sich ein Job genauso im Container nachstellen:
+vier Jobs aus: `unit` (Syntax aller PHP-Dateien, Unit-Tests inkl. Rendering), `e2e-nginx`, `e2e-apache` und
+`provision-view` (MariaDB-Service). Nötig ist nur ein GitLab-Runner mit Docker-Executor. Lokal lässt sich ein Job genauso im Container nachstellen:
 
 ```sh
 docker run --rm -v "$PWD":/src:ro debian:trixie-slim sh -c 'cp -r /src /b && cd /b && apt-get update -qq &&
@@ -85,14 +101,29 @@ Variablen: `HTTP_PORT`, `HTTPS_PORT`, `API_PORT`, `PHP`, `PHP_FPM`, `NGINX`, `HT
 
 Wie im ISPConfig-Core (`CONTRIBUTING.md`): Einrückung mit Tabs, keine Namespaces (Klassen mit Präfix
 `Autodiscover`), Methoden camelCase, Variablen und Properties lowercase mit Unterstrich, Dateien `*.inc.php`.
-Mindestversion PHP 8.1 (`autodiscover_installer::MIN_PHP`).
+Mindestversion PHP 8.1 (`autodiscover_installer::MIN_PHP`) für den Responder; `install/` und das Panel
+laufen unter dem PHP von ISPConfig und bleiben bewusst bei PHP-7-tauglicher Syntax (kein `match`,
+`readonly`, `?->`).
+
+Konventionen, die beim Aufräumen 0.17.4 festgezogen wurden:
+- Pfade auf dem Server stehen einmal als Konstante: `autodiscover_installer::CONF_DIR`, `CACHE_DIR`,
+  `WEB_ROOT`, `PANEL_CERT`, `PANEL_KEY`, `CRON_FILE`, `CRON_WRAPPER`, `VHOST_NGINX`, `VHOST_APACHE`,
+  `LOGROTATE`, `POOL`, `RUN_USER`; `autodiscover_acme::BIN` und `WEBROOT` für acme.sh.
+- Reine Helfer (ohne `$app`, ohne Dateisystem) sind `public static` und in `tests/run.php` abgedeckt;
+  alles mit Seiteneffekten liegt in Methoden, die `cli.php` oder `enable()` aufrufen.
+- Die drei Panel-Seiten teilen sich `lib/page.inc.php` (Zugriff, Scoping, curl, Mail-Host-Zuordnung,
+  Profil entpacken); der Responder kapselt URL-Bau und Escaping in `publicUrl()`, `xml()`, `html()`.
+- Benutzer-sichtbare Texte (Check-Meldungen, Journal, CLI-Ausgabe) ändern nur mit Grund: Doku und Tests
+  zitieren sie.
 
 ## Neue Version
 
-1. `autodiscover/version` erhöhen (ohne Zeilenumbruch).
-2. Tests laufen lassen.
-3. `tools/deploy.sh root@server` – schreibt Responder und vhost neu, `config.php` bleibt.
-4. Für das Repository: `tools/build-package.sh`.
+1. `autodiscover/version` erhöhen (ohne Zeilenumbruch), Versionszeile im `README.md` nachziehen.
+2. Tests laufen lassen (`php tests/run.php`, mindestens ein E2E-Lauf).
+3. Commit, Push, Tag `v<version>` – die CI läuft alle vier Jobs.
+4. `tools/deploy.sh root@server` – schreibt Responder und vhost neu, `config.php` bleibt.
+5. Für das Repository: `tools/build-package.sh` (`dist/`), dazu ein GitLab-Release mit `.pkg`, `.sha256`
+   und `.json`; die Prüfsumme nach dem Hochladen gegen den Download vergleichen.
 
 Neue Optionen in `config.sample.php` brauchen einen Standardwert im Code, weil bestehende `config.php`
 nicht überschrieben werden.
