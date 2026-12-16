@@ -142,8 +142,10 @@ class autodiscover_autoconfig_tls {
 
 	/** acme.sh issue command for the names; the first name identifies the certificate in acme.sh. */
 	public static function issueCommand($names) {
-		// ec-256 explicitly: older acme.sh defaults to RSA, and --install-cert --ecc would then find nothing
-		$cmd = escapeshellarg(self::ACME).' --issue --force --server letsencrypt --keylength ec-256 -w '.escapeshellarg(self::WEBROOT);
+		// ECDSA explicitly: older acme.sh defaults to RSA, and --install-cert --ecc would then find nothing.
+		// P-384 as Let's Encrypt recommends; acme.sh 3.1.8+ refuses ec-256 without --force (ISPConfig
+		// 3.3.3p3 moved to ec-384 for the same reason) and moves an old P-256 key to P-384 at renewal.
+		$cmd = escapeshellarg(self::ACME).' --issue --force --server letsencrypt --keylength ec-384 -w '.escapeshellarg(self::WEBROOT);
 		foreach($names as $name) $cmd .= ' -d '.escapeshellarg($name);
 		return $cmd.' 2>&1';
 	}

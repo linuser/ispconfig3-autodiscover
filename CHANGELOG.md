@@ -4,6 +4,12 @@ Versions since the extension went into production. Older versions (0.1–0.12) b
 panel pages, the installer with backup and log, the compatibility check, multiserver and the signing of
 Apple profiles; see the git history.
 
+## 0.18.2 – 2026-12-17
+
+- Shared certificate: issued with a P-384 key (`--keylength ec-384`) instead of P-256. acme.sh 3.1.8+
+  calls ec-256 "no longer recommended" and refuses it without `--force`; ISPConfig 3.3.3p3 made the same
+  change for websites. Existing P-256 certificates keep working, acme.sh moves them to P-384 at renewal.
+
 ## 0.18.1 – 2026-12-17
 
 - Shared certificate: `public_host` is never one of its names (it has its own vhost and certificate;

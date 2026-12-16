@@ -428,6 +428,7 @@ $check('tls: unresolvable name left out', autodiscover_autoconfig_tls::pointingH
 $check('tls: cert names from SAN, sorted', autodiscover_autoconfig_tls::certNames($mkcert('a', ['autoconfig.b.de', 'autoconfig.A.de'])) === ['autoconfig.a.de', 'autoconfig.b.de']);
 $cmd = autodiscover_autoconfig_tls::issueCommand(['autoconfig.kunde.de', "autoconfig.x'y.de"]);
 $check('tls: acme.sh arguments quoted', str_contains($cmd, "-d 'autoconfig.kunde.de'") && str_contains($cmd, "'autoconfig.x'\\''y.de'"));
+$check('tls: P-384 key, the type acme.sh 3.1.8+ and ISPConfig 3.3.3p3 use', str_contains($cmd, '--keylength ec-384') && !str_contains($cmd, 'ec-256'));
 $blk = autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.a.de', 'autoconfig.b.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r', '{FPM_SOCKET}' => '/s.sock']);
 $check('tls: nginx block with exact names, no regex', str_contains($blk, 'server_name autoconfig.a.de autoconfig.b.de;') && !str_contains($blk, 'server_name ~'));
 $check('tls: nginx block serves only the autoconfig path', str_contains($blk, 'config-v1\\.1\\.xml') && !str_contains($blk, 'mobileconfig') && str_contains($blk, 'fastcgi_pass unix:/s.sock;'));
