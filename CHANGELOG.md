@@ -5,6 +5,7 @@ panel pages, the installer with backup and log, the compatibility check, multise
 Apple profiles; see the git history.
 
 ## 0.18.0 – 2026-12-16
+- Tested with ISPConfig 3.3.3p3 (production); the compatibility check knows it.
 - New option `autodiscover_tls`: `autodiscover.<domain>` joins the shared Let's Encrypt certificate, the
   vhost answers the Outlook paths on those names, and the DNS page recommends a CNAME on the customer's own
   name instead of the SRV redirect. Classic Outlook then no longer asks "Allow this website to configure …

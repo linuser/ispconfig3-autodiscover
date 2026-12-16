@@ -511,8 +511,8 @@ require_once __DIR__ . '/../autodiscover/install/journal.inc.php';
 require_once __DIR__ . '/../autodiscover/install/check.inc.php';
 echo "-- Compatibility check\n";
 $check('check: version keys incl. patch level', autodiscover_check::versionKey('3.3.2p1') === '3.3.2.1' && autodiscover_check::versionKey('3.3') === '3.3.0.0' && autodiscover_check::versionKey('x') === null);
-$check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodiscover_check::versionState('3.3.3p2') === 'ok' && autodiscover_check::versionState('3.3.2p1') === 'ok' && autodiscover_check::versionState('3.3.1') === 'ok'
-    && autodiscover_check::versionState('3.3.3p3') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
+$check('check: tested version ok, older 3.3 ok, newer warn, 3.2 fail', autodiscover_check::versionState('3.3.3p3') === 'ok' && autodiscover_check::versionState('3.3.2p1') === 'ok' && autodiscover_check::versionState('3.3.1') === 'ok'
+    && autodiscover_check::versionState('3.3.3p4') === 'warn' && autodiscover_check::versionState('3.4') === 'warn'
     && autodiscover_check::versionState('3.2.12') === 'fail' && autodiscover_check::versionState('') === 'fail');
 $full = autodiscover_check::schema();
 $cfgtxt = "<?php\n\$conf['interface_modules_enabled'] = 'dashboard,mail,sites';\n\$conf['x'] = 1;\n";

@@ -6,7 +6,7 @@ differ, the German file is right.*
 ## Requirements
 
 - ISPConfig **3.3.x** (uses the extension framework under `/usr/local/ispconfig/extensions`); tested with
-  3.3.3p2 on **Debian 13** (nginx, production) and with 3.3.2p1 on **Debian 13** (Apache and nginx),
+  3.3.3p3 on **Debian 13** (nginx, production) and with 3.3.2p1 on **Debian 13** (Apache and nginx),
   **Ubuntu 24.04** (Apache) and **AlmaLinux 10** (Apache).
 - Web server **nginx** or **Apache**, as set up by ISPConfig.
 - **PHP 8.1 or newer** with `curl` (Debian 12/13 and Ubuntu 22.04/24.04 ship it; the installer checks the
@@ -84,7 +84,7 @@ the panel has a trusted certificate, the responder falls back to the system CAs:
 ```
 $ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php check
 Compatibility check:
-  OK    ISPConfig 3.3.3p2
+  OK    ISPConfig 3.3.3p3
   OK    database: all 7 tables and their columns present
   OK    remote API loads the functions of panel modules (remote.d)
   OK    PHP-FPM 8.4: own pool in /etc/php/8.4/fpm/pool.d (service php8.4-fpm)

@@ -75,7 +75,7 @@ Remove: `tools/remove.sh root@server.example.com` (shows what it is going to rem
 
 ## Requirements
 
-ISPConfig 3.3.x (tested with 3.3.3p2 on Debian 13 with nginx in production, and with 3.3.2p1 on Debian 13 with Apache and nginx, Ubuntu 24.04, AlmaLinux 10),
+ISPConfig 3.3.x (tested with 3.3.3p3 on Debian 13 with nginx in production, and with 3.3.2p1 on Debian 13 with Apache and nginx, Ubuntu 24.04, AlmaLinux 10),
 PHP 8.1 or newer with curl, PHP-FPM, acme.sh for the optional certificates, root access via SSH.
 
 ## Tests
