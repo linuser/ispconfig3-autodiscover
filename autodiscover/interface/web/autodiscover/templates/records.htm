@@ -49,7 +49,7 @@
 					</details>
 					</tmpl_if>
 				</td>
-				<td><tmpl_if name="ok"><span class="label label-success">{tmpl_var name='ok_txt'}</span><tmpl_else><tmpl_if name="state_wrong"><span class="label label-warning">{tmpl_var name='wrong_txt'}</span><tmpl_else><span class="label label-danger">{tmpl_var name='missing_txt'}</span></tmpl_if></tmpl_if></td>
+				<td><tmpl_if name="ok"><span class="label label-success">{tmpl_var name='ok_txt'}</span><tmpl_else><tmpl_if name="state_wrong"><span class="label label-warning">{tmpl_var name='wrong_txt'}</span><tmpl_else><tmpl_if name="state_pending"><span class="label label-info">{tmpl_var name='pending_txt'}</span><tmpl_else><span class="label label-danger">{tmpl_var name='missing_txt'}</span></tmpl_if></tmpl_if></tmpl_if></td>
 				<td></td>
 			</tr>
 			</tmpl_loop>

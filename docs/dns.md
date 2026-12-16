@@ -31,6 +31,14 @@ _autodiscover._tcp.kunde.de.  SRV   0 0 443 mail.hoster.tld.   ; optional, Rück
 Outlook bleibt dann auf dem Namen des Kunden, das Zertifikat passt, keine Rückfrage. Der Preis ist ein
 Zertifikatsname je Kundendomain, derselbe wie für Thunderbird; `cli.php certs` holt beide zusammen.
 
+Zwei Dinge beim Umstellen: Sobald die Option an ist, gelten alle Domains, die bisher nur den SRV-Eintrag
+haben, auf der DNS-Seite als unvollständig, obwohl Outlook über den SRV weiter funktioniert; der CNAME ist
+jetzt der empfohlene Weg. Und ein frisch gesetzter CNAME zeigt zunächst „Zertifikat ausstehend“ (blau): der
+Name kommt erst mit dem nächsten täglichen Lauf ins Sammelzertifikat, bis dahin bekäme Outlook darauf einen
+Zertifikatsfehler. Wer nicht warten will, ruft `cli.php certs` auf. Das Sammelzertifikat fasst 100 Namen,
+also 50 Domains mit beiden Präfixen; darüber hinausgehende Domains meldet `certs` und `check`, sie bleiben
+beim SRV-Weg.
+
 ## Warum so?
 
 | Eintrag | Grund |

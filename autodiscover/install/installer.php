@@ -160,10 +160,12 @@ class autodiscover_installer extends extension_installer_base {
 	/** Non-secret part of the config for the panel pages, which cannot read config.php. */
 	private function write_public_json($cfg) {
 		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
-		$tls = array('enabled' => !empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls']), 'names' => array(), 'expires' => '');
+		require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
+		// prefixes: which <prefix>.<domain> names belong in it, so the DNS page can tell a name that
+		// is correct in DNS but not yet in the certificate (it joins with the next certs run)
+		$tls = array('enabled' => !empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls']), 'prefixes' => autodiscover_autoconfig_tls::prefixes($cfg), 'names' => array(), 'expires' => '');
 		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
 		if(is_file($ac_cert)) {
-			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
 			$pem = file_get_contents($ac_cert);
 			$tls['names'] = autodiscover_autoconfig_tls::certNames($pem);
 			$parsed = @openssl_x509_parse($pem);

@@ -6,6 +6,7 @@
 Mailprogramm / Browser
   │  HTTPS public_host         (Outlook über SRV, Apple-Profil, Autodiscover v2, Einrichtungsseite /setup)
   │  HTTPS autoconfig.<domain> (Thunderbird, Thunderbird für Android – mit autoconfig_tls)
+  │  HTTPS autodiscover.<domain> (Outlook ohne Rückfrage – mit autodiscover_tls)
   │  HTTP  autoconfig.<domain> (nur mit autoconfig_http, Legacy) und ACME-Challenge
   ▼
 nginx / Apache  ── vhost 999-/000-ispconfig-autodiscover.vhost

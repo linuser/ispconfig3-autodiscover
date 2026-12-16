@@ -109,7 +109,8 @@ file_put_contents("$tmp/conf/public.json", json_encode([
 	'public_host' => 'autodiscover.hoster.tld',
 	'mail_hosts' => ['server.hoster.tld' => 'mail.hoster.tld'],
 	'ports' => ['imaps' => 993, 'submissions' => 465, 'submission' => 587],
-	'autoconfig_tls' => ['enabled' => true, 'names' => ['autoconfig.kunde.test'], 'expires' => '2027-01-01'],
+	// zweite.test is not in names: its autoconfig record renders as "certificate pending"
+	'autoconfig_tls' => ['enabled' => true, 'prefixes' => ['autoconfig'], 'names' => ['autoconfig.kunde.test'], 'expires' => '2027-01-01'],
 	'profile_signing' => ['enabled' => true, 'subject' => 'autodiscover.hoster.tld', 'expires' => '2027-01-01'],
 	'version' => '0.17.5',
 ]));

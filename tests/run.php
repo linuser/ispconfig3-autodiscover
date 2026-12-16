@@ -415,6 +415,12 @@ $check('autoconfig: reissue throttle (5 per 7 days), old entries fall out of the
 $names = autodiscover_autoconfig_tls::wantedNames(['Kunde.de', 'ohnepostfach.de', 'alias.de', 'b.de'],
     ['kunde.de' => 3, 'b.de' => 1]);
 $check('tls: only domains with mailboxes of their own, sorted', $names === ['autoconfig.b.de', 'autoconfig.kunde.de']);
+$check('tls: public_host is never a shared name (own vhost and certificate)',
+    autodiscover_autoconfig_tls::wantedNames(['hoster.tld', 'kunde.de'], ['hoster.tld' => 2, 'kunde.de' => 1], ['autoconfig', 'autodiscover'], 'Autodiscover.hoster.tld')
+    === ['autoconfig.hoster.tld', 'autoconfig.kunde.de', 'autodiscover.kunde.de']);
+$cap = autodiscover_autoconfig_tls::capNames(['autoconfig.a.de', 'autoconfig.b.de', 'autoconfig.c.de', 'autodiscover.a.de', 'autodiscover.b.de', 'autodiscover.c.de'], 4);
+$check('tls: name cap keeps the names of a domain together, drops whole domains', $cap === ['names' => ['autoconfig.a.de', 'autoconfig.b.de', 'autodiscover.a.de', 'autodiscover.b.de'], 'dropped' => 1]);
+$check('tls: name cap leaves a small list alone', autodiscover_autoconfig_tls::capNames(['autoconfig.a.de'], 100) === ['names' => ['autoconfig.a.de'], 'dropped' => 0]);
 $dns = ['autoconfig.alias.de' => ['203.0.113.10'], 'autoconfig.b.de' => ['198.51.100.7'], 'autoconfig.kunde.de' => ['203.0.113.10', '2001:db8::10']];
 $here = autodiscover_autoconfig_tls::pointingHere($names, fn($n) => $dns[$n] ?? [], ['2001:db8::10', '203.0.113.10']);
 $check('tls: only names pointing to this server', $here === ['autoconfig.kunde.de']);
@@ -825,6 +831,14 @@ $lines = autodiscover_zone_lines($res, 'ändern, aktuell');
 $check('zone: wrong record gets a comment before the right line', $lines[0] === '; ändern, aktuell _autodiscover._tcp: 0 0 443 other.de.'
     && $lines[1] === '_autodiscover._tcp  IN SRV   0 0 443 server.hoster.tld.');
 $check('zone: ok records left out, missing added', count($lines) === 3 && str_starts_with($lines[2], '_imaps._tcp'));
+$tls = ['enabled' => true, 'prefixes' => ['autoconfig', 'autodiscover'], 'names' => ['autoconfig.kunde.de']];
+$res = [['name' => 'autodiscover', 'state' => 'ok', 'required' => true, 'data' => 'CNAME h.', 'found' => ''], ['name' => 'autoconfig', 'state' => 'ok', 'required' => true, 'data' => 'CNAME h.', 'found' => ''], ['name' => '_autodiscover._tcp', 'state' => 'ok', 'required' => false, 'data' => 'SRV', 'found' => '']];
+$marked = autodiscover_mark_cert_pending($res, 'Kunde.de', 'autodiscover.hoster.tld', $tls);
+$check('pending: name correct in DNS but not in the certificate', $marked[0]['state'] === 'pending' && $marked[1]['state'] === 'ok' && $marked[2]['state'] === 'ok');
+$check('pending: domain state pending, nothing to copy', autodiscover_domain_state($marked) === 'pending' && autodiscover_zone_lines($marked, 'c') === []);
+$check('pending: public_host itself is never pending', autodiscover_mark_cert_pending([['name' => 'autodiscover', 'state' => 'ok', 'required' => true]], 'hoster.tld', 'autodiscover.hoster.tld', $tls)[0]['state'] === 'ok');
+$check('pending: old public.json without prefixes changes nothing', autodiscover_mark_cert_pending($res, 'kunde.de', 'h', ['enabled' => true, 'names' => []]) === $res);
+$check('pending: missing stays missing, wrong wins', autodiscover_domain_state([['name' => 'a', 'state' => 'pending', 'required' => true], ['name' => 'b', 'state' => 'missing', 'required' => true]]) === 'missing');
 
 echo "-- Misc\n";
 $check('unknown path 404', $r->handle('GET', '/index.php', [], '', 'x', true)->status === 404);

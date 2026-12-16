@@ -4,6 +4,17 @@ Versions since the extension went into production. Older versions (0.1–0.12) b
 panel pages, the installer with backup and log, the compatibility check, multiserver and the signing of
 Apple profiles; see the git history.
 
+## 0.18.1 – 2026-12-17
+
+- Shared certificate: `public_host` is never one of its names (it has its own vhost and certificate;
+  a copy made nginx/apache report a conflicting server name once the hoster's own domain had mailboxes).
+- Shared certificate: the 100-name limit is applied per domain, both names of a domain or none; before,
+  the alphabetical cut dropped every `autodiscover.*` name from the 51st domain on. Domains over the
+  limit are reported by `certs` instead of silently left out.
+- DNS page: a correct `autoconfig`/`autodiscover` record whose name is not in the shared certificate yet
+  shows "certificate pending" (blue) instead of OK; the domain does not count as complete until the next
+  `certs` run has picked the name up.
+
 ## 0.18.0 – 2026-12-16
 - Tested with ISPConfig 3.3.3p3 (production); the compatibility check knows it.
 - New option `autodiscover_tls`: `autodiscover.<domain>` joins the shared Let's Encrypt certificate, the

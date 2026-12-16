@@ -61,8 +61,27 @@ function autodiscover_domain_state($results) {
 		if(!$r['required']) continue;
 		if($r['state'] == 'wrong') return 'wrong';
 		if($r['state'] == 'missing') $state = 'missing';
+		if($r['state'] == 'pending' && $state == 'ok') $state = 'pending';
 	}
 	return $state;
+}
+
+/**
+ * Turns an "ok" autoconfig/autodiscover record into "pending" when the shared certificate is meant to
+ * cover <name>.<domain> but does not yet (it joins with the next "cli.php certs" run). public_host
+ * has a certificate of its own and is never part of the shared one.
+ * @param array $tls autoconfig_tls from public.json: enabled, prefixes, names
+ */
+function autodiscover_mark_cert_pending($results, $domain, $public_host, $tls) {
+	if(empty($tls['enabled']) || empty($tls['prefixes']) || !is_array($tls['prefixes'])) return $results;
+	$names = isset($tls['names']) && is_array($tls['names']) ? $tls['names'] : array();
+	foreach($results as $i => $r) {
+		if($r['state'] != 'ok' || !in_array($r['name'], $tls['prefixes'], true)) continue;
+		$host = $r['name'].'.'.strtolower($domain);
+		if($host === strtolower($public_host)) continue;
+		if(!in_array($host, $names, true)) $results[$i]['state'] = 'pending';
+	}
+	return $results;
 }
 
 /**
@@ -72,7 +91,8 @@ function autodiscover_domain_state($results) {
 function autodiscover_zone_lines($results, $label_change) {
 	$lines = array();
 	foreach($results as $r) {
-		if($r['state'] == 'ok') continue;
+		// pending = DNS is right already, only the certificate lags: nothing to copy
+		if($r['state'] == 'ok' || $r['state'] == 'pending') continue;
 		if($r['state'] == 'wrong') $lines[] = '; '.$label_change.' '.$r['name'].': '.$r['found'];
 		$lines[] = str_pad($r['name'], 20).'IN '.$r['data'];
 	}

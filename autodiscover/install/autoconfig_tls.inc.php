@@ -45,18 +45,45 @@ class autodiscover_autoconfig_tls {
 	 * @param array $domains     list of domain names (active mail domains)
 	 * @param array $mailboxes   domain => number of mailboxes
 	 * @param array $prefixes    see prefixes()
+	 * @param string $exclude    public_host: it has a certificate and vhost of its own, a second
+	 *                           copy would make nginx/apache report a conflicting server name
 	 * @return array sorted, unique host names
 	 */
-	public static function wantedNames($domains, $mailboxes, $prefixes = array('autoconfig')) {
+	public static function wantedNames($domains, $mailboxes, $prefixes = array('autoconfig'), $exclude = '') {
 		$names = array();
+		$exclude = strtolower($exclude);
 		foreach($domains as $domain) {
 			$domain = strtolower($domain);
 			if(empty($mailboxes[$domain])) continue;
-			foreach($prefixes as $prefix) $names[] = $prefix.'.'.$domain;
+			foreach($prefixes as $prefix) {
+				if($prefix.'.'.$domain !== $exclude) $names[] = $prefix.'.'.$domain;
+			}
 		}
 		$names = array_values(array_unique($names));
 		sort($names);
 		return $names;
+	}
+
+	/**
+	 * Keeps the certificate under MAX_NAMES without splitting a domain: with two prefixes a plain
+	 * alphabetical cut would drop every autodiscover.* name first ("autoconfig" sorts before it).
+	 * Domains are taken in alphabetical order, all names of a domain or none.
+	 * @return array{names: array, dropped: int} dropped = domains left out
+	 */
+	public static function capNames($names, $max = self::MAX_NAMES) {
+		$by_domain = array();
+		foreach($names as $n) {
+			$by_domain[substr($n, strpos($n, '.') + 1)][] = $n;
+		}
+		ksort($by_domain);
+		$kept = array();
+		$dropped = 0;
+		foreach($by_domain as $list) {
+			if(count($kept) + count($list) > $max) { $dropped++; continue; }
+			foreach($list as $n) $kept[] = $n;
+		}
+		sort($kept);
+		return array('names' => $kept, 'dropped' => $dropped);
 	}
 
 	/**
@@ -227,8 +254,11 @@ class autodiscover_autoconfig_tls {
 			return $ips;
 		};
 		$server_ips = $resolve($public_host);
-		$names = self::pointingHere(self::wantedNames($domains, $mailboxes, $prefixes), $resolve, $server_ips);
-		$names = array_slice($names, 0, self::MAX_NAMES);
+		$names = self::pointingHere(self::wantedNames($domains, $mailboxes, $prefixes, $public_host), $resolve, $server_ips);
+		$cap = self::capNames($names);
+		$names = $cap['names'];
+		// Let's Encrypt allows 100 names per certificate; the ones over the limit are reported, not silently lost
+		$over = $cap['dropped'] > 0 ? ' ('.$cap['dropped'].' domains over the '.self::MAX_NAMES.'-name limit left out)' : '';
 
 		$cert = $ssl_dir.'/autoconfig.crt';
 		$key = $ssl_dir.'/autoconfig.key';
@@ -236,7 +266,7 @@ class autodiscover_autoconfig_tls {
 		$current = is_file($cert) ? self::certNames(file_get_contents($cert)) : array();
 
 		if($names == $current) {
-			return array('changed' => false, 'ok' => true, 'names' => $names, 'message' => 'certificate up to date ('.count($names).' names)');
+			return array('changed' => false, 'ok' => $over == '', 'names' => $names, 'message' => 'certificate up to date ('.count($names).' names)'.$over);
 		}
 		if(empty($names)) {
 			return array('changed' => false, 'ok' => true, 'names' => $current, 'message' => 'no '.implode('/', $prefixes).'.<domain> points to this server yet');
@@ -277,6 +307,6 @@ class autodiscover_autoconfig_tls {
 		if($old_main != '' && $old_main != $main && autodiscover_acme::ownerOf($old_main, true, array($ssl_dir)) == 'ours') {
 			exec(escapeshellarg(self::ACME).' --remove --ecc -d '.escapeshellarg($old_main).' 2>&1');
 		}
-		return array('changed' => true, 'ok' => true, 'names' => $names, 'message' => 'certificate issued for '.count($names).' names');
+		return array('changed' => true, 'ok' => $over == '', 'names' => $names, 'message' => 'certificate issued for '.count($names).' names'.$over);
 	}
 }

@@ -118,6 +118,9 @@ if($public_host != '') {
 			));
 			$dns_cache[$cache_key] = array('t' => time(), 'results' => $results);
 		}
+		// Correct in DNS, but the name is not in the shared certificate yet (next certs run): until
+		// then the client gets a certificate error on it, so the domain does not count as complete
+		$results = autodiscover_mark_cert_pending($results, $domain, $public_host, $public['autoconfig_tls']);
 		$state = autodiscover_domain_state($results);
 		$ok = $state == 'ok';
 
@@ -137,10 +140,13 @@ if($public_host != '') {
 				$class = 'label-success'; $mark = '✔';
 			} elseif($r['state'] == 'wrong') {
 				$class = 'label-warning'; $mark = '⚠';
+			} elseif($r['state'] == 'pending') {
+				$class = 'label-info'; $mark = '⏳';
 			} else {
 				$class = $r['required'] ? 'label-danger' : 'label-default'; $mark = $r['required'] ? '✘' : '–';
 			}
 			$title = $r['state'] == 'wrong' ? ' title="'.$app->functions->htmlentities($wb['points_to_txt'].' '.$r['found']).'"' : '';
+			if($r['state'] == 'pending') $title = ' title="'.$app->functions->htmlentities($wb['cert_pending_txt']).'"';
 			$checks[] = '<span class="label '.$class.'"'.$title.' style="display: inline-block; margin: 0 4px 4px 0; white-space: nowrap;">'.$mark.' '.$app->functions->htmlentities($r['name']).'</span>';
 		}
 		$wrong = array();
@@ -158,7 +164,8 @@ if($public_host != '') {
 			'zone_rows' => count($lines),
 			'ok' => $ok ? 1 : 0,
 			'state_wrong' => $state == 'wrong' ? 1 : 0,
-			'_rank' => $state == 'ok' ? 2 : ($state == 'wrong' ? 1 : 0),
+			'state_pending' => $state == 'pending' ? 1 : 0,
+			'_rank' => $state == 'ok' ? 3 : ($state == 'pending' ? 2 : ($state == 'wrong' ? 1 : 0)),
 			'_domain' => $domain,
 			'_mailhost' => $mailhost,
 			'_mailboxes' => $mailboxes,
