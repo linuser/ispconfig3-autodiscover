@@ -146,7 +146,7 @@ vhost, certificates, multiserver, purge steps, warnings and failures. Example:
    code.
 5. Multiserver: on the master, create the remote users and credentials for the other web servers; on
    another server, take the own credentials over from the master (see [Multiserver](#multiserver)).
-6. Put `public_host` (with an own name or signing) and `autoconfig.*` (with `autoconfig_tls`) on ISPConfig's
+6. Put `public_host` (with an own name or signing), `autoconfig.*` (with `autoconfig_tls`) and `autodiscover.*` (with `autodiscover_tls`) on ISPConfig's
    list "Domains that should never be purged" (System → Server Config → Web, `le_auto_cleanup_denylist`,
    through the datalog like the panel). ISPConfig otherwise revokes and deletes **every week** every acme.sh
    certificate that belongs to no active website. This is only possible on the server with the master

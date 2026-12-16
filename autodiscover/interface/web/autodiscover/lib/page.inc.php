@@ -103,7 +103,7 @@ function autodiscover_h($s) {
 
 /**
  * Written by the installer; the panel cannot read config.php (it holds the API password).
- * @return array public_host, mail_hosts, ports, autoconfig_tls, profile_signing
+ * @return array public_host, mail_hosts, ports, autoconfig_tls, autodiscover_tls, profile_signing, version
  */
 function autodiscover_public() {
 	$public = json_decode((string)@file_get_contents(autodiscover_conf_dir().'/public.json'), true);
@@ -113,6 +113,7 @@ function autodiscover_public() {
 		'mail_hosts' => isset($public['mail_hosts']) && is_array($public['mail_hosts']) ? $public['mail_hosts'] : array(),
 		'ports' => isset($public['ports']) && is_array($public['ports']) ? $public['ports'] : array(),
 		'autoconfig_tls' => isset($public['autoconfig_tls']) && is_array($public['autoconfig_tls']) ? $public['autoconfig_tls'] : array(),
+		'autodiscover_tls' => !empty($public['autodiscover_tls']),
 		'profile_signing' => isset($public['profile_signing']) && is_array($public['profile_signing']) ? $public['profile_signing'] : array(),
 		'version' => isset($public['version']) ? (string)$public['version'] : '',
 	);

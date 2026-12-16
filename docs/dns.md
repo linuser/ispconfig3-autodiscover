@@ -13,7 +13,23 @@ _submission._tcp.kunde.de.    SRV   0 1 587 mail.hoster.tld.   ; RFC 6186, SMTP 
 ```
 
 Die Panel-Seite *Autodiscover → DNS records* erzeugt genau diese Liste mit den echten Hostnamen.
-Alle fünf Einträge prüft sie live; die ersten beiden sind nötig (✔/✘), die übrigen optional (grau, wenn sie fehlen).
+Alle Einträge prüft sie live; die für den Client nötigen sind mit ✔/✘ markiert, die übrigen optional (grau, wenn sie fehlen).
+
+## Outlook ohne Rückfrage (`autodiscover_tls`)
+
+Der SRV-Eintrag leitet Outlook von `kunde.de` auf `mail.hoster.tld`, also auf eine fremde Domain. Klassisches
+Outlook fragt deshalb einmal pro Profil „Allow this website to configure … server settings?“ (abhakbar mit
+„Don't ask me again“). Wer das seinen Kunden ersparen will, setzt `'autodiscover_tls' => true`
+(siehe [Konfiguration](konfiguration.md)): `autodiscover.<domain>` kommt dann in das Sammelzertifikat, und die
+DNS-Seite empfiehlt stattdessen
+
+```
+autodiscover.kunde.de.        CNAME mail.hoster.tld.           ; Outlook, ohne Rückfrage
+_autodiscover._tcp.kunde.de.  SRV   0 0 443 mail.hoster.tld.   ; optional, Rückfall
+```
+
+Outlook bleibt dann auf dem Namen des Kunden, das Zertifikat passt, keine Rückfrage. Der Preis ist ein
+Zertifikatsname je Kundendomain, derselbe wie für Thunderbird; `cli.php certs` holt beide zusammen.
 
 ## Warum so?
 

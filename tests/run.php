@@ -430,6 +430,20 @@ $check('tls: apache block ServerName + ServerAlias', str_contains($blk, 'ServerN
 $blk = autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.a.de', 'x; include /etc/passwd', 'autoconfig.b.de;evil', '*.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r', '{FPM_SOCKET}' => '/s.sock']);
 $check('tls: only valid host names reach the vhost', str_contains($blk, 'server_name autoconfig.a.de;') && !str_contains($blk, 'passwd') && !str_contains($blk, 'evil'));
 $check('tls: no block without names', autodiscover_autoconfig_tls::vhostBlock('nginx', [], '/c', '/k', []) === '');
+// autodiscover_tls: Outlook on the customer's own name, same certificate
+$check('tls: prefixes from config', autodiscover_autoconfig_tls::prefixes(['autoconfig_tls' => true]) === ['autoconfig']
+    && autodiscover_autoconfig_tls::prefixes(['autoconfig_tls' => true, 'autodiscover_tls' => true]) === ['autoconfig', 'autodiscover']
+    && autodiscover_autoconfig_tls::prefixes(['autodiscover_tls' => true]) === ['autodiscover'] && autodiscover_autoconfig_tls::prefixes([]) === []);
+$check('tls: wanted names for both prefixes, only domains with mailboxes', autodiscover_autoconfig_tls::wantedNames(['Kunde.de', 'leer.de'], ['kunde.de' => 1], ['autoconfig', 'autodiscover'])
+    === ['autoconfig.kunde.de', 'autodiscover.kunde.de']);
+$blk = autodiscover_autoconfig_tls::vhostBlock('nginx', ['autoconfig.a.de', 'autodiscover.a.de', 'autodiscover.b.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r', '{FPM_SOCKET}' => '/s.sock']);
+$check('tls: one nginx block per prefix, autodiscover names answer only the Outlook paths', substr_count($blk, 'server {') === 2
+    && str_contains($blk, 'server_name autoconfig.a.de;') && str_contains($blk, 'server_name autodiscover.a.de autodiscover.b.de;')
+    && preg_match('/server_name autodiscover\.a\.de autodiscover\.b\.de;.*?autodiscover\\\.\(xml\|json\(\/\.\*\)\?\)\$/s', $blk)
+    && !preg_match('/server_name autodiscover\.a\.de.*?config-v1\\\.1\\\.xml.*?\n}\n/s', substr($blk, strpos($blk, 'server_name autodiscover'))));
+$blk = autodiscover_autoconfig_tls::vhostBlock('apache', ['autodiscover.a.de'], '/c.crt', '/c.key', ['{ROOT}' => '/r'] + autodiscover_installer::apache_php_handler('fpm', '/s.sock'));
+$check('tls: apache autodiscover block with Outlook paths only', str_contains($blk, 'ServerName autodiscover.a.de') && str_contains($blk, 'autodiscover\\.(xml|json(/.*)?)') && !str_contains($blk, 'config-v1'));
+$check('tls: autodiscover names are ignored without the prefix in the certificate list', autodiscover_autoconfig_tls::vhostBlock('nginx', ['autodiscover.x; evil'], '/c', '/k', []) === '');
 
 echo "-- Own PHP-FPM pool\n";
 $pool = autodiscover_installer::pool_config('ispconfig-autodiscover', 'ispautodiscover', '/var/lib/php8.4-fpm/ispconfig-autodiscover.sock', 'www-data',
@@ -537,6 +551,7 @@ $check('check: worst level and quiet output', autodiscover_check::worst($res) ==
     && autodiscover_check::format($res, true) === "  WARN  hmm\n" && str_contains(autodiscover_check::format($res), '  OK    fine'));
 require_once __DIR__ . '/../autodiscover/install/lecleanup.inc.php';
 $lc = 'autodiscover_le_cleanup';
+$check('le cleanup: autodiscover.* protected with autodiscover_tls', $lc::wanted(['public_host' => 'mail.hoster.tld', 'autodiscover_tls' => true], 'mail.hoster.tld') === ['autodiscover.*']);
 $check('le cleanup: wanted names (own public_host, signing, autoconfig)', $lc::wanted(['public_host' => 'autodiscover.h.tld', 'autoconfig_tls' => true], 'server.h.tld') === ['autodiscover.h.tld', 'autoconfig.*']
     && $lc::wanted(['public_host' => 'server.h.tld'], 'server.h.tld') === []
     && $lc::wanted(['public_host' => 'Server.h.tld', 'profile_signing' => true], 'server.h.tld') === ['server.h.tld']

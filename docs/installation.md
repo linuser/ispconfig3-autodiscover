@@ -149,7 +149,7 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
    nie ändern können.
 5. Multiserver: auf dem Master die Remote-User und Zugangsdaten für die anderen Webserver anlegen, auf einem
    anderen Server die eigenen Zugangsdaten vom Master übernehmen (siehe [Multiserver](#multiserver)).
-6. `public_host` (bei eigenem Namen oder Signieren) und `autoconfig.*` (bei `autoconfig_tls`) in die
+6. `public_host` (bei eigenem Namen oder Signieren), `autoconfig.*` (bei `autoconfig_tls`) und `autodiscover.*` (bei `autodiscover_tls`) in die
    ISPConfig-Liste „Domains, die nie bereinigt werden“ eintragen (System → Server-Konfiguration → Web,
    `le_auto_cleanup_denylist`, über das Datalog wie das Panel). Das geht nur auf dem Server mit der
    Master-Datenbank; ein anderer Webserver darf die Server-Konfiguration nicht schreiben, dort nennt

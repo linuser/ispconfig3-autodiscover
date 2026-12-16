@@ -91,7 +91,7 @@ Indirekt über ISPConfig-Frameworks: `remote_session`, `attempts_login` (API-Log
 |---|---|
 | Eigene API-Funktion statt `mail_domain_get`/`mail_user_get` | Die Core-Funktionsgruppen erlauben auch Anlegen und Löschen. Der öffentliche Responder soll nur lesen können. |
 | Responder über die API statt direkt auf die Datenbank | Keine DB-Zugangsdaten im öffentlichen Teil; funktioniert auch auf Servern ohne Master-Datenbank. |
-| SRV für Outlook, `autoconfig` über HTTPS für Thunderbird | `autoconfig_tls` holt ein Sammelzertifikat für alle `autoconfig.<domain>`; HTTP nur als Legacy-Schalter, weil auf dem Netzweg manipulierbar. |
+| SRV für Outlook, `autoconfig` über HTTPS für Thunderbird | `autoconfig_tls` holt ein Sammelzertifikat für alle `autoconfig.<domain>`; HTTP nur als Legacy-Schalter, weil auf dem Netzweg manipulierbar. Mit `autodiscover_tls` kommt `autodiscover.<domain>` in dasselbe Zertifikat und Outlook bleibt per CNAME auf dem Kundennamen, ohne die Rückfrage, die der SRV-Umweg auslöst. |
 | Optional ein Sammelzertifikat für alle `autoconfig.<domain>` | Thunderbird für Android übernimmt Einstellungen laut Quellcode nur per HTTPS (oder DNSSEC-signiertem MX) als verifiziert. Nur Namen, die auf den Server zeigen; neu ausgestellt nur bei Änderungen. |
 | Nur Postfächer, die es gibt | Nichts wird für Adressen erzeugt, die noch nicht angelegt sind. Anfragen ohne Adresse bekommen die Domain-Einstellungen. |
 | Cache nur für Anfragen ohne Adresse | Adressen brauchen die Postfach-Prüfung; der Cache bleibt auf die Zahl der Maildomains begrenzt. |

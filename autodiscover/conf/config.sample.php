@@ -77,6 +77,11 @@ return [
 	// points to this server. Needs acme.sh in /root/.acme.sh. Thunderbird for
 	// Android marks settings as verified only when they come over HTTPS.
 	'autoconfig_tls' => false,
+	// Outlook on the customer's own name: autodiscover.<domain> joins the shared certificate
+	// (same machinery as autoconfig_tls), the DNS page then recommends a CNAME instead of the
+	// SRV record. With the SRV redirect to public_host, classic Outlook asks once per profile
+	// "Allow this website to configure ... server settings?"; on the own name it does not.
+	'autodiscover_tls' => false,
 	// Thunderbird autoconfig over plain HTTP (port 80). Off: autoconfig answers only over
 	// HTTPS, so autoconfig_tls is needed for Thunderbird. On: legacy mode, anyone on the
 	// network path can replace the server names in the answer (the password then goes to

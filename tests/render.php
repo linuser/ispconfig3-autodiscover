@@ -124,7 +124,8 @@ $_SESSION = ['s' => ['language' => 'en', 'user' => ['mailuser_id' => 0, 'typ' =>
 // DNS answers from a warm session cache: no network in the test
 $now = time();
 foreach ([['kunde.test', 'mail.hoster.tld'], ['zweite.test', 'mx2.hoster.tld'], ['leer.test', 'mail.hoster.tld']] as [$d, $mh]) {
-	$_SESSION['autodiscover_dns']["$d|autodiscover.hoster.tld|$mh"] = ['t' => $now, 'results' => [
+	// key as in records.php: domain|public_host|mail host|Outlook way (srv, or ad with autodiscover_tls)
+	$_SESSION['autodiscover_dns']["$d|autodiscover.hoster.tld|$mh|srv"] = ['t' => $now, 'results' => [
 		['name' => '_autodiscover._tcp', 'data' => 'SRV   0 0 443 autodiscover.hoster.tld.', 'required' => true, 'state' => $d === 'zweite.test' ? 'wrong' : 'ok', 'found' => $d === 'zweite.test' ? '0 0 443 old.example.' : ''],
 		['name' => 'autoconfig', 'data' => 'CNAME autodiscover.hoster.tld.', 'required' => true, 'state' => 'ok', 'found' => ''],
 		['name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mh.", 'required' => false, 'state' => 'missing', 'found' => ''],

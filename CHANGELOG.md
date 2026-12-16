@@ -4,6 +4,13 @@ Versions since the extension went into production. Older versions (0.1–0.12) b
 panel pages, the installer with backup and log, the compatibility check, multiserver and the signing of
 Apple profiles; see the git history.
 
+## 0.18.0 – 2026-12-16
+- New option `autodiscover_tls`: `autodiscover.<domain>` joins the shared Let's Encrypt certificate, the
+  vhost answers the Outlook paths on those names, and the DNS page recommends a CNAME on the customer's own
+  name instead of the SRV redirect. Classic Outlook then no longer asks "Allow this website to configure …
+  server settings?" once per profile. The SRV record stays as optional fallback. `autodiscover.*` is
+  protected from ISPConfig's certificate purge like `autoconfig.*`.
+
 ## 0.17.5 – 2026-12-02
 - The info page reads the version from `public.json`: the extension directory is root-only since 0.15.0,
   so the panel user could not read the version file any more.

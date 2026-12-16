@@ -13,7 +13,7 @@ English; the rest of the documentation is German, see the table at the end.*
 | Client | Mechanism | Answered from |
 |---|---|---|
 | Thunderbird, Thunderbird for Android / K-9 and every Mozilla-autoconfig client | `https://autoconfig.<domain>/mail/config-v1.1.xml` | the responder, over a Let's Encrypt certificate for all `autoconfig.<domain>` names (`autoconfig_tls`) |
-| Outlook (classic) | POX autodiscover `/autodiscover/autodiscover.xml`, found via `_autodiscover._tcp` SRV | the responder on `public_host` |
+| Outlook (classic) | POX autodiscover `/autodiscover/autodiscover.xml`, found via `_autodiscover._tcp` SRV or, with `autodiscover_tls`, on `autodiscover.<domain>` (CNAME, no "allow this website" prompt) | the responder on `public_host` or on the shared certificate |
 | Outlook (new) | Autodiscover v2 JSON, query and path form | points to the POX endpoint |
 | Apple Mail, iOS, macOS | `.mobileconfig` configuration profile, optionally CMS-signed, also as QR code | the responder |
 | Other Android apps (Gmail, Samsung Email) | a setup page with all values and short instructions, also as QR code | the responder |

@@ -133,9 +133,10 @@ class autodiscover_installer extends extension_installer_base {
 		$this->deploy_responder($pool['group']);
 		$this->ensure_cache_dir($pool['user']);
 		$this->note('responder copied to '.$this->web_root.', cache '.$this->cache_dir);
-		$this->write_cron(true, !empty($cfg['autoconfig_tls']));
+		$shared_tls = !empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls']);
+		$this->write_cron(true, $shared_tls);
 		$this->write_logrotate();
-		return $this->write_vhost($cfg['public_host'], $hostname, $web, !empty($cfg['autoconfig_tls']), $pool['socket']);
+		return $this->write_vhost($cfg['public_host'], $hostname, $web, $shared_tls, $pool['socket']);
 	}
 
 	public function disable($name = 'autodiscover') {
@@ -159,7 +160,7 @@ class autodiscover_installer extends extension_installer_base {
 	/** Non-secret part of the config for the panel pages, which cannot read config.php. */
 	private function write_public_json($cfg) {
 		// Status of the autoconfig certificate (the panel cannot read the ssl dir, it holds the key)
-		$tls = array('enabled' => !empty($cfg['autoconfig_tls']), 'names' => array(), 'expires' => '');
+		$tls = array('enabled' => !empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls']), 'names' => array(), 'expires' => '');
 		$ac_cert = $this->conf_dir.'/ssl/autoconfig.crt';
 		if(is_file($ac_cert)) {
 			require_once $this->extension_basedir.'/autodiscover/install/autoconfig_tls.inc.php';
@@ -175,6 +176,8 @@ class autodiscover_installer extends extension_installer_base {
 			'mail_hosts' => isset($cfg['mail_hosts']) ? $cfg['mail_hosts'] : array(),
 			'ports' => isset($cfg['ports']) ? $cfg['ports'] : array('imaps' => 993, 'submissions' => 465, 'submission' => 587),
 			'autoconfig_tls' => $tls,
+			// Outlook on autodiscover.<domain> (CNAME) instead of the SRV redirect: the DNS page recommends accordingly
+			'autodiscover_tls' => !empty($cfg['autodiscover_tls']),
 			'profile_signing' => $this->signing_status($cfg),
 		)));
 		chmod($this->conf_dir.'/public.json', 0644);

@@ -34,6 +34,7 @@ class autodiscover_le_cleanup {
 		// TLS certificate of an own public_host; the signing certificate (RSA) is for public_host in any case
 		if($public_host != '' && (strtolower($hostname) != $public_host || !empty($cfg['profile_signing']))) $want[] = $public_host;
 		if(!empty($cfg['autoconfig_tls'])) $want[] = 'autoconfig.*';
+		if(!empty($cfg['autodiscover_tls'])) $want[] = 'autodiscover.*';
 		return $want;
 	}
 

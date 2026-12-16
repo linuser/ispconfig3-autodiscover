@@ -341,7 +341,7 @@ class autodiscover_check {
 		if(!empty($cfg['public_host'])) {
 			$own_cert = $dir.'/ssl/'.$cfg['public_host'].'.crt';
 			$certs = array('HTTPS '.$cfg['public_host'] => is_file($own_cert) ? $own_cert : autodiscover_installer::PANEL_CERT);
-			if(!empty($cfg['autoconfig_tls']) && is_file($dir.'/ssl/autoconfig.crt')) $certs['HTTPS autoconfig.<domain>'] = $dir.'/ssl/autoconfig.crt';
+			if((!empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls'])) && is_file($dir.'/ssl/autoconfig.crt')) $certs['HTTPS autoconfig/autodiscover.<domain>'] = $dir.'/ssl/autoconfig.crt';
 			$signing = !empty($cfg['signing_dir']) ? $cfg['signing_dir'] : $dir.'/signing';
 			if(!empty($cfg['profile_signing']) && is_file($signing.'/profile.crt')) $certs['signing of Apple profiles'] = $signing.'/profile.crt';
 			// the signing certificate keeps its chain in a file of its own; the others are full chains
@@ -404,14 +404,14 @@ class autodiscover_check {
 
 		// a new autoconfig certificate whose names never made it into the vhost (enable failed after certs)
 		$pending = $dir.'/ssl/autoconfig.pending';
-		if(!empty($cfg['autoconfig_tls']) && is_file($pending)) {
+		if((!empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls'])) && is_file($pending)) {
 			self::add($results, 'autoconfig_pending', 'warn', 'autoconfig certificate renewed on '.trim((string)file_get_contents($pending)).' but the vhost was not updated since: "cli.php enable" (the daily certs run retries it)');
 		}
 
 		// acme.sh only when certificates are wanted
-		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['profile_signing'])) {
+		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls']) || !empty($cfg['profile_signing'])) {
 			$acme = is_executable(autodiscover_acme::BIN);
-			self::add($results, 'acme', $acme ? 'ok' : 'warn', 'acme.sh '.($acme ? 'present' : 'missing in /root/.acme.sh: autoconfig_tls/profile_signing cannot get certificates'));
+			self::add($results, 'acme', $acme ? 'ok' : 'warn', 'acme.sh '.($acme ? 'present' : 'missing in /root/.acme.sh: autoconfig_tls/autodiscover_tls/profile_signing cannot get certificates'));
 		}
 
 		return $results;

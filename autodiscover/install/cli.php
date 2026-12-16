@@ -243,18 +243,19 @@ if($action == 'signing') {
 
 if($action == 'certs') {
 	$cfg = $require_config();
-	if(empty($cfg['autoconfig_tls'])) {
-		echo 'autoconfig_tls is off in '.$config_file."\n";
+	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/autoconfig_tls.inc.php';
+	$prefixes = autodiscover_autoconfig_tls::prefixes($cfg);
+	if(empty($prefixes)) {
+		echo 'autoconfig_tls and autodiscover_tls are off in '.$config_file."\n";
 		exit(0);
 	}
-	require_once '/usr/local/ispconfig/extensions/'.$name.'/install/autoconfig_tls.inc.php';
 	$app->uses('getconf');
 	$web = $app->getconf->get_server_config($conf['server_id'], 'web');
 	// Debian/Ubuntu: apache2, AlmaLinux/RHEL: httpd
 	$reload = 'systemctl reload '.($web['server_type'] == 'nginx' ? 'nginx' : (is_dir('/etc/apache2') ? 'apache2' : 'httpd'));
 	$db = $app->dbmaster ? $app->dbmaster : $app->db;
-	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], $conf_dir.'/ssl', $reload);
-	echo 'autoconfig certificate: '.$res['message']."\n";
+	$res = autodiscover_autoconfig_tls::run($db, $cfg['public_host'], $conf_dir.'/ssl', $reload, $prefixes);
+	echo 'shared certificate ('.implode('/', $prefixes).'.<domain>): '.$res['message']."\n";
 	$pending = is_file($conf_dir.'/ssl/'.autodiscover_autoconfig_tls::PENDING);
 	if(!$res['changed'] && !$pending) exit($res['ok'] ? 0 : 1);
 	if(!$res['changed']) echo "vhost update from the last certificate is still pending: enabling again\n";

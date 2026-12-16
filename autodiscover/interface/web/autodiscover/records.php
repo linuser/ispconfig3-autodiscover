@@ -43,6 +43,7 @@ if(isset($_GET['orderby']) && in_array($_GET['orderby'], array('domain', 'mailho
 
 $public = autodiscover_public();
 $public_host = $public['public_host'];
+$autodiscover_tls = !empty($public['autodiscover_tls']);
 $mail_hosts = $public['mail_hosts'];
 $app->tpl->setVar('configured', $public_host != '' ? 1 : 0);
 
@@ -87,16 +88,25 @@ if($public_host != '') {
 
 		// DNS results are kept in the session for a while: uncached lookups (missing records
 		// are only cached briefly by the resolver) take seconds for a few dozen domains.
-		$cache_key = $lc.'|'.$public_host.'|'.$mailhost;
+		$cache_key = $lc.'|'.$public_host.'|'.$mailhost.'|'.($autodiscover_tls ? 'ad' : 'srv');
 		if(isset($dns_cache[$cache_key]) && $dns_cache[$cache_key]['t'] > time() - AUTODISCOVER_DNS_TTL) {
 			$results = $dns_cache[$cache_key]['results'];
 			$checked_at = min($checked_at, $dns_cache[$cache_key]['t']);
 		} else {
-			// Required: Outlook SRV and autoconfig; optional: RFC 6186/8314 SRV records
+			// Required: Outlook (SRV redirect, or with autodiscover_tls the CNAME on the customer's
+			// own name, which spares the "allow this website to configure" prompt) and autoconfig;
+			// optional: RFC 6186/8314 SRV records
 			$ac_cname = @dns_get_record('autoconfig.'.$domain, DNS_CNAME) ?: array();
-			$results = array(
-				array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'required' => true)
+			$outlook = array(
+				array('name' => '_autodiscover._tcp', 'data' => "SRV   0 0 443 $public_host.", 'required' => !$autodiscover_tls)
 					+ autodiscover_eval_srv(@dns_get_record('_autodiscover._tcp.'.$domain, DNS_SRV) ?: array(), $public_host, 443),
+			);
+			if($autodiscover_tls) {
+				$ad_cname = @dns_get_record('autodiscover.'.$domain, DNS_CNAME) ?: array();
+				array_unshift($outlook, array('name' => 'autodiscover', 'data' => "CNAME $public_host.", 'required' => true)
+					+ autodiscover_eval_host(autodiscover_ips('autodiscover.'.$domain), $public_ips, isset($ad_cname[0]['target']) ? $ad_cname[0]['target'] : ''));
+			}
+			$results = array_merge($outlook, array(
 				array('name' => 'autoconfig', 'data' => "CNAME $public_host.", 'required' => true)
 					+ autodiscover_eval_host(autodiscover_ips('autoconfig.'.$domain), $public_ips, isset($ac_cname[0]['target']) ? $ac_cname[0]['target'] : ''),
 				array('name' => '_imaps._tcp', 'data' => "SRV   0 1 993 $mailhost.", 'required' => false)
@@ -105,7 +115,7 @@ if($public_host != '') {
 					+ autodiscover_eval_srv(@dns_get_record('_submissions._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 465),
 				array('name' => '_submission._tcp', 'data' => "SRV   0 1 587 $mailhost.", 'required' => false)
 					+ autodiscover_eval_srv(@dns_get_record('_submission._tcp.'.$domain, DNS_SRV) ?: array(), $mailhost, 587),
-			);
+			));
 			$dns_cache[$cache_key] = array('t' => time(), 'results' => $results);
 		}
 		$state = autodiscover_domain_state($results);

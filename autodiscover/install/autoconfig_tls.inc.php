@@ -6,7 +6,8 @@
  */
 
 /*
- * One Let's Encrypt certificate for autoconfig.<domain> of all mail domains with
+ * One Let's Encrypt certificate for autoconfig.<domain> (and, with autodiscover_tls,
+ * autodiscover.<domain>) of all mail domains with
  * mailboxes, so clients can fetch the autoconfig over HTTPS (Thunderbird for
  * Android only trusts settings from HTTPS or from DNSSEC-signed MX lookups).
  *
@@ -28,17 +29,30 @@ class autodiscover_autoconfig_tls {
 	const MAX_NAMES = 100;
 
 	/**
-	 * autoconfig.<domain> for every active mail domain with mailboxes of its own
+	 * The host-name prefixes the shared certificate covers: autoconfig (Thunderbird) always,
+	 * autodiscover (Outlook on the customer's own name, no redirect prompt) with autodiscover_tls.
+	 */
+	public static function prefixes($cfg) {
+		$p = array();
+		if(!empty($cfg['autoconfig_tls'])) $p[] = 'autoconfig';
+		if(!empty($cfg['autodiscover_tls'])) $p[] = 'autodiscover';
+		return $p;
+	}
+
+	/**
+	 * <prefix>.<domain> for every active mail domain with mailboxes of its own
 	 * (alias domains have none).
 	 * @param array $domains     list of domain names (active mail domains)
 	 * @param array $mailboxes   domain => number of mailboxes
+	 * @param array $prefixes    see prefixes()
 	 * @return array sorted, unique host names
 	 */
-	public static function wantedNames($domains, $mailboxes) {
+	public static function wantedNames($domains, $mailboxes, $prefixes = array('autoconfig')) {
 		$names = array();
 		foreach($domains as $domain) {
 			$domain = strtolower($domain);
-			if(!empty($mailboxes[$domain])) $names[] = 'autoconfig.'.$domain;
+			if(empty($mailboxes[$domain])) continue;
+			foreach($prefixes as $prefix) $names[] = $prefix.'.'.$domain;
 		}
 		$names = array_values(array_unique($names));
 		sort($names);
@@ -119,15 +133,27 @@ class autodiscover_autoconfig_tls {
 	 * @param array $vars {ROOT}, {FPM_SOCKET}, and for apache the PHP handler placeholders
 	 */
 	public static function vhostBlock($type, $names, $cert, $key, $vars) {
-		// The names end up in the web server config: host names only (label and TLD rules as in
-		// AutodiscoverResponder::email(); the responder runs elsewhere, so the pattern is repeated)
-		$names = array_values(array_filter($names, function($n) {
-			return (bool)preg_match('/^autoconfig\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/', $n);
-		}));
-		if(empty($names)) return '';
-		$path = '^/(mail/config-v1\\.1\\.xml|\\.well-known/autoconfig/mail/config-v1\\.1\\.xml)$';
+		// One server block per prefix: autoconfig.* answers only the Thunderbird paths,
+		// autodiscover.* only the Outlook paths
+		$paths = array(
+			'autoconfig' => '^/(mail/config-v1\\.1\\.xml|\\.well-known/autoconfig/mail/config-v1\\.1\\.xml)$',
+			'autodiscover' => '^/autodiscover/autodiscover\\.(xml|json(/.*)?)$',
+		);
+		$out = '';
+		foreach($paths as $prefix => $path) {
+			// The names end up in the web server config: host names only (label and TLD rules as in
+			// AutodiscoverResponder::email(); the responder runs elsewhere, so the pattern is repeated)
+			$mine = array_values(array_filter($names, function($n) use ($prefix) {
+				return (bool)preg_match('/^'.$prefix.'\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/', $n);
+			}));
+			if(!empty($mine)) $out .= self::block($type, $prefix, $mine, $path, $cert, $key, $vars);
+		}
+		return $out;
+	}
+
+	private static function block($type, $prefix, $names, $path, $cert, $key, $vars) {
 		if($type == 'nginx') {
-			$block = "\n# autoconfig.<domain> over HTTPS, names from the certificate (cli.php certs)\n"
+			$block = "\n# ".$prefix.".<domain> over HTTPS, names from the certificate (cli.php certs)\n"
 				."server {\n"
 				."\tlisten 443 ssl;\n"
 				."\tlisten [::]:443 ssl;\n"
@@ -148,7 +174,7 @@ class autodiscover_autoconfig_tls {
 				."}\n";
 		} else {
 			$first = array_shift($names);
-			$block = "\n# autoconfig.<domain> over HTTPS, names from the certificate (cli.php certs)\n"
+			$block = "\n# ".$prefix.".<domain> over HTTPS, names from the certificate (cli.php certs)\n"
 				."<IfModule mod_ssl.c>\n"
 				."<VirtualHost *:443>\n"
 				."\tServerName ".$first."\n"
@@ -180,7 +206,7 @@ class autodiscover_autoconfig_tls {
 	 * Brings the certificate in line with the mail domains.
 	 * @return array{changed: bool, ok: bool, names: array, message: string} ok = nothing went wrong (unchanged is fine)
 	 */
-	public static function run($db, $public_host, $ssl_dir, $reload_cmd) {
+	public static function run($db, $public_host, $ssl_dir, $reload_cmd, $prefixes = array('autoconfig')) {
 		if(!is_executable(self::ACME)) {
 			return array('changed' => false, 'ok' => false, 'names' => array(), 'message' => 'acme.sh not found at '.self::ACME);
 		}
@@ -201,7 +227,7 @@ class autodiscover_autoconfig_tls {
 			return $ips;
 		};
 		$server_ips = $resolve($public_host);
-		$names = self::pointingHere(self::wantedNames($domains, $mailboxes), $resolve, $server_ips);
+		$names = self::pointingHere(self::wantedNames($domains, $mailboxes, $prefixes), $resolve, $server_ips);
 		$names = array_slice($names, 0, self::MAX_NAMES);
 
 		$cert = $ssl_dir.'/autoconfig.crt';
@@ -213,13 +239,13 @@ class autodiscover_autoconfig_tls {
 			return array('changed' => false, 'ok' => true, 'names' => $names, 'message' => 'certificate up to date ('.count($names).' names)');
 		}
 		if(empty($names)) {
-			return array('changed' => false, 'ok' => true, 'names' => $current, 'message' => 'no autoconfig.<domain> points to this server yet');
+			return array('changed' => false, 'ok' => true, 'names' => $current, 'message' => 'no '.implode('/', $prefixes).'.<domain> points to this server yet');
 		}
 
 		// acme.sh keys the certificate by its first name; drop the old entry if that one is gone
 		$old_main = is_file($main_file) ? trim(file_get_contents($main_file)) : '';
 		$main = in_array($old_main, $names, true) ? $old_main : $names[0];
-		// An autoconfig.<domain> website in ISPConfig has an acme.sh entry of the same name
+		// An autoconfig.<domain> (or autodiscover.<domain>) website in ISPConfig has an acme.sh entry of the same name
 		if(autodiscover_acme::ownerOf($main, true, array($ssl_dir)) == 'foreign') {
 			return array('changed' => false, 'ok' => false, 'names' => $current, 'message' => 'acme.sh already has a certificate for '.$main.' that is used elsewhere (a website?), not issued');
 		}
