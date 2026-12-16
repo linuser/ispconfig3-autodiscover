@@ -185,10 +185,11 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 
 > **Title:** I wrote an ISPConfig 3.3 extension that makes mail clients configure themselves (Thunderbird, Outlook, Apple Mail, Android)
 >
-> If you run ISPConfig for your mail hosting, you know the moment: mailbox created, and then the "which
-> server, which port, SSL or STARTTLS?" conversation starts. I wanted the clients to just find their
-> settings, like they do with the big providers. So I built an extension for it, it has been in production
-> on my own server since September, and it is on GitHub now.
+> I run ISPConfig for a handful of customers and was looking for a simpler way to get end users and new
+> mailboxes connected: no PDF with server names, no "which port, SSL or STARTTLS?" phone call after every new
+> mailbox. I wanted the clients to just find their settings, like they do with the big providers. Nothing
+> like that existed for ISPConfig, so I built an extension for it. It has been in production on my own server
+> since September, and it is on GitHub now.
 >
 > **What it covers**
 >
