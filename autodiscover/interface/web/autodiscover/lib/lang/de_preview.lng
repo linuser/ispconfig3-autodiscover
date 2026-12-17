@@ -25,3 +25,4 @@ $wb['setup_qr_txt'] = 'QR-Code mit dem Android-Handy scannen – die Einrichtung
 $wb['page_desc_txt'] = 'Zeigt, was ein Mailprogramm für diese Adresse bekommt – nur für Postfächer, die es gibt. Die Abfrage läuft wie beim Client (über autoconfig.&lt;domain&gt; bzw. den öffentlichen Host), aber lokal auf diesem Server – DNS-Einträge müssen dafür noch nicht gesetzt sein.';
 $wb['apple_signed_txt'] = 'Das Passwort wird bei der Installation abgefragt und ist nicht im Profil enthalten. Das Profil ist signiert; iOS/macOS zeigt „Überprüft“ und „Signiert von“';
 $wb['not_own_domain_txt'] = 'Diese Domain ist keine Ihrer Maildomains.';
+$wb['cert_pending_txt'] = 'Der Client fragt zuerst %s. Dieser Name steht noch nicht im Sammelzertifikat (er kommt mit dem nächsten täglichen Lauf hinein, oder sofort: cli.php certs); bis dahin bekommt der Client dort einen Zertifikatsfehler. Die Vorschau hat stattdessen den öffentlichen Host gefragt.';

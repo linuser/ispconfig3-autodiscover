@@ -57,7 +57,7 @@ if($email != '' && $public_host != '') {
 		$app->tpl->setVar('error', $h($wb['not_own_domain_txt']));
 	} else {
 		$domain = strtolower(substr($email, strpos($email, '@') + 1));
-		$res = autodiscover_preview_request($client, $email, $domain, $public_host, isset($public['autoconfig_tls']['names']) ? (array)$public['autoconfig_tls']['names'] : array());
+		$res = autodiscover_preview_request($client, $email, $domain, $public_host, $public['autoconfig_tls']);
 		$app->tpl->setVar(array(
 			'show_result' => 1,
 			'request' => $h($res['request']),
@@ -67,6 +67,8 @@ if($email != '' && $public_host != '') {
 			'body' => $h($res['body']),
 			'error' => $h($res['error']),
 			'foreign' => $res['status'] > 0 && !$res['from_responder'] ? $h(sprintf($wb['foreign_txt'], $res['scheme'], $res['host'])) : '',
+			// the client would ask <prefix>.<domain>, but that name is not in the shared certificate yet
+			'cert_pending' => $res['cert_pending'] != '' ? $h(sprintf($wb['cert_pending_txt'], $res['cert_pending'])) : '',
 			// Public link to the profile: download here, or send it to the user to open on the iPhone/Mac
 			'apple_url' => $client == 'apple' && $res['status'] == 200 && $res['from_responder'] ? $h('https://'.$public_host.'/email.mobileconfig?email='.rawurlencode($email)) : '',
 			// Manual setup page for apps without autoconfig (Gmail, Samsung Email, ...)
@@ -81,9 +83,16 @@ if($email != '' && $public_host != '') {
 $app->tpl_defaults();
 $app->tpl->pparse();
 
-/** Requests the responder like the client, but connects to 127.0.0.1. */
-function autodiscover_preview_request($client, $email, $domain, $public_host, $tls_names = array()) {
+/**
+ * Requests the responder like the client, but connects to 127.0.0.1. TLS is verified against the real
+ * host name, so a name the shared certificate does not cover fails here as it would for the client.
+ * @param array $tls autoconfig_tls from public.json: prefixes the certificate is meant to cover, names it holds
+ */
+function autodiscover_preview_request($client, $email, $domain, $public_host, $tls = array()) {
 	$from_responder = false;
+	$tls_names = isset($tls['names']) && is_array($tls['names']) ? $tls['names'] : array();
+	$tls_prefixes = isset($tls['prefixes']) && is_array($tls['prefixes']) ? $tls['prefixes'] : array();
+	$cert_pending = '';
 	$opts = array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
 		CURLOPT_HEADERFUNCTION => function($ch, $line) use (&$from_responder) {
 			if(stripos($line, 'X-Autodiscover: responder') === 0) $from_responder = true;
@@ -94,13 +103,21 @@ function autodiscover_preview_request($client, $email, $domain, $public_host, $t
 		// HTTP only in legacy mode; Thunderbird for Android (K-9) asks without the address
 		// (includeEmailAddress = false). Same as the clients: HTTPS when the certificate covers the name.
 		$https = in_array('autoconfig.'.$domain, $tls_names, true);
+		if(!$https && in_array('autoconfig', $tls_prefixes, true)) $cert_pending = 'autoconfig.'.$domain;
 		$url = ($https ? 'https' : 'http').'://autoconfig.'.$domain.'/mail/config-v1.1.xml'.($client == 'thunderbird' ? '?emailaddress='.rawurlencode($email) : '');
 		$opts[CURLOPT_RESOLVE] = array('autoconfig.'.$domain.':'.($https ? 443 : 80).':127.0.0.1');
 		$request = 'GET '.$url;
 	} elseif($client == 'outlook') {
-		$url = 'https://'.$public_host.'/autodiscover/autodiscover.xml';
+		// With autodiscover_tls Outlook asks autodiscover.<domain> on the customer's own name (CNAME)
+		// before the SRV redirect to public_host: ask the same name once the certificate covers it
+		$host = $public_host;
+		$own = 'autodiscover.'.$domain;
+		if(in_array('autodiscover', $tls_prefixes, true) && $own !== strtolower($public_host)) {
+			if(in_array($own, $tls_names, true)) $host = $own; else $cert_pending = $own;
+		}
+		$url = 'https://'.$host.'/autodiscover/autodiscover.xml';
 		$body = '<?xml version="1.0" encoding="utf-8"?><Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006"><Request><EMailAddress>'.htmlspecialchars($email, ENT_XML1).'</EMailAddress><AcceptableResponseSchema>http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a</AcceptableResponseSchema></Request></Autodiscover>';
-		$opts[CURLOPT_RESOLVE] = array($public_host.':443:127.0.0.1');
+		$opts[CURLOPT_RESOLVE] = array($host.':443:127.0.0.1');
 		$opts[CURLOPT_POST] = true;
 		$opts[CURLOPT_POSTFIELDS] = $body;
 		$opts[CURLOPT_HTTPHEADER] = array('Content-Type: text/xml');
@@ -121,6 +138,7 @@ function autodiscover_preview_request($client, $email, $domain, $public_host, $t
 		'from_responder' => $from_responder,
 		'host' => parse_url($url, PHP_URL_HOST),
 		'scheme' => parse_url($url, PHP_URL_SCHEME),
+		'cert_pending' => $cert_pending,
 	);
 }
 

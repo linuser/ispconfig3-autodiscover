@@ -232,6 +232,53 @@ class autodiscover_autoconfig_tls {
 	}
 
 	/**
+	 * Which names the shared certificate should hold right now: wanted (mail domains with mailboxes,
+	 * public_host left out), of those the ones pointing to this server, capped per domain.
+	 * @param callable|null $resolve host => sorted IPs (tests inject one; default: DNS)
+	 * @return array{names: array, dropped: int, server_ips: array}
+	 */
+	public static function coverage($db, $public_host, $prefixes, $resolve = null) {
+		$domains = array();
+		foreach($db->queryAllRecords("SELECT domain FROM mail_domain WHERE active = 'y'") as $r) $domains[] = $r['domain'];
+		$mailboxes = array();
+		foreach($db->queryAllRecords("SELECT SUBSTRING_INDEX(email, '@', -1) AS domain, COUNT(*) AS cnt FROM mail_user GROUP BY 1") as $r) {
+			$mailboxes[strtolower($r['domain'])] = (int)$r['cnt'];
+		}
+		if($resolve === null) {
+			$resolve = function($host) {
+				$ips = array();
+				foreach((@dns_get_record($host, DNS_A | DNS_AAAA) ?: array()) as $r) {
+					$ips[] = isset($r['ip']) ? $r['ip'] : $r['ipv6'];
+				}
+				sort($ips);
+				return $ips;
+			};
+		}
+		$server_ips = $resolve($public_host);
+		$here = self::pointingHere(self::wantedNames($domains, $mailboxes, $prefixes, $public_host), $resolve, $server_ips);
+		$cap = self::capNames($here);
+		return array('names' => $cap['names'], 'dropped' => $cap['dropped'], 'server_ips' => $server_ips);
+	}
+
+	/**
+	 * Check line for the daily run: does the certificate hold every name that points here?
+	 * @return array{level: string, message: string}
+	 */
+	public static function coverageState($wanted, $current, $dropped) {
+		$missing = array_values(array_diff($wanted, $current));
+		$msg = 'shared certificate: '.count($current).' names, '.count($wanted).' point to this server';
+		if(empty($missing) && $dropped == 0) {
+			return array('level' => 'ok', 'message' => $msg.(empty($wanted) ? ' (none yet)' : ', all covered'));
+		}
+		if(!empty($missing)) {
+			$msg .= '; not in the certificate yet: '.implode(', ', array_slice($missing, 0, 5)).(count($missing) > 5 ? ', +'.(count($missing) - 5) : '')
+				.' (joins with the next daily certs run, or now: "cli.php certs"; until then clients get a certificate error on it)';
+		}
+		if($dropped > 0) $msg .= '; '.$dropped.' domains over the '.self::MAX_NAMES.'-name limit stay on the SRV/HTTP way';
+		return array('level' => 'warn', 'message' => $msg);
+	}
+
+	/**
 	 * Brings the certificate in line with the mail domains.
 	 * @return array{changed: bool, ok: bool, names: array, message: string} ok = nothing went wrong (unchanged is fine)
 	 */
@@ -240,24 +287,7 @@ class autodiscover_autoconfig_tls {
 			return array('changed' => false, 'ok' => false, 'names' => array(), 'message' => 'acme.sh not found at '.self::ACME);
 		}
 
-		$domains = array();
-		foreach($db->queryAllRecords("SELECT domain FROM mail_domain WHERE active = 'y'") as $r) $domains[] = $r['domain'];
-		$mailboxes = array();
-		foreach($db->queryAllRecords("SELECT SUBSTRING_INDEX(email, '@', -1) AS domain, COUNT(*) AS cnt FROM mail_user GROUP BY 1") as $r) {
-			$mailboxes[strtolower($r['domain'])] = (int)$r['cnt'];
-		}
-
-		$resolve = function($host) {
-			$ips = array();
-			foreach((@dns_get_record($host, DNS_A | DNS_AAAA) ?: array()) as $r) {
-				$ips[] = isset($r['ip']) ? $r['ip'] : $r['ipv6'];
-			}
-			sort($ips);
-			return $ips;
-		};
-		$server_ips = $resolve($public_host);
-		$names = self::pointingHere(self::wantedNames($domains, $mailboxes, $prefixes, $public_host), $resolve, $server_ips);
-		$cap = self::capNames($names);
+		$cap = self::coverage($db, $public_host, $prefixes);
 		$names = $cap['names'];
 		// Let's Encrypt allows 100 names per certificate; the ones over the limit are reported, not silently lost
 		$over = $cap['dropped'] > 0 ? ' ('.$cap['dropped'].' domains over the '.self::MAX_NAMES.'-name limit left out)' : '';

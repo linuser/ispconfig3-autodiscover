@@ -78,9 +78,9 @@ Danach zeigt iOS beim Installieren „Signiert von <public_host>“ und „Über
 stehen auf der Info-Seite. Schlägt das Signieren einmal fehl, wird das Profil unsigniert ausgeliefert
 (Hinweis im Error-Log des PHP-Pools).
 
-## Zertifikat für autoconfig.&lt;domain&gt;
+## Zertifikat für autoconfig.&lt;domain&gt; und autodiscover.&lt;domain&gt;
 
-Mit `autoconfig_tls => true` (siehe [Konfiguration](konfiguration.md)):
+Mit `autoconfig_tls => true` (und für Outlook `autodiscover_tls`, siehe [Konfiguration](konfiguration.md)):
 
 ```sh
 php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
@@ -95,7 +95,15 @@ nächsten Tag wieder. Nach einer Neuausstellung schreibt `certs` den vhost über
 HTTPS-Block); schlägt das fehl, bleibt die Marke `ssl/autoconfig.pending` liegen, der Check warnt, und der
 nächste tägliche Lauf holt das Neuschreiben nach. Der alte acme.sh-Eintrag wird erst entfernt, wenn das
 neue Zertifikat installiert ist, damit das bisherige bei einem Fehlschlag weiter verlängert wird. Status und abgedeckte Namen stehen auf
-der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt).
+der Info-Seite. Höchstens 100 Namen (Grenze von Let's Encrypt), domainweise gezählt: alle Namen einer Domain
+oder keiner; die Domains darüber meldet `certs`, sie bleiben beim SRV- bzw. HTTP-Weg.
+
+Der tägliche Check vergleicht Zertifikat und DNS (`shared cert`): zeigt ein `autoconfig`- oder
+`autodiscover`-Name schon auf den Server, steht aber noch nicht im Zertifikat, warnt er und nennt die
+Namen; die DNS-Seite zeigt dieselben Domains blau als „Zertifikat ausstehend“, und die Vorschau sagt es,
+wenn sie deshalb den öffentlichen Host statt des Kundennamens fragen musste. Sobald das Zertifikat den
+Namen hat, fragt die Vorschau wie der Client den Kundennamen selbst (`https://autodiscover.kunde.de/…`),
+mit echter Zertifikatsprüfung.
 
 ## ISPConfig bereinigt fremde Zertifikate
 

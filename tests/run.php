@@ -420,6 +420,15 @@ $check('tls: public_host is never a shared name (own vhost and certificate)',
     === ['autoconfig.hoster.tld', 'autoconfig.kunde.de', 'autodiscover.kunde.de']);
 $cap = autodiscover_autoconfig_tls::capNames(['autoconfig.a.de', 'autoconfig.b.de', 'autoconfig.c.de', 'autodiscover.a.de', 'autodiscover.b.de', 'autodiscover.c.de'], 4);
 $check('tls: name cap keeps the names of a domain together, drops whole domains', $cap === ['names' => ['autoconfig.a.de', 'autoconfig.b.de', 'autodiscover.a.de', 'autodiscover.b.de'], 'dropped' => 1]);
+$fakedb = new class { public function queryAllRecords($sql) {
+    return str_contains($sql, 'mail_domain') ? [['domain' => 'kunde.de'], ['domain' => 'hoster.tld'], ['domain' => 'weg.de']] : [['domain' => 'kunde.de', 'cnt' => 2], ['domain' => 'hoster.tld', 'cnt' => 1]]; } };
+$ips = ['autodiscover.hoster.tld' => ['203.0.113.10'], 'autoconfig.kunde.de' => ['203.0.113.10'], 'autodiscover.kunde.de' => ['203.0.113.10'], 'autoconfig.hoster.tld' => ['198.51.100.1']];
+$cov = autodiscover_autoconfig_tls::coverage($fakedb, 'autodiscover.hoster.tld', ['autoconfig', 'autodiscover'], fn($h) => $ips[$h] ?? []);
+$check('tls: coverage = names pointing here, public_host and foreign-pointing names left out', $cov['names'] === ['autoconfig.kunde.de', 'autodiscover.kunde.de'] && $cov['dropped'] === 0);
+$st = autodiscover_autoconfig_tls::coverageState(['autoconfig.a.de', 'autodiscover.a.de'], ['autoconfig.a.de'], 0);
+$check('tls: coverage state warns and names what the certificate lacks', $st['level'] === 'warn' && str_contains($st['message'], 'not in the certificate yet: autodiscover.a.de'));
+$check('tls: coverage state ok when covered, warn on dropped domains', autodiscover_autoconfig_tls::coverageState(['autoconfig.a.de'], ['autoconfig.a.de'], 0)['level'] === 'ok'
+    && autodiscover_autoconfig_tls::coverageState(['autoconfig.a.de'], ['autoconfig.a.de'], 3)['level'] === 'warn');
 $check('tls: name cap leaves a small list alone', autodiscover_autoconfig_tls::capNames(['autoconfig.a.de'], 100) === ['names' => ['autoconfig.a.de'], 'dropped' => 0]);
 $dns = ['autoconfig.alias.de' => ['203.0.113.10'], 'autoconfig.b.de' => ['198.51.100.7'], 'autoconfig.kunde.de' => ['203.0.113.10', '2001:db8::10']];
 $here = autodiscover_autoconfig_tls::pointingHere($names, fn($n) => $dns[$n] ?? [], ['2001:db8::10', '203.0.113.10']);

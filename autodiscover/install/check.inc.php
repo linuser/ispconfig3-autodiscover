@@ -408,6 +408,19 @@ class autodiscover_check {
 			self::add($results, 'autoconfig_pending', 'warn', 'autoconfig certificate renewed on '.trim((string)file_get_contents($pending)).' but the vhost was not updated since: "cli.php enable" (the daily certs run retries it)');
 		}
 
+		// Shared certificate vs. DNS: names that point here but are not in the certificate yet (the DNS
+		// page shows them blue as "certificate pending"), and domains over the 100-name limit
+		require_once __DIR__.'/autoconfig_tls.inc.php';
+		$prefixes = autodiscover_autoconfig_tls::prefixes($cfg);
+		if(!empty($prefixes) && !empty($cfg['public_host'])) {
+			$db = $app->dbmaster ? $app->dbmaster : $app->db;
+			$cov = autodiscover_autoconfig_tls::coverage($db, $cfg['public_host'], $prefixes);
+			$ac_cert = $dir.'/ssl/autoconfig.crt';
+			$current = is_file($ac_cert) ? autodiscover_autoconfig_tls::certNames((string)file_get_contents($ac_cert)) : array();
+			$st = autodiscover_autoconfig_tls::coverageState($cov['names'], $current, $cov['dropped']);
+			self::add($results, 'shared_cert', $st['level'], $st['message']);
+		}
+
 		// acme.sh only when certificates are wanted
 		if(!empty($cfg['autoconfig_tls']) || !empty($cfg['autodiscover_tls']) || !empty($cfg['profile_signing'])) {
 			$acme = is_executable(autodiscover_acme::BIN);

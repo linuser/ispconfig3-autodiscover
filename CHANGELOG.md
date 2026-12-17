@@ -4,6 +4,16 @@ Versions since the extension went into production. Older versions (0.1–0.12) b
 panel pages, the installer with backup and log, the compatibility check, multiserver and the signing of
 Apple profiles; see the git history.
 
+## 0.19.0 – 2026-12-17
+
+- Preview: with `autodiscover_tls`, Outlook is asked on `autodiscover.<domain>` like the client does,
+  with the certificate verified against that name, once the shared certificate covers it; before that
+  (and for Thunderbird on `autoconfig.<domain>`) the page says the name is still waiting for the
+  certificate and asked the public host instead.
+- Check: new line `shared cert` compares the shared certificate with DNS: names that already point to
+  this server but are not in the certificate yet are listed (warn), as are domains over the 100-name
+  limit. `coverage()` is shared by `certs` and the check.
+
 ## 0.18.2 – 2026-12-17
 
 - Shared certificate: issued with a P-384 key (`--keylength ec-384`) instead of P-256. acme.sh 3.1.8+
