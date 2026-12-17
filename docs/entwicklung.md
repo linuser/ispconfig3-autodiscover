@@ -51,7 +51,7 @@ tools/build-package.sh             Paket für das ISPConfig-Repository bauen (di
 
 ## Tests
 
-Unit-Tests (nur PHP ≥ 8.1 und das `openssl`-Kommando nötig; rund 260 Prüfungen):
+Unit-Tests (nur PHP ≥ 8.1 und das `openssl`-Kommando nötig; rund 275 Prüfungen):
 
 ```sh
 php tests/run.php

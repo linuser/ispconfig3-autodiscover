@@ -97,7 +97,7 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > - Vor Installation, Deinstallation und Entfernen eine Sicherung von ISPConfig und Datenbank, ein Protokoll
 >   jedes Schritts und ein Kompatibilitätscheck (ISPConfig-Version, Tabellen, Remote-API, Framework,
 >   Zertifikate), der auch täglich läuft und auf der Info-Seite steht.
-> - Getestet mit ISPConfig 3.3.3p2 (produktiv, Debian 13 mit nginx) und 3.3.2p1 auf Debian 13 (Apache und
+> - Getestet mit ISPConfig 3.3.3p3 (produktiv, Debian 13 mit nginx) und 3.3.2p1 auf Debian 13 (Apache und
 >   nginx, auch als Master/Slave), Ubuntu 24.04 und AlmaLinux 10. Unit-, Rendering-, End-to-End- (nginx,
 >   Apache) und MariaDB-Tests laufen bei jedem Push in der CI; der Code wurde mehrfach sicherheitsgeprüft.
 > - Codestil nach `CONTRIBUTING.md`, Lizenz BSD 3-Clause, Doku deutsch und englisch.
@@ -165,7 +165,7 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > a test suite (unit, end-to-end with real nginx/Apache, MariaDB for the multiserver part) that runs on
 > every push, and the code went through a couple of security reviews.
 >
-> **Tested** with ISPConfig 3.3.3p2 and 3.3.2p1 on Debian 13 (nginx and Apache), Ubuntu 24.04 and
+> **Tested** with ISPConfig 3.3.3p3 and 3.3.2p1 on Debian 13 (nginx and Apache), Ubuntu 24.04 and
 > AlmaLinux 10. PHP 8.1 or newer.
 >
 > **Where**: https://github.com/linuser/ispconfig3-autodiscover – README in English and German, installation
@@ -216,7 +216,7 @@ Erzeugt `dist/autodiscover-<version>.pkg`, `.sha256` und `.json` (Metadaten im F
 > reviews, which found and fixed real things, so I am not claiming it is perfect, only that it has been
 > looked at.
 >
-> **Tested on** ISPConfig 3.3.3p2 and 3.3.2p1, Debian 13 (nginx and Apache), Ubuntu 24.04, AlmaLinux 10.
+> **Tested on** ISPConfig 3.3.3p3 and 3.3.2p1, Debian 13 (nginx and Apache), Ubuntu 24.04, AlmaLinux 10.
 > PHP 8.1+.
 >
 > **Repo**: https://github.com/linuser/ispconfig3-autodiscover (docs in English and German, releases with a

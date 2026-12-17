@@ -74,7 +74,9 @@ configuration. `cli.php check` verifies them, plus the PHP version and extension
 server, the backup tools, free space, SELinux, a competing vhost for `public_host`, the rate limiting, the
 **expiry dates of the certificates** (warning 14 days ahead; acme.sh renews silently, a failure would show
 up at the clients otherwise), whether a certificate is **revoked according to the CA's CRL** (Let's Encrypt
-no longer answers OCSP; a revoked certificate keeps a normal expiry date), whether the extension's names
+no longer answers OCSP; a revoked certificate keeps a normal expiry date), whether the shared certificate
+covers all `autoconfig` and `autodiscover` names that already point to this server (`shared cert`), whether
+the extension's names
 are on ISPConfig's list "Domains that should never be purged" (otherwise ISPConfig revokes them weekly, see
 [operation (German)](betrieb.md#ispconfig-bereinigt-fremde-zertifikate)) and, in a multiserver setup, the
 MySQL root credentials of the master. It also keeps a **self-signed panel certificate** pinned: when the
@@ -165,7 +167,8 @@ vhost, certificates, multiserver, purge steps, warnings and failures. Example:
    `cli.php` as root only when the extension directory and its parent belong to root, nothing in there is
    writable by group or others and no symlink is inside.
 10. Write the vhost (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
-    with an HTTPS block for `autoconfig.<domain>` when that certificate exists; test the configuration
+    with an HTTPS block for `autoconfig.<domain>` and `autodiscover.<domain>` when the shared certificate
+    exists; test the configuration
     (`nginx -t` / `apache2ctl -t`), enable and reload the web server only on success. If the test fails,
     the previous vhost is restored.
 
@@ -242,6 +245,14 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
 gets a Let's Encrypt certificate for all `autoconfig.<domain>` names that already point to the server and
 sets up the daily reconciliation. Details: [configuration](konfiguration.md), [operation](betrieb.md)
 (German).
+
+**Outlook without the prompt:** when the SRV record points to a foreign name, classic Outlook asks once
+"Allow this website to configure … server settings?". With `'autodiscover_tls' => true` the name
+`autodiscover.<domain>` joins the same certificate; the customer sets a CNAME `autodiscover` to `public_host`
+instead of the SRV, and Outlook stays on its own domain. The DNS page then recommends the CNAME, shows a
+name in blue as "certificate pending" until the next `certs` run, and the preview asks the customer's own
+name like Outlook does. Limit: 100 names per certificate, i.e. 50 domains with both prefixes; further
+domains stay on the SRV way.
 
 ## Optional: sign Apple profiles
 

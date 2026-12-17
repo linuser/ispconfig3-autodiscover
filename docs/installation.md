@@ -75,7 +75,9 @@ Responders, Webserver, Werkzeuge für die Sicherung, freien Platz, SELinux, eine
 `public_host`, das Rate-Limiting, die **Ablaufdaten der Zertifikate** (Warnung ab 14 Tagen vorher – acme.sh
 verlängert still, ein Fehler fiele sonst erst bei den Clients auf), ob ein Zertifikat laut **CRL der CA
 widerrufen** ist (Let's Encrypt beantwortet kein OCSP mehr; ein widerrufenes Zertifikat hat ein normales
-Ablaufdatum und fiele sonst nur bei den Clients auf), ob die eigenen Namen in der ISPConfig-Liste „Domains,
+Ablaufdatum und fiele sonst nur bei den Clients auf), ob das gemeinsame Zertifikat alle `autoconfig`-
+und `autodiscover`-Namen abdeckt, die schon auf den Server zeigen (`shared cert`, siehe
+[Betrieb](betrieb.md)), ob die eigenen Namen in der ISPConfig-Liste „Domains,
 die nie bereinigt werden“ stehen (sonst widerruft ISPConfig sie wöchentlich, siehe
 [Betrieb](betrieb.md#ispconfig-bereinigt-fremde-zertifikate)) und im Multiserver-Setup die
 MySQL-Root-Zugangsdaten des Masters. Außerdem gleicht er ein **selbstsigniertes Panel-Zertifikat** ab: bekommt
@@ -86,7 +88,7 @@ System-CAs zurück:
 ```
 $ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php check
 Compatibility check:
-  OK    ISPConfig 3.3.2p1
+  OK    ISPConfig 3.3.3p3
   OK    database: all 7 tables and their columns present
   OK    remote API loads the functions of panel modules (remote.d)
   OK    PHP-FPM 8.4: own pool in /etc/php/8.4/fpm/pool.d (service php8.4-fpm)
@@ -168,7 +170,8 @@ Purge-Schritte, Warnungen und Fehler. Beispiel:
    (root, 0755): er führt `cli.php` als root nur aus, wenn das Extension-Verzeichnis samt Elternverzeichnis
    root gehört, nichts davon für Gruppe oder andere schreibbar ist und kein Symlink darin liegt.
 10. vhost schreiben (nginx: `999-ispconfig-autodiscover.vhost`, Apache: `000-ispconfig-autodiscover.vhost`),
-    bei vorhandenem `autoconfig`-Zertifikat mit HTTPS-Block für diese Namen; Konfiguration testen
+    bei vorhandenem gemeinsamem Zertifikat mit HTTPS-Block für `autoconfig.<domain>` und
+    `autodiscover.<domain>`; Konfiguration testen
     (`nginx -t` / `apache2ctl -t`), nur bei Erfolg aktivieren und Webserver neu laden. Schlägt der Test
     fehl, wird der bisherige vhost wiederhergestellt.
 
@@ -246,6 +249,13 @@ php /usr/local/ispconfig/extensions/autodiscover/install/cli.php certs
 
 Holt ein Let's-Encrypt-Zertifikat für alle `autoconfig.<domain>`, die schon auf den Server zeigen, und
 richtet den täglichen Abgleich ein. Details: [Konfiguration](konfiguration.md), [Betrieb](betrieb.md).
+
+**Outlook ohne Rückfrage:** Zeigt der SRV-Record auf einen fremden Namen, fragt klassisches Outlook einmal
+„Darf diese Website … konfigurieren?“. Mit `'autodiscover_tls' => true` kommt `autodiscover.<domain>` in
+dasselbe Zertifikat; der Kunde setzt statt des SRV einen CNAME `autodiscover` auf `public_host`, und Outlook
+bleibt auf seiner Domain. Die DNS-Seite empfiehlt dann den CNAME, zeigt einen Namen bis zum nächsten
+`certs`-Lauf blau als „Zertifikat ausstehend“, und die Vorschau fragt wie Outlook den Kundennamen selbst.
+Grenze: 100 Namen im Zertifikat, also 50 Domains mit beiden Präfixen; weitere bleiben beim SRV.
 
 ## Optional: Apple-Profile signieren
 
